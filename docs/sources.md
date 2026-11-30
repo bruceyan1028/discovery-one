@@ -1,0 +1,299 @@
+# 信源：类型、配置与合规
+
+Discovery Lite 只支持**公开、无需登录、无付费墙**的结构化来源。所有抓取都经过
+`app/fetch.py` 的 SSRF 防护，并保留 `User-Agent` 标识。
+
+## 1. 支持的类型
+
+| 类型 | 适用 | 必需配置 |
+| --- | --- | --- |
+| `rss` | RSS / Atom feed | 无 |
+| `jsonapi` | 公开 JSON 列表接口 | `items_path` + 字段映射 |
+| `html_list` | 静态 HTML 列表 | `item_selector` + `link_selector` |
+| `sitemap` | sitemap.xml / sitemap index | 可选 `url_pattern` |
+| `jina` | JS/反爬列表页，经 Jina Reader | `link_path_include` 等过滤 |
+| `x_api` | X 官方 API v2 | `X_BEARER_TOKEN` |
+| `youtube_api` | YouTube Data API v3 | `YOUTUBE_API_KEY` + `channel_id` |
+| `browser` | Playwright 渲染 JS 列表页 | 可选 `browser` extra + Chromium |
+
+不支持：登录后内容、付费墙、验证码、需要绕过反爬的站点，以及小红书 / 公众号等无公开 API 的平台。
+X 只支持官方 API，不做网页抓取；JS 列表页可以尝试 `jina`（需 key）。
+
+### jina（可选）
+
+Jina Reader 把网页渲染成 markdown，Lite 只从列表页抽标题、摘要和链接，不抓正文：
+
+```json
+{
+  "source_id": "example-news",
+  "name": "Example News",
+  "type": "jina",
+  "url": "https://example.com/news",
+  "tier": "media",
+  "license": "terms-review-required",
+  "notes": "Jina Reader; verify terms.",
+  "config": {
+    "content_type": "article",
+    "max_items": 30,
+    "link_path_include": ["/news/"],
+    "link_path_exclude": ["/tag/"],
+    "link_host": "example.com"
+  }
+}
+```
+
+- `JINA_API_KEY` 可选；不填时走匿名额度，容易 401/429，错误会提示配置 key。
+- `link_path_include` / `link_path_exclude` 支持子串或正则；不配时默认同域 + 路径深度启发式。
+- 源 URL 仍会先做 robots.txt 与 SSRF 校验；Jina 只拿到公网地址。
+- Jina 只解决“取回页面”，不解决站点专用结构；个别站点可能需要专用 parser。
+
+### x_api / youtube_api（可选）
+
+X 与 YouTube 走平台官方 API，不抓页面 HTML，也不下载媒体或字幕：
+
+```json
+{
+  "source_id": "x-example",
+  "name": "Example (@example)",
+  "type": "x_api",
+  "url": "https://x.com/example",
+  "config": {"max_items": 20, "include_replies": false}
+}
+```
+
+```json
+{
+  "source_id": "youtube-example",
+  "name": "Example YouTube",
+  "type": "youtube_api",
+  "url": "https://www.youtube.com/channel/UCxxxxxxxxxxxxxxxxxxxxxx",
+  "config": {"channel_id": "UCxxxxxxxxxxxxxxxxxxxxxx", "max_items": 20}
+}
+```
+
+- X：官方 API v2，需 `X_BEARER_TOKEN`；默认排除转推和回复。集群无法直连 `api.x.com` 时，把 `X_API_BASE` 指向兼容网关。
+- YouTube：官方 Data API v3，需 `YOUTUBE_API_KEY`；读频道 uploads 播放列表，配额消耗低。只取标题、描述和链接，**不取字幕/转写**；需要字幕时另用 yt-dlp/ASR。
+- 两个 API 都不依赖 robots.txt（不抓页面），但凭证必须由部署者自备，不能共用公共 key。
+
+### browser（可选）
+
+用于 JS 渲染列表页（生产 `render_list`）：
+
+```json
+{
+  "source_id": "example-newsroom",
+  "name": "Example Newsroom",
+  "type": "browser",
+  "url": "https://example.com/newsroom",
+  "config": {
+    "content_type": "article",
+    "max_items": 20,
+    "link_path_include": ["/blog/"]
+  }
+}
+```
+
+安装：
+
+```bash
+pip install -e ".[browser]"
+playwright install chromium
+```
+
+- 浏览器不可用或启动失败时默认回退到直连 HTML（`fallback_direct: true`），所以 SSR 页面仍能工作。
+- 渲染时会对每个请求做公网地址校验，私网/回环请求会被中止；浏览器仍应只用于管理员确认过的源。
+- `BROWSER_EXECUTABLE_PATH` 可指向已有的 Chrome/Chromium（例如 Playwright 下载失败时使用缓存版本）。
+- 只抽标题、摘要和链接，不下载媒体。
+
+## 2. 源记录字段
+
+```json
+{
+  "source_id": "openai-news",
+  "name": "OpenAI News",
+  "type": "rss",
+  "url": "https://openai.com/news/rss.xml",
+  "tier": "official",
+  "license": "terms-review-required",
+  "notes": "Verify feed URL and terms before production use.",
+  "config": {"content_type": "article", "max_items": 30}
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `source_id` | 稳定唯一 id，建议 `域名-类型` |
+| `tier` | `official` / `media` / `research` / `industry` / `government` / `policy` / `community` / `code` |
+| `license` | 条款标记；示例源统一写 `terms-review-required` |
+| `config.content_type` | `article` / `paper` / `product` / `policy` / `page` |
+| `config.max_items` | 单次最多写入条数，默认 60 |
+| `config.website` | 仅前端展示用的原站链接（网站首页/节目页/账号主页）；采集器忽略 |
+| `config.max_bytes` / `config.timeout` | 仅 RSS：按源覆盖全局抓取上限（播客大 feed 可设 `8388608` / `30`） |
+| `enabled` | 0/1；接入 Agent 保存的源默认 0，试跑确认后再启用 |
+
+## 3. jsonapi 配置
+
+```json
+{
+  "items_path": "data.items",
+  "title_field": "title",
+  "url_field": "url",
+  "summary_field": "description",
+  "published_field": "created_at",
+  "guid_field": "id",
+  "content_type": "article",
+  "max_items": 50
+}
+```
+
+- `items_path` 是点号路径，支持列表下标（`data.0.items`）。
+- 若列表项里的 URL 为空但接口有稳定 id，可用 `url_template`，例如：
+  `"url_template": "https://news.ycombinator.com/item?id={objectID}"`。
+- `base_url` 可把 `/path` 形式的相对链接补全。
+- 字段名按实际情况填写；探测 Agent 会自动推断常见字段。
+
+## 4. html_list 配置
+
+```json
+{
+  "item_selector": "article",
+  "link_selector": "h2 a",
+  "title_selector": "h2 a",
+  "summary_selector": "p",
+  "published_selector": "time",
+  "published_attr": "datetime",
+  "content_type": "article",
+  "max_items": 40
+}
+```
+
+内置 `list_parser` 目前支持智谱研究页（`zhipu_research`，读取 Next.js 序列化数据）；Qwen 的 `/research` 已不暴露列表，使用其官方博客 RSS 作为替代 URL。
+只保存列表页上的标题、摘要和链接，**不抓取条目正文**。如果站点改版，选择器会失效；
+`doctor` 不检查选择器，需要看 `sources.last_error` 与 `collect` 输出。
+
+## 5. sitemap 配置
+
+```json
+{
+  "url_pattern": "/blog/",
+  "content_type": "page",
+  "max_items": 60
+}
+```
+
+sitemap 没有标题，标题由 URL slug 推导；适合 URL 可读的站点。sitemap index 会递归最多
+5 个子 sitemap。含 DTD/ENTITY 的 XML 会被拒绝（防实体膨胀）。
+
+## 6. 去重
+
+- `url_key`：规范化 URL（去 fragment、utm、尾斜杠）的 SHA-256，全局唯一；
+  不同源指向同一篇文章时只保留第一条。
+- `dedup_key`：源内去重，优先用 feed 的 guid / 条目 id，其次 URL，最后标题指纹。
+- 去重发生在写入前；`collect` 统计会给出 `new` 与 `duplicate`。
+
+## 7. 合规清单（每个源都要过一遍）
+
+- [ ] 该源明确允许聚合/转载，或仅以标题+摘要+链接形式引用？
+- [ ] 是否只使用标题、短摘要与原文链接？
+- [ ] 是否避免转存图片、全文、PDF？
+- [ ] 是否保留来源名称与原文链接？
+- [ ] 是否遵守 robots.txt 与抓取频率？
+- [ ] 是否需要署名或特定链接形式？
+- [ ] 是否有撤回/删除请求的处理方式？
+
+> 示例源列表不是法律意见，也不构成对任何站点的授权。部署者自负合规责任。
+> 不确定的源不要启用。
+
+## 8. 添加源
+
+### 方式 A：信源工作台（本地优先，无后端依赖）
+
+生成站点后打开 `site/sources.html`（顶部导航「信源」）。这个页面是一个纯前端模块：
+
+- 读取构建时嵌入的源快照，管理已有源的启停、搜索、筛选和编辑；
+- 列表给读者展示「原站」链接：RSS/API 自动取 URL 的站点根域，X/YouTube 取账号页；
+  播客等平台 feed 可在编辑里填写 `config.website` 指向节目页，避免把 feed 地址当成网站；
+- 新增时按 URL 给出连接建议：X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代，
+  YouTube 链接提示 `YOUTUBE_API_KEY` 与无 key 的频道 RSS，Jina / 浏览器 / 直连也会列出依赖和替代方案；
+- 修改只写入浏览器 `localStorage`，不会调用 API；点「导出」得到完整种子数组；
+- 把导出的 `sources.private.json` 放到 `.local/seeds/` 或 `SOURCES_FILE` 指向的位置，运行
+  `python -m app.cli seed`；新源按 `enabled` 字段创建，已存在的源保持数据库里的启停状态；
+- 网络探测仍用 CLI（`python -m app.cli onboard <url>`），复用 SSRF 与 robots.txt 校验。
+
+这是浏览器草稿 + 种子文件的组合：页面本身不需要后端，但采集仍由本地 worker/CLI 完成。
+
+### 方式 B：接入 Agent（推荐用于自动探测）
+
+```bash
+export ADMIN_TOKEN=...
+python -m app.cli onboard https://example.com/news
+python -m app.cli onboard https://example.com/news --trial 0
+python -m app.cli onboard https://example.com/news --save 0 --confirm-license
+# 再启用：
+python -m app.cli onboard https://example.com/news --save 0 --confirm-license --enable
+```
+
+完整流程与安全说明见 [onboarding-agent.md](onboarding-agent.md)。
+
+### 方式 C：写进 seeds
+
+把源加到 `seeds/sources.demo.json`，运行：
+
+```bash
+python -m app.cli seed
+```
+
+### 图形化选源
+
+`tools/source-picker.html` 是一个离线单文件工具，按类别浏览、搜索并勾选源：
+
+1. 浏览器直接打开 `tools/source-picker.html`；
+2. 左侧按类别筛选，右侧勾选，底部实时显示数量与推荐区间（15–20）；
+3. 「预览 JSON」检查内容，然后「下载 JSON」得到 `sources.demo.json`；
+4. 用它替换 `seeds/sources.demo.json`，运行 `make seed` / `make test`。
+
+默认 20 个与当前 seeds 完全一致，导出的字段、顺序和 `notes` 可直接落库。已排除源保留在工具里并标注原因，不可勾选。
+
+> **生产源全量目录是内部数据**，放在 `.local/source-catalog.html`（已 gitignore，不进公开仓库）。
+> 它按依赖层级整理生产库 155 个源（XHS 已移除），可导出完整清单或 Lite 种子；
+> 公开仓库里的 `tools/source-picker.html` 只含公开示例源。发布前按 `legal-gate.md` 核查。
+
+### 私有全量 profile
+
+把生产清单用于本地 Lite 时，不要覆盖公开的 `seeds/*.demo.json`，而是在 `.local/seeds/` 放私有文件并在 `.env` 指向它们：
+
+```ini
+SOURCES_FILE=.local/seeds/sources.private.json
+CHANNELS_FILE=.local/seeds/channels.private.json
+DATA_FILE=.local/seeds/data.private.json
+```
+
+`.local/` 已被 gitignore，`seeds/sources.demo.json` 等公开示例保持不变。私有 seeds 只应包含 Lite 可直接采集的直连源；Jina、代理、渲染、平台订阅源需要对应适配器后再加入。
+删除这三行即可回到公开 demo；Docker 私有 profile 需要把 `.local/` 以只读方式挂载进容器，不要把私有清单打进镜像。
+
+已存在的 `source_id` 会更新名称、URL、层级、notes 和 config，但不会覆盖 `enabled`（除非 `seed --refresh`）。
+
+> 示例源清单只做新增/更新，不会删除库里已有的源。把一套新清单切进已有数据库时，
+> 先用 `SELECT source_id FROM sources` 对比，备份后手动删除不再保留的 `source_id`；
+> 演示库可以直接删除 `data/discovery.db` 后重新 `make demo`。
+
+### 方式 D：直接写数据库
+
+```sql
+INSERT INTO sources (source_id, name, type, url, tier, enabled, license, notes, config,
+                     last_fetched_at, last_status, last_error, created_at, updated_at)
+VALUES ('example-rss', 'Example', 'rss', 'https://example.com/feed', 'media', 1,
+        'terms-review-required', '', '{"max_items":30}', 0, '', '', 0, 0);
+```
+
+## 9. 抓取行为
+
+- 超时 `FETCH_TIMEOUT_SECONDS`（默认 15s），响应上限 `FETCH_MAX_BYTES`（默认 2 MiB），
+  最多跟随 `FETCH_MAX_REDIRECTS`（默认 4）跳转，每跳重新做 SSRF 校验。
+- RSS 源可在 `config` 内用 `max_bytes` / `timeout` 单独放宽上限（例如播客 feed）；SSRF 与
+  robots 校验不变。
+- 不使用压缩（`Accept-Encoding: identity`），避免解压炸弹。
+- 每个源一个请求；不并发抓同一站点，不做重试风暴。需要更复杂的限速时在反向代理或
+  调度层加。
+- **每次采集前都会读取并遵守 robots.txt**；被禁止的路径会以 `robots_disallow` 失败，没有 override。
+- 失败写入 `sources.last_error`，不会中断其他源。

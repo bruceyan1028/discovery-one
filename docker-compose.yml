@@ -1,0 +1,86 @@
+services:
+  mysql:
+    restart: unless-stopped
+    image: mysql:8.4
+    profiles: ["demo", "full"]
+    environment:
+      MYSQL_DATABASE: discovery
+      MYSQL_USER: discovery
+      MYSQL_PASSWORD: ${DB_PASSWORD:-change-me}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-change-me-too}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
+    profiles: ["demo", "full"]
+    env_file: .env
+    environment:
+      DB_URL: mysql://discovery:${DB_PASSWORD:-change-me}@mysql:3306/discovery
+    command: ["python", "-m", "app.cli", "serve-api", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - site-data:/srv/discovery-lite/site
+      - app-data:/srv/discovery-lite/data
+
+  worker:
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
+    profiles: ["demo", "full"]
+    env_file: .env
+    environment:
+      DB_URL: mysql://discovery:${DB_PASSWORD:-change-me}@mysql:3306/discovery
+    command: ["python", "-m", "app.worker", "--loop"]
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - site-data:/srv/discovery-lite/site
+      - app-data:/srv/discovery-lite/data
+
+  web:
+    restart: unless-stopped
+    build:
+      context: .
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
+    profiles: ["demo", "full"]
+    env_file: .env
+    environment:
+      DB_URL: mysql://discovery:${DB_PASSWORD:-change-me}@mysql:3306/discovery
+    command: ["python", "-m", "app.cli", "serve-web", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - site-data:/srv/discovery-lite/site
+
+volumes:
+  mysql-data:
+  site-data:
+  app-data:

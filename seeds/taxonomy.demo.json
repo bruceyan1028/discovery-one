@@ -1,0 +1,57 @@
+{
+  "topics": [
+    {
+      "id": "agents",
+      "label": "AI Agents",
+      "terms": ["ai agent", "agentic", "multi-agent", "tool-using", "智能体", "agent", "agents", "copilot"]
+    },
+    {
+      "id": "models",
+      "label": "Foundation Models",
+      "terms": ["foundation model", "large language model", "llm", "大模型", "基础模型", "model", "models", "gpt", "claude", "gemini", "llama"]
+    },
+    {
+      "id": "infra",
+      "label": "AI Infrastructure",
+      "terms": ["inference", "gpu", "tpu", "training cluster", "data center", "算力", "芯片", "数据中心", "nvidia"]
+    },
+    {
+      "id": "regulation",
+      "label": "AI Governance",
+      "terms": ["regulation", "legislation", "lawsuit", "copyright", "compliance", "policy", "监管", "立法", "诉讼", "版权", "治理", "征求意见"]
+    },
+    {
+      "id": "embodied",
+      "label": "Embodied AI",
+      "terms": ["robotics", "humanoid", "embodied", "具身智能", "机器人"]
+    },
+    {
+      "id": "funding",
+      "label": "Funding & M&A",
+      "terms": ["funding", "series a", "series b", "series c", "series e", "raises", "acquisition", "融资", "收购", "估值"]
+    },
+    {
+      "id": "media",
+      "label": "Generative Media",
+      "terms": ["image generation", "video generation", "text-to-image", "text-to-video", "生图", "文生图", "视频生成", "图像生成"]
+    },
+    {
+      "id": "health",
+      "label": "AI in Health",
+      "terms": ["clinical", "healthcare", "biotech", "drug discovery", "医疗", "药物研发", "临床"]
+    }
+  ],
+  "entities": [
+    {"id": "openai", "name": "OpenAI", "aliases": ["openai", "open ai"]},
+    {"id": "anthropic", "name": "Anthropic", "aliases": ["anthropic", "claude"]},
+    {"id": "google", "name": "Google", "aliases": ["google", "deepmind", "gemini"]},
+    {"id": "meta", "name": "Meta", "aliases": ["meta ai", "meta platforms", "llama"]},
+    {"id": "microsoft", "name": "Microsoft", "aliases": ["microsoft", "azure ai", "copilot"]},
+    {"id": "nvidia", "name": "NVIDIA", "aliases": ["nvidia", "cuda"]},
+    {"id": "mistral", "name": "Mistral", "aliases": ["mistral"]},
+    {"id": "harvey", "name": "Harvey", "aliases": ["harvey"]},
+    {"id": "eu", "name": "European Union", "aliases": ["european union", "european commission", "eu ai act", "欧盟", "欧洲议会"]},
+    {"id": "nist", "name": "NIST", "aliases": ["nist", "national institute of standards"]},
+    {"id": "huggingface", "name": "Hugging Face", "aliases": ["hugging face", "huggingface"]}
+  ]
+}

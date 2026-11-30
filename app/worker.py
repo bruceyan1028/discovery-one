@@ -1,0 +1,129 @@
+"""Background worker: collect → analyze → channels → brief → site → optional Feishu."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+import uuid
+from datetime import datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from .brief import build_daily, build_weekly
+from .channels import recompute_channels
+from .config import Settings, get_settings
+from .db import Database, init_database
+from .delivery.feishu import DeliveryError, send_daily
+from .pipeline.collect import collect_all
+from .pipeline.seed import seed_demo, seed_if_empty
+from .pipeline.tagging import analyze_pending
+from .schedule import next_run
+from .site import build_site
+from .util import now_ms, truncate_bytes
+
+log = logging.getLogger("worker")
+
+
+def _record_job(db: Database, started: int, status: str, stats: dict[str, Any]) -> None:
+    try:
+        db.insert(
+            "job_runs",
+            {
+                "run_id": uuid.uuid4().hex,
+                "job": "pipeline",
+                "started_at": started,
+                "finished_at": now_ms(),
+                "status": status,
+                "stats": truncate_bytes(json.dumps(stats, ensure_ascii=False, default=str), 60000),
+            },
+        )
+    except Exception:
+        log.exception("failed to record job run")
+
+
+def run_pipeline(
+    db: Database,
+    settings: Settings,
+    *,
+    collect_network: bool | None = None,
+    refresh_demo: bool = False,
+    weekly: bool | None = None,
+) -> dict[str, Any]:
+    started = now_ms()
+    stats: dict[str, Any] = {}
+    try:
+        if refresh_demo:
+            stats["seed"] = seed_demo(db, settings, refresh_signals=True)
+        elif settings.demo_mode:
+            seed_if_empty(db, settings)
+
+        should_collect = collect_network if collect_network is not None else not settings.demo_mode
+        if should_collect:
+            stats["collect"] = collect_all(db, settings)
+        else:
+            log.info("collection skipped (demo mode or --no-collect)")
+
+        stats["analyze"] = analyze_pending(db, settings)
+        stats["channels"] = recompute_channels(db)
+        stats["daily"] = build_daily(db, settings)
+        if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
+            stats["weekly"] = build_weekly(db, settings)
+        stats["site"] = build_site(db, settings)
+
+        if settings.feishu_enabled:
+            try:
+                stats["feishu"] = send_daily(db, settings)
+            except DeliveryError as exc:
+                stats["feishu_error"] = str(exc)
+                log.warning("Feishu delivery failed: %s", exc)
+
+        _record_job(db, started, "ok", stats)
+        log.info("pipeline done in %.1fs", (now_ms() - started) / 1000)
+        return stats
+    except Exception as exc:
+        _record_job(db, started, "error", {"error": f"{type(exc).__name__}: {exc}"})
+        raise
+
+
+def run_loop(settings: Settings | None = None, db: Database | None = None) -> None:
+    settings = settings or get_settings()
+    db = db or init_database(settings)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+    log.info("worker loop starting; DAILY_CRON=%s TZ=%s", settings.daily_cron, settings.tz)
+    while True:
+        try:
+            run_pipeline(db, settings)
+        except Exception:
+            log.exception("pipeline run failed; will retry at the next slot")
+        target = next_run(settings.daily_cron, settings.tz)
+        log.info("next run at %s", target.isoformat())
+        while True:
+            remaining = (target - datetime.now(target.tzinfo)).total_seconds()
+            if remaining <= 0:
+                break
+            time.sleep(min(30.0, remaining))
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Discovery Lite worker")
+    parser.add_argument("--loop", action="store_true", help="run forever on DAILY_CRON")
+    parser.add_argument("--once", action="store_true", help="run one cycle (default)")
+    parser.add_argument("--collect", dest="collect", action="store_true", default=None, help="force network collection")
+    parser.add_argument("--no-collect", dest="collect", action="store_false", help="skip collection")
+    parser.add_argument("--refresh-demo", action="store_true", help="re-date synthetic demo signals first")
+    args = parser.parse_args(argv)
+    settings = get_settings()
+    if args.loop:
+        run_loop(settings)
+        return 0
+    db = init_database(settings)
+    stats = run_pipeline(db, settings, collect_network=args.collect, refresh_demo=args.refresh_demo)
+    print(json.dumps(stats, ensure_ascii=False, indent=2, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

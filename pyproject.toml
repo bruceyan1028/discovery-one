@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "discovery-lite"
+version = "0.1.0"
+description = "Self-hostable AI industry intelligence site with channel governance and a safe source-onboarding agent."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Discovery Lite contributors" }]
+keywords = ["ai", "rss", "news", "mcp", "intelligence", "taxonomy"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+
+[project.urls]
+Homepage = "https://github.com/bruceyan1028/discovery-lite"
+Repository = "https://github.com/bruceyan1028/discovery-lite"
+Issues = "https://github.com/bruceyan1028/discovery-lite/issues"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
+  "feedparser>=6.0,<7",
+  "beautifulsoup4>=4.12,<5",
+  "python-dateutil>=2.9,<3",
+  "pymysql>=1.1,<2",
+  "cryptography>=43,<47",
+  "tzdata>=2024.1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "httpx>=0.27",
+  "ruff>=0.6",
+]
+browser = [
+  "playwright>=1.40",
+]
+
+[project.scripts]
+discovery-lite = "app.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["frontend/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+exclude = ["site", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501"]

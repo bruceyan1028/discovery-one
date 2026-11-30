@@ -1,0 +1,36 @@
+Discovery Lite
+==============
+
+Source code is licensed under the MIT License (see LICENSE).
+
+Brand assets
+------------
+The names "Discovery Lite", "Discovery", and any project logos are not covered
+by the MIT license. Forks and redistributions must not imply endorsement by, or
+affiliation with, the Discovery Lite project. Keep the original project name
+when redistributing an unmodified copy; use a clearly different name for
+modified distributions that are presented publicly.
+
+Demo data
+---------
+The files under seeds/ contain synthetic demo records and links to fictional
+or public example pages. They are for demonstration only. They are not a
+licensed corpus of news content.
+
+Example sources
+---------------
+URLs under seeds/sources.demo.json are examples, not a legal review. Each
+deployment is responsible for checking the terms of service, robots.txt, and
+copyright policy of every source it enables. Discovery Lite stores titles,
+short excerpts, and outbound links only; it does not redistribute full text or
+images.
+
+Third-party components
+----------------------
+- FastAPI (MIT), Uvicorn (BSD-3-Clause), Starlette (BSD-3-Clause)
+- feedparser (BSD-2-Clause), BeautifulSoup (MIT), lxml (BSD-3-Clause)
+- python-dateutil (Apache-2.0 / BSD-3-Clause)
+- PyMySQL (MIT)
+- cryptography (Apache-2.0 OR BSD-3-Clause)
+- tzdata (Apache-2.0)
+See each package for its full license text.

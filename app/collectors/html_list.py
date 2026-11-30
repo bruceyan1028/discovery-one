@@ -1,0 +1,136 @@
+"""HTML list collector: explicit CSS selectors plus a few site parsers.
+
+The selectors come from the onboarding agent after the user reviews a trial
+run. There is no generic scraping: if a page cannot be described by selectors
+or a known site parser, it is not supported.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+from ..config import Settings
+from ..fetch import FetchError, safe_get
+from ..util import strip_html
+from . import CollectorError, RawItem, clean_items
+
+# Zhipu's research page is a Next.js SPA: research cards live in the
+# serialized `blogsItems` payload, not in visible anchors. Keep the same
+# structure the production parser reads.
+_ZHIPU_SERIALIZED = re.compile(
+    r'''\\?"id\\?"\s*:\s*(\d+)\s*,\\?"title_zh\\?"\s*:\s*\\?"([^"\\]+)\\?"\s*,'''
+    r'''\\?"title_en\\?"\s*:\s*(?:null|\\?"[^"\\]*\\?")\s*,\\?"createAt\\?"\s*:\s*\\?"([^"\\]+)''',
+    re.I,
+)
+_ZHIPU_ANCHOR = re.compile(
+    r"""<a\b[^>]*\bhref=["']([^"']*/(?:zh|en)/(?:news|research)/\d+)["'][^>]*>(.*?)</a>""",
+    re.I | re.S,
+)
+
+
+def _zhipu_items(html: str, base_url: str, config: dict[str, Any], *, news: bool = False) -> list[RawItem]:
+    content_type = config.get("content_type", "article")
+    max_items = max(1, min(int(config.get("max_items", 30) or 30), 100))
+    items: list[RawItem] = []
+    seen: set[str] = set()
+
+    for item_id, raw_title, created in _ZHIPU_SERIALIZED.findall(html or ""):
+        title = strip_html(raw_title).strip()
+        if not title:
+            continue
+        url = urljoin(base_url, f"/zh/{'news' if news else 'research'}/{item_id}")
+        if url in seen:
+            continue
+        seen.add(url)
+        items.append(
+            RawItem(
+                title=title,
+                url=url,
+                published=created,
+                content_type=content_type,
+            )
+        )
+
+    # Research cards also appear in footer navigation as visible anchors; the
+    # serialized payload is the reliable source. Only news pages use anchors.
+    if news:
+        for href, inner in _ZHIPU_ANCHOR.findall(html or ""):
+            url = urljoin(base_url, href).split("#", 1)[0]
+            title = strip_html(inner).strip()
+            if not title or url in seen:
+                continue
+            if "/news/" not in url:
+                continue
+            seen.add(url)
+            items.append(RawItem(title=title, url=url, content_type=content_type))
+
+    if any(item.published for item in items):
+        items.sort(key=lambda item: str(item.published or ""), reverse=True)
+    return items[:max_items]
+
+
+def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[RawItem]:
+    list_parser = str(config.get("list_parser") or "").strip().lower()
+    if list_parser in {"zhipu_research", "zhipu_news"}:
+        return _zhipu_items(html, base_url, config, news=list_parser == "zhipu_news")
+
+    item_selector = config.get("item_selector")
+    link_selector = config.get("link_selector")
+    if not item_selector or not link_selector:
+        raise CollectorError("html_list requires item_selector and link_selector")
+    title_selector = config.get("title_selector") or link_selector
+    summary_selector = config.get("summary_selector")
+    published_selector = config.get("published_selector")
+    published_attr = config.get("published_attr") or "datetime"
+    content_type = config.get("content_type", "article")
+
+    soup = BeautifulSoup(html, "html.parser")
+    items: list[RawItem] = []
+    for node in soup.select(item_selector):
+        link_node = node.select_one(link_selector)
+        if link_node is None:
+            continue
+        href = (link_node.get("href") or "").strip()
+        if not href:
+            continue
+        title_node = node.select_one(title_selector) or link_node
+        title = title_node.get_text(" ", strip=True)
+        if not title:
+            continue
+        summary = ""
+        if summary_selector:
+            summary_node = node.select_one(summary_selector)
+            if summary_node is not None:
+                summary = summary_node.get_text(" ", strip=True)
+        published = ""
+        if published_selector:
+            published_node = node.select_one(published_selector)
+            if published_node is not None:
+                published = published_node.get(published_attr) or published_node.get_text(" ", strip=True)
+        items.append(
+            RawItem(
+                title=title,
+                url=urljoin(base_url, href),
+                summary=summary,
+                published=published,
+                content_type=content_type,
+            )
+        )
+    return items
+
+
+def collect_html_list(source: dict[str, Any], settings: Settings) -> list[RawItem]:
+    url = source.get("url") or ""
+    config = source.get("config") or {}
+    try:
+        result = safe_get(url, settings=settings, accept="text/html")
+    except FetchError as exc:
+        raise CollectorError(f"{exc.code}: {exc}") from exc
+    if result.status >= 400:
+        raise CollectorError(f"HTTP {result.status} for {url}")
+    items = parse_html_items(result.text, result.url, config)
+    return clean_items(items, int(config.get("max_items", 60)))
