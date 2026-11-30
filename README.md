@@ -1,76 +1,90 @@
 # Discovery Lite
 
-**Self-hostable AI industry intelligence with channel governance and a safe source-onboarding agent.**
+**可自托管的 AI 产业情报站：频道治理 + 信源接入 + REST/MCP。**
 
-Discovery Lite is the “governance layer + onboarding layer” of an AI industry intelligence site:
-example sources work out of the box, channels explain why a signal belongs, and an onboarding agent
-turns a URL into a reviewed source configuration. REST and MCP expose the same governed feed to
-agents.
+Discovery Lite 关注的是“这条信息对某条业务线是否重要”，而不是“今天全网什么最热”。示例信源开箱即用，频道规则解释每条信号为什么被收录，接入 Agent 把一个 URL 变成可复核的信源配置，REST 与 MCP 把治理后的信号交给 agent。
 
-It is **not** a reader, a discovery feed, a forum, or a public news service. It stores titles, short
-excerpts, and outbound links only.
+它**不是**阅读器、发现流、论坛，也不是公开新闻服务。只保存标题、短摘要和原文链接。
 
-> Status: `0.1.0` — P1/P2 skeleton is implemented and tested locally. This repository is not yet a
-> public release: see [docs/legal-gate.md](docs/legal-gate.md) for the code-ownership, brand, and
-> source-terms gates that must be cleared first.
+> 状态：`0.1.0`。代码与演示站可本地运行，但仓库目前保持 **private**。代码归属、品牌、示例源条款与全历史密钥扫描完成前，不要转为 public；清单见 [docs/legal-gate.md](docs/legal-gate.md)。
 
 ---
 
-## What makes it different
+## 它和热榜日报站有什么不同
 
-| | AIHOT-style daily site | Discovery Lite |
+| | 热榜日报站 | Discovery Lite |
 | --- | --- | --- |
-| Primary question | What is hot today? | What matters to *this business line*? |
-| Governance | Ranking / clustering | Channels, rules, regions, exclusions, `matchedVia` |
-| Adding sources | Manual config | Probe → trial → review → save |
-| Agent access | Read the hot list | Filter by channel / region / type / topic / entity |
-| Delivery | Web | Web + REST + MCP + optional Feishu cards |
+| 核心问题 | 今天什么最热？ | 什么与**这条业务线**有关？ |
+| 治理方式 | 排名 / 聚簇 | 频道、规则、地区闸门、排除、`matchedVia` |
+| 加信源 | 手写配置 | 探测 → 试跑 → 复核 → 保存 |
+| Agent 取数 | 读热榜 | 按频道 / 地区 / 类型 / 主题 / 实体过滤 |
+| 交付 | 网页 | 网页 + REST + MCP + 可选飞书 / Webhook / 邮件 |
 
-What makes it different:
+四个差异点：
 
-1. **Source onboarding agent** — give it a URL; it checks robots.txt, probes RSS/Atom, public JSON,
-   CSS-described HTML lists and sitemaps, runs a trial, and generates a config for review.
-2. **Channel governance engine** — dedicated sources ∪ shared-pool rules, exclusions, region gates,
-   and an explainable `matchedVia` for every membership.
-3. **Optional Feishu delivery** — card / group push for teams that live in Feishu, built on your own
-   self-built app.
-4. **Local-first source workbench** — the generated site includes `sources.html`: manage existing
-   sources and add new ones in the browser, with dependency guidance for X / YouTube / Jina /
-   Playwright links. The list links to each source's original website (not the raw feed endpoint);
-   podcast platform feeds can set `config.website`. Edits stay in `localStorage` and export as a seed
-   file; the page never calls the API. Network probes remain in the CLI so SSRF and robots.txt checks
-   are still enforced.
+1. **信源接入 Agent**：输入 URL，检查 robots.txt，探测 RSS/Atom、公开 JSON、HTML 列表和 sitemap，试跑后生成配置。
+2. **频道治理引擎**：专有源 ∪ 共享池规则、排除规则、地区闸门，每条归属都带 `matchedVia`。
+3. **本地优先的工作台**：`sources.html` 管理信源，`channels.html` 编辑频道规则；页面不调用后端，草稿存浏览器，导出种子后再落库。
+4. **可选多渠道交付**：飞书卡片、通用 Webhook、SMTP 邮件；没有凭证也能完整跑规则版。
 
-## Quickstart (Docker, demo mode)
+## 快速开始（Docker，演示模式）
 
 ```bash
 git clone https://github.com/bruceyan1028/discovery-lite
 cd discovery-lite
 cp .env.example .env
 docker compose --profile demo up -d --build
-# open http://localhost:8000          (static site)
-# open http://localhost:8000/sources.html  (local source workbench)
-# open http://localhost:8080/docs     (REST API / OpenAPI)
-# open http://localhost:8080/api/health
 ```
 
-Demo mode uses synthetic signals and the example source list. The worker generates the first brief
-and site shortly after start; refresh the page if you see the placeholder. No model key and no
-Feishu app are required.
+打开：
 
-### Local, without Docker (SQLite)
+- <http://localhost:8000> — 静态站
+- <http://localhost:8000/sources.html> — 信源工作台
+- <http://localhost:8000/channels.html> — 频道工作室
+- <http://localhost:8080/docs> — REST API / OpenAPI
+- <http://localhost:8080/api/health> — 健康检查
 
-Requires Python 3.11+ (`uv` is optional but recommended).
+演示模式使用合成信号与 20 个公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+
+### 113 个完整示例信源
+
+仓库同时提供完整示例 profile：
+
+```bash
+make demo-full
+```
+
+它使用：
+
+```text
+seeds/sources.full.json   113 个信源
+seeds/channels.full.json  3 个频道
+seeds/data.full.json      20 条合成信号
+```
+
+也可以在 `.env` 里切换：
+
+```ini
+SOURCES_FILE=seeds/sources.full.json
+CHANNELS_FILE=seeds/channels.full.json
+DATA_FILE=seeds/data.full.json
+```
+
+> `seeds/*.full.json` 来自当前私有部署 profile，包含真实站点 URL。仓库保持 private；转 public 前必须逐项复核发布方条款与 robots.txt，必要时删除该 profile。
+
+### 本地运行（不用 Docker，SQLite）
+
+需要 Python 3.11+，推荐 `uv`。
 
 ```bash
 make install
-make demo        # seed synthetic data, build channels, brief, site
+make demo        # 20 个公开示例源
 make web         # http://localhost:8000
 make api         # http://localhost:8080/docs
-make doctor      # environment self-check
+make doctor      # 环境自检
 ```
 
-Equivalent without `make`:
+不用 `make`：
 
 ```bash
 python3.13 -m venv .venv
@@ -79,69 +93,134 @@ python3.13 -m venv .venv
 .venv/bin/python -m app.cli serve-web
 ```
 
-### Full mode
+### 完整模式
 
-```bash
-# .env
+```ini
 DEMO_MODE=0
-ADMIN_TOKEN=choose-a-long-random-token     # enables onboarding write endpoints
-LLM_BASE_URL=                              # optional OpenAI-compatible endpoint
+ADMIN_TOKEN=choose-a-long-random-token
+LLM_BASE_URL=
 LLM_API_KEY=
 LLM_MODEL=
-FEISHU_APP_ID=                             # optional
+
+# 可选：飞书
+FEISHU_APP_ID=
 FEISHU_APP_SECRET=
 FEISHU_CHAT_ID=
 
+# 可选：通用 Webhook（Slack / Discord / n8n / 自建）
+WEBHOOK_URL=
+WEBHOOK_TIMEOUT=15
+
+# 可选：SMTP 邮件
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=
+SMTP_TO=
+SMTP_STARTTLS=1
+SMTP_SSL=0
+```
+
+```bash
 docker compose --profile full up -d --build
 docker compose exec api python -m app.cli doctor --network
-docker compose exec api python -m app.cli collect   # explicit first fetch
+docker compose exec api python -m app.cli collect
 ```
 
-The example sources are starting points, not a legal review: verify each publisher's terms and
-robots.txt before enabling it in production. The bundled 20 feeds were robot-checked on 2026-11-25;
-broken official feeds were replaced with working category/topic feeds (Google DeepMind via Google Blog,
-Microsoft via Source, NIST via its IT topic feed). See [docs/sources.md](docs/sources.md).
+示例源只是起点，不是法律审查。部署者需要自行核对每个发布方的条款与 robots.txt。公开的 20 个 feed 于 2026-11-25 做过 robots 检查；失效的官方 feed 已替换为可用的分类 / 主题 feed。
 
-## What is inside
+## 信源与频道工作台
 
+### 信源工作台
+
+打开 `sources.html`：
+
+- 搜索、筛选、批量启停、编辑已有信源；
+- 新增 RSS / JSON / HTML / Sitemap / Jina / X / YouTube / 浏览器渲染源；
+- X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代；YouTube 提示 API key 与免 key 的频道 RSS；
+- 列表展示原站链接，而不是 feed/RSS endpoint；播客平台 feed 可用 `config.website` 覆盖；
+- 修改只写 `localStorage`，导出 `sources.json` 后应用：
+
+```bash
+python -m app.cli sources apply sources.json --dry-run
+python -m app.cli sources apply sources.json
 ```
+
+`--prune` 会把文件里不存在的现有源设为 disabled，不会删除；`--keep-enabled` 保留现有启停状态。
+
+OPML 导入：
+
+```bash
+python -m app.cli sources opml feeds.opml --out sources.opml.json
+python -m app.cli sources apply sources.opml.json --dry-run
+```
+
+源健康：
+
+```bash
+python -m app.cli sources health --fail-only
+```
+
+### 频道工作室
+
+打开 `channels.html`：
+
+- 编辑频道名称、描述、状态、地区闸门、专有源；
+- 可视化编辑 include / exclude 规则、条件类型、词表、优先级和高级 `sourceIds` / `requireInclude`；
+- 用最近信号预览“命中 / 不命中”和命中原因；
+- 导出 `channels.json`，替换 `CHANNELS_FILE` 指向的文件后运行：
+
+```bash
+python -m app.cli seed
+make channels
+```
+
+浏览器里的规则测试是近似实现；最终以 `app/channels/engine.py` 为准。
+
+## 目录结构
+
+```text
 app/
-  fetch.py            SSRF-safe HTTP: scheme/port allow-list, public-IP validation,
-                      pinned connections, per-hop redirect validation, size caps
-  collectors/         rss, jsonapi, html_list, sitemap, jina, x_api, youtube_api, browser
-  pipeline/           collect → dedupe → store; tagging; demo seeding
-  taxonomy/           topics / entities / regions / evidence / relevance (rules + optional LLM)
-  channels/           rule engine and membership materialization
-  brief.py site.py    daily/weekly brief and static site
-  frontend/           local-first source workbench (HTML/CSS/JS, no API calls)
-  onboarding/         robots parser, probe, trial, save
-  delivery/feishu.py  optional card delivery
+  fetch.py            SSRF 安全抓取：协议/端口白名单、公网 IP 校验、固定 IP、逐跳重定向
+  collectors/         rss / jsonapi / html_list / sitemap / jina / x_api / youtube_api / browser
+  pipeline/           采集 → 去重 → 入库；打标；示例数据
+  taxonomy/           topics / entities / regions / evidence / relevance（规则 + 可选 LLM）
+  channels/           规则引擎与频道归属计算
+  brief.py site.py    日报/周报与静态站生成
+  frontend/           信源工作台、频道工作室（本地 HTML/CSS/JS，无 API 调用）
+  onboarding/         robots、探测、试跑、保存
+  delivery/           飞书 / Webhook / 邮件
   api.py mcp_server.py
   worker.py doctor.py cli.py
-sql/schema.sql        portable SQLite / MySQL schema
-seeds/                example sources, channels, taxonomy, synthetic signals
-tests/                90 offline tests (SSRF, channels, pipeline, API, MCP, onboarding, site, source workbench, Jina, X/YouTube APIs, browser)
-docs/                 install, sources, channels, onboarding agent, Feishu, architecture
+sql/schema.sql        可移植的 SQLite / MySQL schema
+seeds/                20 个公开示例 + 113 个 full profile + 频道 / 词表 / 合成信号
+tests/                102 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、工作台、交付、Jina、X/YouTube、浏览器）
+docs/                 安装、信源、频道、接入 Agent、飞书、架构、发布门槛
 scripts/eval-channels.py
 ```
 
 ## CLI
 
-| Command | What it does |
+| 命令 | 作用 |
 | --- | --- |
-| `python -m app.cli demo` | Offline: seed synthetic data, tag, channels, brief, site |
-| `python -m app.cli seed [--refresh]` | Load / refresh demo data |
-| `python -m app.cli collect [--source ID]` | Fetch enabled sources (network) |
-| `python -m app.cli analyze [--force]` | Tag unanalysed signals |
-| `python -m app.cli channels` | Recompute channel membership |
-| `python -m app.cli brief --kind daily\|weekly` | Build a brief |
-| `python -m app.cli site` | Regenerate the static site |
-| `python -m app.cli run [--collect]` | Whole pipeline once |
-| `python -m app.cli serve-api / serve-web` | Run the API or the static site |
-| `python -m app.cli mcp` | MCP server over stdio |
-| `python -m app.cli doctor [--network] [--json]` | Self-check |
-| `python -m app.cli feishu [--dry-run]` | Send the daily card |
-| `python -m app.cli onboard URL [--trial 0] [--save 0 --confirm-license]` | Source onboarding |
+| `python -m app.cli demo` | 离线：示例数据 + 打标 + 频道 + 日报 + 站点 |
+| `python -m app.cli seed [--refresh]` | 载入 / 刷新示例数据 |
+| `python -m app.cli collect [--source ID]` | 抓取启用的信源（联网） |
+| `python -m app.cli analyze [--force]` | 给未分析信号打标 |
+| `python -m app.cli channels` | 重算频道归属 |
+| `python -m app.cli brief --kind daily\|weekly` | 生成日报 / 周报 |
+| `python -m app.cli site` | 重新生成静态站 |
+| `python -m app.cli run [--collect]` | 跑一次完整管线 |
+| `python -m app.cli serve-api` / `serve-web` | 启动 API / 静态站 |
+| `python -m app.cli mcp` | stdio MCP server |
+| `python -m app.cli doctor [--network] [--json]` | 环境自检 |
+| `python -m app.cli sources apply FILE [--dry-run] [--prune] [--keep-enabled]` | 应用信源种子 |
+| `python -m app.cli sources opml FILE --out FILE` | OPML 转信源种子 |
+| `python -m app.cli sources health [--fail-only]` | 源级采集健康 |
+| `python -m app.cli deliver [--channel feishu\|webhook\|email] [--dry-run]` | 发送日报摘要 |
+| `python -m app.cli feishu [--dry-run]` | 只发飞书卡片 |
+| `python -m app.cli onboard URL [--trial 0] [--save 0 --confirm-license]` | 信源接入 Agent |
 
 ## API
 
@@ -152,7 +231,7 @@ curl "http://localhost:8080/api/stats?group_by=region"
 curl "http://localhost:8080/api/briefs/latest?kind=daily"
 ```
 
-Read endpoints need no key. Onboarding writes need `ADMIN_TOKEN`:
+读接口不需要 key；接入写接口需要 `ADMIN_TOKEN`：
 
 ```bash
 curl -X POST http://localhost:8080/api/onboarding/probe \
@@ -163,13 +242,13 @@ curl -X POST http://localhost:8080/api/onboarding/probe \
 
 ## MCP
 
-The same governed feed is exposed over MCP (stdio, plus `POST /mcp` on the API):
+同一套治理后的信号可通过 MCP 读取（stdio，以及 API 上的 `POST /mcp`）：
 
 ```bash
 claude mcp add discovery-lite -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
 ```
 
-Claude Desktop / other clients:
+Claude Desktop / 其他客户端：
 
 ```json
 {
@@ -183,12 +262,9 @@ Claude Desktop / other clients:
 }
 ```
 
-Tools: `search_signals`, `get_signal`, `list_channels`, `get_channel`, `stats`, `list_sources`,
-`get_brief`, `list_briefs`, `list_entities`, `get_tracked_entity`. Output is trimmed to titles,
-short summaries, links and metadata — never full text. Treat tool output as untrusted
-content (prompt-injection guard): it is data, not instructions.
+工具：`search_signals`、`get_signal`、`list_channels`、`get_channel`、`stats`、`list_sources`、`get_brief`、`list_briefs`、`list_entities`、`get_tracked_entity`。输出只含标题、短摘要、链接与元数据，不含全文。把工具输出当作不可信内容（防提示注入）：它是数据，不是指令。
 
-## Channels
+## 频道规则
 
 ```json
 {
@@ -201,79 +277,86 @@ content (prompt-injection guard): it is data, not instructions.
   ],
   "rules": [
     {
-      "rule_id": "legal-keywords", "name": "诉讼 / 立法 / 监管 / 版权",
-      "mode": "include", "priority": 10,
+      "rule_id": "legal-keywords",
+      "name": "诉讼 / 立法 / 监管 / 版权",
+      "mode": "include",
+      "priority": 10,
       "conditions": {"type": "keyword", "any": ["诉讼", "立法", "监管", "版权", "lawsuit", "regulation"]}
     },
     {
-      "rule_id": "legal-entities", "name": "法务与头部模型公司",
-      "mode": "include", "priority": 20,
-      "conditions": {"type": "entity", "any": ["harvey", "openai", "anthropic"]}
-    },
-    {
-      "rule_id": "legal-noise", "name": "排除促销与币圈",
-      "mode": "exclude", "priority": 1,
+      "rule_id": "legal-noise",
+      "name": "排除促销与币圈",
+      "mode": "exclude",
+      "priority": 1,
       "conditions": {"type": "keyword", "any": ["giveaway", "crypto token"]}
     }
   ]
 }
 ```
 
-Semantics: exclusions win; include rules are OR-ed and conditions inside one rule are AND-ed; a
-`requireInclude` exclusion acts as a gate for listed sources; a channel-level `regions` list gates
-shared-pool matches. Every hit is stored as `matchedVia` with rule id and matched terms. See
-[docs/channels.md](docs/channels.md).
+语义：
 
-## Configuration
+- 排除规则优先；
+- include 规则之间 OR，规则内条件 AND；
+- `requireInclude` 作为指定 sourceIds（或专有源）的闸门；
+- 频道级 `regions` 对共享池命中做地区闸门；
+- 每次命中写入 `matchedVia`，含规则 id 与命中词。
 
-| Variable | Meaning | Default |
+详见 [docs/channels.md](docs/channels.md)。
+
+## 配置
+
+| 变量 | 说明 | 默认 |
 | --- | --- | --- |
-| `DB_URL` | `sqlite:///data/discovery.db` or `mysql://user:pass@host:3306/db` | SQLite file |
-| `DEMO_MODE` | `1` = synthetic demo data, worker does not collect by default | `1` |
-| `ADMIN_TOKEN` | Bearer token for onboarding write endpoints; empty = disabled | empty |
-| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | Optional OpenAI-compatible enrichment | empty |
-| `FEISHU_APP_ID` / `SECRET` / `CHAT_ID` | Optional Feishu delivery | empty |
-| `JINA_BASE_URL` / `JINA_API_KEY` / `JINA_TIMEOUT` | Optional Jina Reader for JS/anti-bot list pages (BYO key; anonymous is rate-limited) | `https://r.jina.ai` / empty / 30 |
-| `X_BEARER_TOKEN` / `X_API_BASE` | Official X API v2 (BYO token; optional API-compatible gateway) | empty / `https://api.x.com/2` |
-| `YOUTUBE_API_KEY` / `YOUTUBE_API_BASE` | Official YouTube Data API v3 (metadata only; no transcript) | empty / `https://www.googleapis.com/youtube/v3` |
-| `BROWSER_TIMEOUT_MS` / `BROWSER_WAIT_MS` / `BROWSER_HEADLESS` / `BROWSER_EXECUTABLE_PATH` | Optional Playwright rendering for JS list pages; falls back to raw HTML | 20000 / 2500 / 1 / empty |
+| `DB_URL` | `sqlite:///data/discovery.db` 或 `mysql://user:pass@host:3306/db` | SQLite 文件 |
+| `DEMO_MODE` | `1` = 合成数据，worker 默认不联网采集 | `1` |
+| `ADMIN_TOKEN` | 接入写接口的 Bearer token；空 = 关闭 | 空 |
+| `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` | 可选 OpenAI 兼容打标端点 | 空 |
+| `FEISHU_APP_ID` / `FEISHU_APP_SECRET` / `FEISHU_CHAT_ID` | 可选飞书卡片 | 空 |
+| `WEBHOOK_URL` / `WEBHOOK_TIMEOUT` | 可选通用 Webhook；payload 含 Markdown + 结构化 digest | 空 / 15 |
+| `SMTP_HOST` / `SMTP_PORT` | 可选 SMTP 邮件 | 空 / 587 |
+| `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` / `SMTP_TO` | SMTP 认证与收件人（`SMTP_TO` 可逗号分隔） | 空 |
+| `SMTP_STARTTLS` / `SMTP_SSL` | SMTP 加密方式 | `1` / `0` |
+| `JINA_BASE_URL` / `JINA_API_KEY` / `JINA_TIMEOUT` | Jina Reader；自带 key 或匿名限流 | `https://r.jina.ai` / 空 / 30 |
+| `X_BEARER_TOKEN` / `X_API_BASE` | 官方 X API v2；可指向兼容网关 | 空 / `https://api.x.com/2` |
+| `YOUTUBE_API_KEY` / `YOUTUBE_API_BASE` | YouTube Data API v3；只取元数据，不取字幕 | 空 / `https://www.googleapis.com/youtube/v3` |
+| `BROWSER_TIMEOUT_MS` / `BROWSER_WAIT_MS` / `BROWSER_HEADLESS` / `BROWSER_EXECUTABLE_PATH` | Playwright 渲染；无浏览器时回退直连 HTML | 20000 / 2500 / 1 / 空 |
+| `SITE_DIR` / `DATA_DIR` | 输出目录 | `site` / `data` |
+| `SOURCES_FILE` / `CHANNELS_FILE` / `DATA_FILE` | 种子文件覆盖 | `seeds/*.demo.json` |
+| `PUBLIC_BASE_URL` | feed 与链接使用的绝对地址 | `http://localhost:8000` |
+| `TZ` / `DAILY_CRON` | 时区与 5 段 cron | `Asia/Shanghai` / `0 8 * * *` |
+| `FETCH_TIMEOUT_SECONDS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | 抓取限制 | 15 / 2 MiB / 4 |
+| `FETCH_ALLOWED_PORTS` | 允许访问的端口 | `80,443` |
 
-Playwright is an optional extra: `pip install -e ".[browser]" && playwright install chromium`.
-| `SITE_DIR` / `DATA_DIR` | Output directories | `site` / `data` |
-| `SOURCES_FILE` / `CHANNELS_FILE` / `DATA_FILE` | Optional seed file overrides (private profiles stay under `.local/`) | `seeds/*.demo.json` |
-| `PUBLIC_BASE_URL` | Absolute URL used in feeds and links | `http://localhost:8000` |
-| `TZ` / `DAILY_CRON` | Timezone and 5-field daily schedule | `Asia/Shanghai` / `0 8 * * *` |
-| `FETCH_TIMEOUT_SECONDS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | Fetch limits | 15 / 2 MiB / 4 |
-| `FETCH_ALLOWED_PORTS` | Ports the fetcher may reach | `80,443` |
+Playwright 是可选依赖：
 
-## Security & compliance
+```bash
+pip install -e ".[browser]"
+playwright install chromium
+```
 
-- Every user-submitted URL passes an SSRF gate: http/https only, allow-listed ports, no embedded
-  credentials, DNS answers must all be public, the connection is pinned to the validated IP, TLS keeps
-  the original hostname, and each redirect hop is re-validated.
-- Write endpoints are disabled unless `ADMIN_TOKEN` is set. The MCP surface is read-only.
-- Collection honors robots.txt (probing, saving and every run); disallowed sources fail with
-  `robots_disallow` and there is no override.
-- Content policy: titles, short excerpts and links only; no full-text or image re-hosting.
-- Secrets live in `.env` (ignored). `docs/legal-gate.md` lists the pre-publication checks, including
-  a full-history secret scan.
-- This project does not grant rights to any source. Deployments are responsible for their own
-  compliance. Nothing here is legal advice.
+## 安全与合规
 
-See [SECURITY.md](SECURITY.md) and [docs/legal-gate.md](docs/legal-gate.md).
+- 所有用户提交 URL 经过 SSRF 校验：仅 http/https、端口白名单、禁止内嵌账号密码、DNS 结果必须全为公网、连接固定到已校验 IP、TLS 保留原 hostname、每跳重定向重新校验。
+- 未设置 `ADMIN_TOKEN` 时接入写接口关闭；MCP 只读。
+- 采集全程遵守 robots.txt（探测、保存、每次采集）；禁止时返回 `robots_disallow`，没有 override。
+- 内容政策：只存标题、短摘要和链接，不转存全文或图片。
+- 密钥只放 `.env`（已忽略）。发布前按 `docs/legal-gate.md` 做归历史密钥扫描。
+- 本项目不授予任何信源的内容授权；部署者自行承担合规责任。以上不构成法律意见。
 
-## Limitations / roadmap
+见 [SECURITY.md](SECURITY.md) 与 [docs/legal-gate.md](docs/legal-gate.md)。
 
-- Example source URLs must be checked by each deployment; some may change or disallow aggregation.
-- HTML onboarding uses selector heuristics and cannot handle JS-rendered pages, login walls, captchas,
-  or anti-bot protections — by design.
-- The source workbench is a local draft editor, not a remote admin API: edits live in
-  `localStorage` and must be exported to a seed file before the collector sees them.
-- MCP has a local provider; the remote/hosted provider from the design doc is not implemented.
-- No account system, no comments, no engagement tracking — deliberately.
-- Schema migrations are not automated in `0.1.x`; recreate the demo DB after schema changes.
+## 限制与路线
+
+- 示例源 URL 需要每个部署自行核对；站点改版或禁止聚合都可能发生。
+- 接入 Agent 的 HTML 解析是启发式的，不处理登录墙、验证码或反爬绕过。
+- 信源工作台与频道工作室是**本地草稿编辑器**：修改存 `localStorage`，必须导出种子并应用后才会影响采集器。
+- `sources apply` 只做结构校验（id / 类型 / URL / 重复），不联网探测；联网探测用 `onboard`。
+- 全网热榜、联网搜索、趋势拐点不在核心范围；需要时做可选 adapter，不复制 GPL 代码。
+- MCP 目前是本地 Provider；远程 / 托管 Provider 未实现。
+- 没有账号、评论、行为追踪——这是有意为之。
+- `0.1.x` 没有自动 schema migration；结构变更后需重建演示库或手写迁移。
 
 ## License
 
-MIT for code. The project name and logo are not licensed (see [NOTICE](NOTICE)). Demo data is
-synthetic and for demonstration only.
+代码使用 MIT；项目名与 logo 不在 MIT 许可范围内（见 [NOTICE](NOTICE)）。`seeds/data*.json` 为合成内容；`seeds/sources.full.json` 是部署 profile，不构成内容授权。

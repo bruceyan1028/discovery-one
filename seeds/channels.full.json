@@ -1,0 +1,228 @@
+[
+  {
+    "channel_id": "legal",
+    "name": "AI 法律与合规",
+    "description": "诉讼、立法、监管与版权；法务 AI 产品动态。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [
+      {
+        "source_id": "law-asia-china",
+        "note": "亚洲法律媒体"
+      },
+      {
+        "source_id": "legalreader-com",
+        "note": "法律媒体"
+      },
+      {
+        "source_id": "legaltechwatch-com",
+        "note": "法律科技"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "legal-keywords",
+        "name": "诉讼 / 立法 / 监管 / 版权",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "诉讼",
+            "立法",
+            "监管",
+            "版权",
+            "合规",
+            "lawsuit",
+            "regulation",
+            "legislation",
+            "copyright",
+            "compliance",
+            "consultation"
+          ]
+        }
+      },
+      {
+        "rule_id": "legal-entities",
+        "name": "法务与头部模型公司",
+        "mode": "include",
+        "priority": 20,
+        "conditions": {
+          "type": "entity",
+          "any": [
+            "harvey",
+            "openai",
+            "anthropic",
+            "eu"
+          ]
+        }
+      },
+      {
+        "rule_id": "legal-media-gate",
+        "name": "法律媒体闸门：必须带 AI/法律关键词",
+        "mode": "exclude",
+        "priority": 5,
+        "sourceIds": [
+          "law-asia-china",
+          "legalreader-com",
+          "legaltechwatch-com"
+        ],
+        "requireInclude": [
+          {
+            "type": "keyword",
+            "any": [
+              "AI",
+              "artificial intelligence",
+              "诉讼",
+              "立法",
+              "监管",
+              "版权",
+              "lawsuit",
+              "regulation",
+              "copyright",
+              "compliance"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "legal-noise",
+        "name": "排除币圈与促销",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "加密货币空投",
+            "crypto token",
+            "giveaway"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "country",
+    "name": "国别 AI 政策",
+    "description": "按国家/地区观察 AI 政策与监管动作；综合媒体须带地区信息才收录。",
+    "status": "active",
+    "regions": [
+      "us",
+      "eu",
+      "cn",
+      "uk",
+      "jp",
+      "kr",
+      "sg",
+      "in",
+      "de",
+      "fr"
+    ],
+    "dedicated_sources": [
+      {
+        "source_id": "digitalpolicyalert-org-feed-xml",
+        "note": "数字政策警报"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "country-policy",
+        "name": "地区 + 治理/模型/算力主题",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "region",
+            "any": [
+              "us",
+              "eu",
+              "cn",
+              "uk",
+              "jp",
+              "kr",
+              "sg",
+              "in",
+              "de",
+              "fr"
+            ]
+          },
+          {
+            "type": "topic",
+            "any": [
+              "regulation",
+              "models",
+              "infra"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "country-media-gate",
+        "name": "综合媒体闸门：必须带地区",
+        "mode": "exclude",
+        "priority": 5,
+        "sourceIds": [
+          "techcrunch-ai",
+          "leiphone",
+          "tmtpost-com"
+        ],
+        "requireInclude": [
+          {
+            "type": "region",
+            "any": [
+              "us",
+              "eu",
+              "cn",
+              "uk",
+              "jp",
+              "kr",
+              "sg",
+              "in",
+              "de",
+              "fr"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "channel_id": "agents",
+    "name": "AI Agent 与产品",
+    "description": "Agent 框架、工具调用、多智能体与相关产品发布。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "agents-topics",
+        "name": "Agent / 模型 / 生成媒体",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "topic",
+          "any": [
+            "agents",
+            "models",
+            "media"
+          ]
+        }
+      },
+      {
+        "rule_id": "agents-jobs-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      }
+    ]
+  }
+]

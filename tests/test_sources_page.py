@@ -78,3 +78,18 @@ def test_seed_updates_metadata_but_keeps_enabled(tmp_path, db):
     assert config["max_items"] == 9
     assert config["website"] == "https://example.com/"
 
+
+
+def test_channel_studio_page_is_generated(seeded_db, settings):
+    build_site(seeded_db, settings)
+    site = settings.site_dir
+    page = (site / "channels.html").read_text(encoding="utf-8")
+    assert "频道规则工作台" in page
+    assert "__CHANNELS_JSON__" not in page
+    assert "assets/channel-studio.js" in page
+    assert (site / "assets" / "channel-studio.js").is_file()
+    snapshot = json.loads((site / "channels.json").read_text(encoding="utf-8"))
+    assert len(snapshot["channels"]) == 3
+    assert len(snapshot["signals"]) == 20
+    assert snapshot["channels"][0]["rules"]
+    assert "channels.html" in (site / "index.html").read_text(encoding="utf-8")

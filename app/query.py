@@ -247,6 +247,53 @@ def get_channel(
     }
 
 
+def export_channels(db: Database) -> list[dict[str, Any]]:
+    """Return channel definitions in the seed/editor shape."""
+    rows = db.query("SELECT * FROM channels ORDER BY channel_id")
+    mounts: dict[str, list[dict[str, Any]]] = {}
+    for row in db.query("SELECT channel_id, source_id, note FROM channel_sources ORDER BY source_id"):
+        mounts.setdefault(row["channel_id"], []).append(
+            {"source_id": row["source_id"], "note": row["note"] or ""}
+        )
+    rules: dict[str, list[dict[str, Any]]] = {}
+    for row in db.query("SELECT * FROM channel_rules ORDER BY priority, rule_id"):
+        raw = load_json(row["conditions"], {})
+        if isinstance(raw, dict) and "conditions" in raw and (
+            "sourceIds" in raw or "requireInclude" in raw
+        ):
+            conditions = raw.get("conditions")
+            source_ids = list(raw.get("sourceIds") or [])
+            require_include = list(raw.get("requireInclude") or [])
+        else:
+            conditions = raw
+            source_ids = []
+            require_include = []
+        rule = {
+            "rule_id": row["rule_id"],
+            "name": row["name"] or "",
+            "mode": (row["mode"] or "include").lower(),
+            "priority": int(row["priority"]),
+            "conditions": conditions,
+        }
+        if source_ids:
+            rule["sourceIds"] = source_ids
+        if require_include:
+            rule["requireInclude"] = require_include
+        rules.setdefault(row["channel_id"], []).append(rule)
+    return [
+        {
+            "channel_id": row["channel_id"],
+            "name": row["name"],
+            "description": row["description"] or "",
+            "status": row["status"] or "active",
+            "regions": [r for r in (row["regions"] or "").split(",") if r],
+            "dedicated_sources": mounts.get(row["channel_id"], []),
+            "rules": rules.get(row["channel_id"], []),
+        }
+        for row in rows
+    ]
+
+
 def list_sources(db: Database) -> list[dict[str, Any]]:
     rows = db.query("SELECT * FROM sources ORDER BY source_id")
     return [

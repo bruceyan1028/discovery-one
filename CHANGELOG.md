@@ -40,7 +40,12 @@ Initial pre-release skeleton.
   original-website links (with `config.website` for podcast platform feeds), and dependency guidance
   (X / YouTube / Jina / Playwright) with key-free alternatives where available.
 - Source seeding now honors `enabled: false` for newly inserted sources.
-- 90 offline tests covering SSRF, robots, channels, pipeline, API, MCP, onboarding, site output, source workbench, Jina, platform APIs and browser rendering.
+- `sources apply` with dry-run/prune/keep-enabled, OPML import, and source health reporting.
+- Local-first Channel Studio at `channels.html`: channel/rule editing, sample-signal rule test, and seed export.
+- Generic Webhook and SMTP email delivery alongside optional Feishu; `deliver` CLI and worker wiring.
+- 113-source full example profile (`seeds/*.full.json`) with `make demo-full`.
+- Bounded worker retries and a Docker demo smoke job in CI.
+- 102 offline tests covering SSRF, robots, channels, pipeline, API, MCP, onboarding, site output, workbenches, delivery, Jina, platform APIs and browser rendering.
 - Documentation: install, sources, channels, onboarding agent, Feishu, architecture, legal gate.
 
 ### Known limitations

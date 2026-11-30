@@ -14,7 +14,11 @@ from .brief import build_daily, build_weekly
 from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
-from .delivery.feishu import DeliveryError, send_daily
+from .delivery.digest import build_digest
+from .delivery.email import send_digest as send_email_digest
+from .delivery.errors import DeliveryError
+from .delivery.feishu import send_daily
+from .delivery.webhook import send_digest as send_webhook_digest
 from .pipeline.collect import collect_all
 from .pipeline.seed import seed_demo, seed_if_empty
 from .pipeline.tagging import analyze_pending
@@ -78,6 +82,21 @@ def run_pipeline(
                 stats["feishu_error"] = str(exc)
                 log.warning("Feishu delivery failed: %s", exc)
 
+        if settings.webhook_enabled or settings.email_enabled:
+            digest = build_digest(db, settings)
+            if settings.webhook_enabled:
+                try:
+                    stats["webhook"] = send_webhook_digest(settings, digest)
+                except DeliveryError as exc:
+                    stats["webhook_error"] = str(exc)
+                    log.warning("Webhook delivery failed: %s", exc)
+            if settings.email_enabled:
+                try:
+                    stats["email"] = send_email_digest(settings, digest)
+                except DeliveryError as exc:
+                    stats["email_error"] = str(exc)
+                    log.warning("Email delivery failed: %s", exc)
+
         _record_job(db, started, "ok", stats)
         log.info("pipeline done in %.1fs", (now_ms() - started) / 1000)
         return stats
@@ -92,10 +111,14 @@ def run_loop(settings: Settings | None = None, db: Database | None = None) -> No
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     log.info("worker loop starting; DAILY_CRON=%s TZ=%s", settings.daily_cron, settings.tz)
     while True:
-        try:
-            run_pipeline(db, settings)
-        except Exception:
-            log.exception("pipeline run failed; will retry at the next slot")
+        for attempt in range(1, 4):
+            try:
+                run_pipeline(db, settings)
+                break
+            except Exception:
+                log.exception("pipeline run failed (attempt %s/3)", attempt)
+                if attempt < 3:
+                    time.sleep(min(60, 5 * 2 ** (attempt - 1)))
         target = next_run(settings.daily_cron, settings.tz)
         log.info("next run at %s", target.isoformat())
         while True:

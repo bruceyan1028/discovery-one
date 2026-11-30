@@ -101,6 +101,16 @@ class Settings:
     fetch_max_redirects: int
     fetch_user_agent: str
     fetch_allowed_ports: tuple[int, ...]
+    webhook_url: str = ""
+    webhook_timeout: int = 15
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_to: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -144,6 +154,16 @@ class Settings:
                 "DiscoveryLiteBot/0.1 (+https://example.invalid/discovery-lite)",
             ),
             fetch_allowed_ports=_ports("FETCH_ALLOWED_PORTS", "80,443"),
+            webhook_url=_env("WEBHOOK_URL"),
+            webhook_timeout=_int("WEBHOOK_TIMEOUT", 15),
+            smtp_host=_env("SMTP_HOST"),
+            smtp_port=_int("SMTP_PORT", 587),
+            smtp_user=_env("SMTP_USER"),
+            smtp_password=_env("SMTP_PASSWORD"),
+            smtp_from=_env("SMTP_FROM"),
+            smtp_to=_env("SMTP_TO"),
+            smtp_starttls=_bool("SMTP_STARTTLS", True),
+            smtp_ssl=_bool("SMTP_SSL", False),
         )
 
     @property
@@ -153,6 +173,14 @@ class Settings:
     @property
     def feishu_enabled(self) -> bool:
         return bool(self.feishu_app_id and self.feishu_app_secret and self.feishu_chat_id)
+
+    @property
+    def webhook_enabled(self) -> bool:
+        return bool(self.webhook_url)
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_to and (self.smtp_from or self.smtp_user))
 
     def ensure_dirs(self) -> None:
         self.data_dir.mkdir(parents=True, exist_ok=True)

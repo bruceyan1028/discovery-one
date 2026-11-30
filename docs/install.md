@@ -47,6 +47,8 @@ docker compose ps
 打开：
 
 - 站点：<http://localhost:8000>
+- 信源工作台：<http://localhost:8000/sources.html>
+- 频道工作室：<http://localhost:8000/channels.html>
 - API 文档：<http://localhost:8080/docs>
 - 健康检查：<http://localhost:8080/api/health>
 
@@ -58,6 +60,7 @@ docker compose ps
 # 1. .env 中设置 DEMO_MODE=0、ADMIN_TOKEN
 # 2. 可选：填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL
 # 3. 可选：填 FEISHU_APP_ID / FEISHU_APP_SECRET / FEISHU_CHAT_ID
+# 4. 可选：填 WEBHOOK_URL，或 SMTP_HOST / SMTP_TO / SMTP_FROM
 
 docker compose --profile full up -d --build
 docker compose exec api python -m app.cli doctor --network
@@ -72,7 +75,8 @@ docker compose exec api python -m app.cli collect
 
 ```bash
 make install      # 创建 .venv 并安装 [dev]
-make demo         # 离线：种子 + 打标 + 频道 + 日报 + 站点
+make demo         # 20 个公开示例源
+make demo-full    # 113 个完整示例源
 make web          # http://localhost:8000
 make api          # http://localhost:8080/docs
 ```
@@ -95,7 +99,7 @@ make doctor
 ```
 
 检查项：Python 版本、目录可写、数据库与 schema、seeds、时区、cron、端口、磁盘、内存、
-demo/正式模式、模型端点、飞书配置、SSRF 防护自检。失败项会给出修复建议。
+demo/正式模式、模型端点、飞书配置、Webhook / 邮件配置、SSRF 防护自检。失败项会给出修复建议。
 
 ## 7. 数据与重置
 

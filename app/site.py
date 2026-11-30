@@ -1,9 +1,9 @@
 """Static site generator.
 
-Output is plain HTML, one stylesheet, and a local-only source manager page.
-No tracker, no external fonts, and no network calls from the browser. Every
-content page is generated from the database and can be served by any file
-server.
+Output is plain HTML, one stylesheet, and local-only source / channel
+workbenches. No tracker, no external fonts, and no network calls from the
+browser. Every content page is generated from the database and can be served
+by any file server.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any
 
 from .config import Settings
 from .db import Database
-from .query import get_signal, list_briefs, list_channels, list_sources, search_signals
+from .query import export_channels, get_signal, list_briefs, list_channels, list_sources, search_signals
 from .util import format_ms, truncate
 
 CSS = """
@@ -144,6 +144,7 @@ def page(
         ("index.html", "首页", "home"),
         ("briefs/", "日报", "brief"),
         ("sources.html", "信源", "sources"),
+        ("channels.html", "频道", "channels"),
         ("api.html", "API / MCP", "api"),
     ]
     links = "".join(
@@ -299,9 +300,10 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
     _write_feed(db, settings, latest["signals"])
     _write_api_page(settings)
     _write_source_manager(db, settings)
+    _write_channel_studio(db, settings)
     _write_briefs_index(db, settings)
     return {
-        "pages": 4 + len(channels) + len(latest["signals"]),
+        "pages": 5 + len(channels) + len(latest["signals"]),
         "channels": len(channels),
         "signals": len(latest["signals"]),
         "site_dir": str(site_dir),
@@ -430,6 +432,60 @@ def _write_source_manager(db: Database, settings: Settings) -> None:
     template = (frontend / "sources.html").read_text(encoding="utf-8")
     (settings.site_dir / "sources.html").write_text(
         template.replace("__SOURCES_JSON__", payload),
+        encoding="utf-8",
+    )
+
+
+def _write_channel_studio(db: Database, settings: Settings) -> None:
+    """Render the local-only channel rule workbench with a sample signal set."""
+    frontend = Path(__file__).resolve().parent / "frontend"
+    assets = settings.site_dir / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    for name in ("channel-studio.js", "channel-studio.css"):
+        shutil.copyfile(frontend / name, assets / name)
+
+    try:
+        channels_file = str(settings.channels_file.relative_to(settings.root))
+    except ValueError:
+        channels_file = str(settings.channels_file)
+    sample = search_signals(db, settings=settings, limit=120, compact=True)
+    snapshot = {
+        "version": 1,
+        "generated_at": datetime.now().astimezone().strftime("%Y-%m-%d %H:%M"),
+        "channels_file": channels_file,
+        "channels": export_channels(db),
+        "sources": [
+            {
+                "source_id": source["source_id"],
+                "name": source["name"],
+                "type": source["type"],
+                "tier": source["tier"],
+                "enabled": source["enabled"],
+            }
+            for source in list_sources(db)
+        ],
+        "signals": [
+            {
+                "signal_id": signal["signal_id"],
+                "title": signal.get("title") or "",
+                "summary": signal.get("summary") or "",
+                "url": signal.get("url") or "",
+                "source": signal.get("source") or {},
+                "content_type": signal.get("content_type") or "article",
+                "published_at": signal.get("published_at") or "",
+                "regions": signal.get("regions") or [],
+                "topics": signal.get("topics") or [],
+                "entities": signal.get("entities") or [],
+                "channels": signal.get("channels") or [],
+            }
+            for signal in sample["signals"]
+        ],
+    }
+    payload = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("</", "<\\/")
+    (settings.site_dir / "channels.json").write_text(payload + "\n", encoding="utf-8")
+    template = (frontend / "channels.html").read_text(encoding="utf-8")
+    (settings.site_dir / "channels.html").write_text(
+        template.replace("__CHANNELS_JSON__", payload),
         encoding="utf-8",
     )
 

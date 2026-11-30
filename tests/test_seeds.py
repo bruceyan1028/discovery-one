@@ -53,3 +53,29 @@ def test_example_sources_are_complete_and_referenced():
                     assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
             missing = set(rule.get("sourceIds") or []) - source_id_set
             assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
+
+
+def test_full_example_profile_is_consistent():
+    sources = _read("sources.full.json")
+    channels = _read("channels.full.json")
+    demo_signals = _read("data.full.json")
+
+    source_ids = {source["source_id"] for source in sources}
+    assert len(sources) == 113
+    assert len(source_ids) == len(sources)
+
+    referenced = {row["source_id"] for row in demo_signals}
+    assert referenced <= source_ids, f"full demo signals reference missing sources: {referenced - source_ids}"
+
+    for channel in channels:
+        for mount in channel.get("dedicated_sources", []):
+            assert mount["source_id"] in source_ids, f"{channel['channel_id']} missing {mount['source_id']}"
+        for rule in channel.get("rules", []):
+            conditions = rule.get("conditions")
+            specs = conditions if isinstance(conditions, list) else [conditions]
+            for spec in specs:
+                if isinstance(spec, dict) and spec.get("type") == "sourceId":
+                    missing = set(spec.get("any") or []) - source_ids
+                    assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
+            missing = set(rule.get("sourceIds") or []) - source_ids
+            assert not missing, f"{rule['rule_id']} references missing sources: {missing}"

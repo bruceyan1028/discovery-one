@@ -105,6 +105,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "db_backend": db.backend,
             "llm_enabled": settings.llm_enabled,
             "feishu_enabled": settings.feishu_enabled,
+            "webhook_enabled": settings.webhook_enabled,
+            "email_enabled": settings.email_enabled,
             "admin_enabled": bool(settings.admin_token),
             "counts": counts,
         }

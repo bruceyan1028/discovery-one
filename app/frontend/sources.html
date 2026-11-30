@@ -13,7 +13,7 @@
 <body>
 <header class="site"><div class="wrap site-bar">
   <a class="brand" href="index.html"><span class="dot"></span>Discovery Lite</a>
-  <nav class="top"><a href="index.html">首页</a><a href="briefs/">日报</a><a href="sources.html" class="active">信源</a><a href="api.html">API / MCP</a></nav>
+  <nav class="top"><a href="index.html">首页</a><a href="briefs/">日报</a><a href="sources.html" class="active">信源</a><a href="channels.html">频道</a><a href="api.html">API / MCP</a></nav>
 </div></header>
 
 <main class="wrap sm-page">
@@ -32,7 +32,7 @@
       <div class="sm-flow">
         <span><b>1</b> 在页面里编辑草稿</span>
         <span><b>2</b> 导出 sources.json</span>
-        <span><b>3</b> 运行 seed 后开始采集</span>
+        <span><b>3</b> 应用种子后开始采集</span>
       </div>
     </div>
   </section>
@@ -42,7 +42,7 @@
     <div>
       <strong>只写浏览器本地。</strong>
       修改保存在 <code>localStorage</code>，不会上传，也不会直接改数据库。要应用到采集器，请导出种子文件并运行
-      <code>python -m app.cli seed</code>（或你包装的 <code>make seed</code>）。
+      <code>python -m app.cli sources apply &lt;file&gt;</code>。
     </div>
   </div>
 
@@ -88,7 +88,7 @@
           <ol>
             <li>编辑后点「导出」。</li>
             <li>把 JSON 放到 <code>.local/seeds/</code>，或你设置的任意路径。</li>
-            <li>运行 <code>python -m app.cli seed</code>；新源默认启用。</li>
+            <li>运行 <code>python -m app.cli sources apply &lt;file&gt;</code>；新源按种子启用。</li>
             <li>运行 <code>make collect</code> 抓取。</li>
           </ol>
           <p style="margin:10px 0 0">网络探测仍交给本地 CLI：<code>python -m app.cli onboard &lt;url&gt;</code>。这样可以复用 SSRF 和 robots 校验。</p>
@@ -234,7 +234,7 @@
       <pre id="exportJson" tabindex="0"></pre>
       <p class="sm-export-note" id="exportTarget"></p>
       <p class="sm-export-note">
-        应用后运行 <code>python -m app.cli seed</code> 写入数据库，再运行 <code>make collect</code> 采集。
+        应用后运行 <code>python -m app.cli sources apply &lt;file&gt;</code> 写入数据库，再运行 <code>make collect</code> 采集。
         停用的源会以 <code>"enabled": false</code> 导出；seeding 时对已存在的源仍保留数据库里的启停状态，新源按此字段创建。
       </p>
     </div>

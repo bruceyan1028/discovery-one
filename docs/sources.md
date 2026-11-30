@@ -216,8 +216,9 @@ sitemap 没有标题，标题由 URL slug 推导；适合 URL 可读的站点。
 - 新增时按 URL 给出连接建议：X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代，
   YouTube 链接提示 `YOUTUBE_API_KEY` 与无 key 的频道 RSS，Jina / 浏览器 / 直连也会列出依赖和替代方案；
 - 修改只写入浏览器 `localStorage`，不会调用 API；点「导出」得到完整种子数组；
-- 把导出的 `sources.private.json` 放到 `.local/seeds/` 或 `SOURCES_FILE` 指向的位置，运行
-  `python -m app.cli seed`；新源按 `enabled` 字段创建，已存在的源保持数据库里的启停状态；
+- 把导出的 `sources.json` 放到任意路径，运行 `python -m app.cli sources apply <file>`；
+  默认按种子里的 `enabled` 更新，`--keep-enabled` 保留数据库启停状态；`--dry-run` 先看计划；
+- `--prune` 会把文件里不存在的现有源设为 disabled，不会删除；
 - 网络探测仍用 CLI（`python -m app.cli onboard <url>`），复用 SSRF 与 robots.txt 校验。
 
 这是浏览器草稿 + 种子文件的组合：页面本身不需要后端，但采集仍由本地 worker/CLI 完成。
@@ -235,13 +236,26 @@ python -m app.cli onboard https://example.com/news --save 0 --confirm-license --
 
 完整流程与安全说明见 [onboarding-agent.md](onboarding-agent.md)。
 
-### 方式 C：写进 seeds
+### 方式 C：写进 seeds / apply
 
-把源加到 `seeds/sources.demo.json`，运行：
+把源加到种子文件后应用：
 
 ```bash
-python -m app.cli seed
+python -m app.cli sources apply seeds/sources.demo.json --dry-run
+python -m app.cli sources apply seeds/sources.demo.json
 ```
+
+`seed` 仍然可用；`sources apply` 更明确地返回新增 / 更新 / 停用数量，并支持 `--prune`。
+
+### OPML 导入
+
+```bash
+python -m app.cli sources opml feeds.opml --out sources.opml.json
+python -m app.cli sources apply sources.opml.json --dry-run
+python -m app.cli sources apply sources.opml.json
+```
+
+OPML 中重复的 `xmlUrl` 会去重；`htmlUrl` 写入 `config.website`，列表会展示原站而不是 feed。
 
 ### 图形化选源
 
@@ -258,9 +272,21 @@ python -m app.cli seed
 > 它按依赖层级整理生产库 155 个源（XHS 已移除），可导出完整清单或 Lite 种子；
 > 公开仓库里的 `tools/source-picker.html` 只含公开示例源。发布前按 `legal-gate.md` 核查。
 
-### 私有全量 profile
+### 完整示例 profile（113 个源）
 
-把生产清单用于本地 Lite 时，不要覆盖公开的 `seeds/*.demo.json`，而是在 `.local/seeds/` 放私有文件并在 `.env` 指向它们：
+仓库包含 `seeds/sources.full.json`、`channels.full.json`、`data.full.json`，用于展示 113 个信源与 3 个频道的完整站点：
+
+```bash
+make demo-full
+# 或
+python -m app.cli sources apply seeds/sources.full.json
+```
+
+这只用于本地 / 私有演示。`seeds/*.full.json` 含真实站点 URL；把仓库转 public 前必须逐项复核发布方条款与 robots.txt，必要时删除该 profile。
+
+### 私有部署 profile
+
+如果不想把生产清单放进仓库，可继续把文件放在 `.local/seeds/` 并在 `.env` 指向：
 
 ```ini
 SOURCES_FILE=.local/seeds/sources.private.json

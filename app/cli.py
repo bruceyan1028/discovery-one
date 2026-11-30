@@ -148,6 +148,76 @@ def cmd_feishu(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sources(args: argparse.Namespace) -> int:
+    from .sources_admin import SourceAdminError, apply_sources, health_report, import_opml, load_rows
+
+    db, _settings = _db(args)
+    try:
+        if args.sources_command == "apply":
+            rows = load_rows(args.path)
+            result = apply_sources(
+                db,
+                rows,
+                dry_run=args.dry_run,
+                prune=args.prune,
+                keep_enabled=args.keep_enabled,
+            )
+            _print(result)
+            return 0
+        if args.sources_command == "opml":
+            _print(import_opml(args.path, args.out))
+            return 0
+        if args.sources_command == "health":
+            _print(health_report(db, fail_only=args.fail_only))
+            return 0
+    except SourceAdminError as exc:
+        print(f"失败：{exc}", file=sys.stderr)
+        return 2
+    return 2
+
+
+def cmd_deliver(args: argparse.Namespace) -> int:
+    from .delivery.digest import build_digest
+    from .delivery.email import send_digest as send_email_digest
+    from .delivery.errors import DeliveryError
+    from .delivery.feishu import send_daily
+    from .delivery.webhook import send_digest as send_webhook_digest
+
+    db, settings = _db(args)
+    configured = []
+    if settings.feishu_enabled:
+        configured.append("feishu")
+    if settings.webhook_enabled:
+        configured.append("webhook")
+    if settings.email_enabled:
+        configured.append("email")
+    channels = args.channel or configured
+    if not channels:
+        print("没有已配置的推送渠道；设置 FEISHU_* / WEBHOOK_URL / SMTP_* 后重试。", file=sys.stderr)
+        return 2
+    digest = None
+    if any(channel != "feishu" for channel in channels):
+        digest = build_digest(db, settings)
+    result: dict[str, Any] = {}
+    failed = False
+    for channel in channels:
+        try:
+            if channel == "feishu":
+                result["feishu"] = send_daily(db, settings, dry_run=args.dry_run)
+            elif channel == "webhook":
+                result["webhook"] = send_webhook_digest(settings, digest or build_digest(db, settings), dry_run=args.dry_run)
+            elif channel == "email":
+                result["email"] = send_email_digest(settings, digest or build_digest(db, settings), dry_run=args.dry_run)
+            else:
+                result[channel] = {"ok": False, "error": "unknown channel"}
+                failed = True
+        except DeliveryError as exc:
+            result[channel] = {"ok": False, "error": str(exc)}
+            failed = True
+    _print(result)
+    return 1 if failed else 0
+
+
 def cmd_onboard(args: argparse.Namespace) -> int:
     from .fetch import FetchError
     from .onboarding import OnboardingError, ProbeError
@@ -248,6 +318,27 @@ def build_parser() -> argparse.ArgumentParser:
     feishu = sub.add_parser("feishu", help="send the daily card to a Feishu group")
     feishu.add_argument("--dry-run", action="store_true", help="print the card JSON without sending")
     feishu.set_defaults(func=cmd_feishu)
+
+    sources = sub.add_parser("sources", help="apply source seeds, import OPML, or inspect source health")
+    sources_sub = sources.add_subparsers(dest="sources_command", required=True)
+    sources_apply = sources_sub.add_parser("apply", help="apply a browser-workbench seed file")
+    sources_apply.add_argument("path", help="JSON seed file (array or {sources: [...]})")
+    sources_apply.add_argument("--dry-run", action="store_true", help="only print the plan")
+    sources_apply.add_argument("--prune", action="store_true", help="disable sources missing from the file instead of deleting them")
+    sources_apply.add_argument("--keep-enabled", action="store_true", help="do not change enabled state of existing sources")
+    sources_apply.set_defaults(func=cmd_sources)
+    sources_opml = sources_sub.add_parser("opml", help="convert an OPML subscription list into a seed file")
+    sources_opml.add_argument("path", help="OPML file")
+    sources_opml.add_argument("--out", default="sources.opml.json", help="output seed path")
+    sources_opml.set_defaults(func=cmd_sources)
+    sources_health = sources_sub.add_parser("health", help="source-level collection health")
+    sources_health.add_argument("--fail-only", action="store_true", help="only show sources with non-ok status")
+    sources_health.set_defaults(func=cmd_sources)
+
+    deliver = sub.add_parser("deliver", help="send the daily digest to webhook / email / Feishu")
+    deliver.add_argument("--channel", action="append", choices=["feishu", "webhook", "email"], help="repeatable; default is every configured channel")
+    deliver.add_argument("--dry-run", action="store_true", help="print payload without sending")
+    deliver.set_defaults(func=cmd_deliver)
 
     onboard = sub.add_parser("onboard", help="probe a URL for supported source structures")
     onboard.add_argument("url")

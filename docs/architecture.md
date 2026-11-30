@@ -31,18 +31,20 @@
 | `app/config.py` | 环境变量与路径；加载 `.env` |
 | `app/db.py` | SQLite/MySQL 适配、schema、索引、幂等 upsert |
 | `app/fetch.py` | SSRF 安全 HTTP（协议/端口/IP/重定向/大小/超时） |
-| `app/collectors/` | rss / jsonapi / html_list / sitemap |
+| `app/collectors/` | rss / jsonapi / html_list / sitemap / jina / x_api / youtube_api / browser |
 | `app/pipeline/collect.py` | 规范化、URL/标题/guid 去重、写入、源状态 |
 | `app/taxonomy/` | 词表加载、topics/entities/regions/evidence/relevance |
 | `app/llm.py` | 可选 OpenAI 兼容增强（失败自动退回规则） |
 | `app/channels/` | 规则引擎、物化 `channel_entries`、`matchedVia` |
 | `app/query.py` | REST/MCP 共用的只读查询与序列化 |
 | `app/brief.py` | 日报/周报 Markdown + HTML |
-| `app/site.py` | 静态站点、RSS、API 文档页 |
+| `app/site.py` | 静态站点、RSS、API 文档页、信源工作台、频道工作室 |
 | `app/onboarding/` | robots、探测、试跑、保存 |
+| `app/sources_admin.py` | `sources apply`、OPML 导入、源健康 |
+| `app/frontend/` | 本地信源工作台 / 频道工作室（无 API 调用） |
 | `app/api.py` | FastAPI、鉴权、`/mcp` |
 | `app/mcp_server.py` | MCP JSON-RPC（stdio 与 HTTP 共用） |
-| `app/delivery/feishu.py` | 可选卡片推送 |
+| `app/delivery/` | 飞书卡片、通用 Webhook、SMTP 邮件、共享 digest |
 | `app/worker.py` | 编排与 cron 循环 |
 | `app/doctor.py` | 自检 |
 

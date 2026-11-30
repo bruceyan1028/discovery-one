@@ -12,6 +12,7 @@ import socket
 import sys
 import urllib.request
 from dataclasses import asdict, dataclass
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from .config import ROOT, Settings
@@ -75,6 +76,21 @@ def _check_feishu(settings: Settings, network: bool) -> Check:
         return Check("feishu", PASS if token else FAIL, "tenant_access_token 获取成功" if token else "返回空 token")
     except DeliveryError as exc:
         return Check("feishu", FAIL, str(exc), "核对自建应用权限与 chat_id 是否属于同一租户")
+
+
+def _check_webhook(settings: Settings) -> Check:
+    if not settings.webhook_enabled:
+        return Check("webhook", WARN, "未配置 Webhook（可选）", "需要时填写 WEBHOOK_URL")
+    parsed = urlsplit(settings.webhook_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return Check("webhook", FAIL, "WEBHOOK_URL 不是 http(s) URL", "改成 https://... 或 http://...")
+    return Check("webhook", PASS, f"已配置 {parsed.hostname}；发送时验证")
+
+
+def _check_email(settings: Settings) -> Check:
+    if not settings.email_enabled:
+        return Check("email", WARN, "未配置邮件（可选）", "填写 SMTP_HOST / SMTP_TO / SMTP_FROM")
+    return Check("email", PASS, f"已配置 {settings.smtp_host}:{settings.smtp_port}；发送时验证")
 
 
 def _check_sources(settings: Settings, db: Database, network: bool) -> Check:
@@ -200,6 +216,8 @@ def run_doctor(settings: Settings, *, db: Database | None = None, network: bool 
 
     checks.append(_check_llm(settings, network))
     checks.append(_check_feishu(settings, network))
+    checks.append(_check_webhook(settings))
+    checks.append(_check_email(settings))
 
     ssrf_ok = True
     for probe_url in ("http://127.0.0.1:8080/", "http://169.254.169.254/latest/meta-data/"):

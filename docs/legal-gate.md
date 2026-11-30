@@ -37,7 +37,11 @@ trufflehog filesystem . --only-verified
 
 ## 4. 真实信源与内容
 
-- [ ] 仓库内只有示例源，不含生产源名单、社媒抓取实现、代理、OBS 凭证。
+> 当前仓库额外包含 `seeds/sources.full.json` / `channels.full.json` / `data.full.json`，
+> 用于 113 个信源的完整本地演示，其中含真实站点 URL。**转 public 前必须逐项复核并完成本节，
+> 否则先删除这三个文件或继续让仓库保持 private。**
+
+- [ ] 仓库内只有已复核的示例源；`seeds/*.full.json` 中的 113 个真实 URL 已逐个核对条款与 robots.txt。
 - [ ] 示例源逐个核对条款与 robots.txt。
 - [ ] 只保存标题、短摘要、链接；不转存图片/全文/PDF。
 - [ ] 示例数据为合成内容，明确标注。

@@ -3,14 +3,16 @@ VENV ?= .venv
 BIN := $(VENV)/bin
 UV ?= uv
 
-.PHONY: help install dev test lint seed collect analyze channels brief site run api web doctor docker-demo docker-full clean
+.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site run api web doctor health docker-demo docker-full clean
 
 help:
 	@echo "install     Create .venv and install the project with dev extras"
 	@echo "dev         Install and run the full demo pipeline into SQLite"
+	@echo "demo-full   Build the 113-source full example site"
 	@echo "test        Run the test suite"
 	@echo "lint        Run ruff"
 	@echo "seed        Load demo sources, channels, taxonomy and synthetic signals"
+	@echo "seed-full   Load the 113-source full example profile"
 	@echo "collect     Fetch all enabled sources (network)"
 	@echo "analyze     Run taxonomy tagging over unanalysed signals"
 	@echo "channels    Recompute channel membership"
@@ -20,6 +22,7 @@ help:
 	@echo "api         Serve the REST API on :8080"
 	@echo "web         Serve the static site on :8000"
 	@echo "doctor      Run environment self-checks"
+	@echo "health      Show source-level collection health"
 	@echo "docker-demo docker compose --profile demo up -d"
 
 install:
@@ -37,6 +40,12 @@ lint:
 
 seed:
 	$(BIN)/python -m app.cli seed
+
+seed-full:
+	SOURCES_FILE=seeds/sources.full.json CHANNELS_FILE=seeds/channels.full.json DATA_FILE=seeds/data.full.json $(BIN)/python -m app.cli seed
+
+demo-full:
+	SOURCES_FILE=seeds/sources.full.json CHANNELS_FILE=seeds/channels.full.json DATA_FILE=seeds/data.full.json $(BIN)/python -m app.cli demo
 
 collect:
 	$(BIN)/python -m app.cli collect
@@ -65,6 +74,9 @@ web:
 doctor:
 	$(BIN)/python -m app.cli doctor
 
+health:
+	$(BIN)/python -m app.cli sources health --fail-only
+
 docker-demo:
 	docker compose --profile demo up -d --build
 
@@ -72,4 +84,4 @@ docker-full:
 	docker compose --profile full up -d --build
 
 clean:
-	rm -rf $(VENV) .pytest_cache .ruff_cache data site/briefs site/channels site/signals site/index.html
+	rm -rf $(VENV) .pytest_cache .ruff_cache data site/briefs site/channels site/signals site/index.html site/api.html site/sources.html site/sources.json site/channels.html site/channels.json site/assets/source-manager.js site/assets/source-manager.css site/assets/channel-studio.js site/assets/channel-studio.css

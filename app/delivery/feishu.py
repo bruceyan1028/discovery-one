@@ -18,15 +18,13 @@ from ..config import Settings
 from ..db import Database
 from ..query import list_channels, search_signals
 from ..util import day_key, now_ms, truncate
+from .errors import DeliveryError
 
 log = logging.getLogger("feishu")
 
 TOKEN_URL = "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal"
 MESSAGE_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
 
-
-class DeliveryError(RuntimeError):
-    pass
 
 
 def _post_json(url: str, payload: dict[str, Any], *, token: str = "", timeout: int = 20) -> dict[str, Any]:
