@@ -87,14 +87,22 @@ def _ensure_memberships(db: Database, settings: Settings) -> None:
         recompute_channels(db)
 
 
+def _is_loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    return host in {"127.0.0.1", "::1", "localhost"} or host.startswith("::ffff:127.")
+
+
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.ensure_dirs()
     admin_token = settings.admin_token
+    auto_admin = False
     if settings.auto_admin_token and settings.demo_mode and not admin_token:
         from .admin_token import load_or_create
 
         admin_token = load_or_create(settings)
+        auto_admin = bool(admin_token)
     db = database or init_database(settings)
     if database is None and settings.demo_mode:
         if seed_if_empty(db, settings):
@@ -114,7 +122,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.db = db
     app.state.settings = settings
 
-    def require_admin(authorization: str | None = Header(default=None)) -> None:
+    def require_admin(request: Request, authorization: str | None = Header(default=None)) -> None:
+        # a local demo install is single-user: writes from the loopback interface
+        # skip the token (the token still guards docker/LAN and real deployments)
+        if auto_admin and _is_loopback(request.client.host if request.client else None):
+            return
         token = admin_token
         if not token:
             raise HTTPException(

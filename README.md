@@ -52,7 +52,7 @@ docker compose --profile demo up -d --build
 
 没有模型 key 时，评分使用本地确定性打分（模型名 `demo-local`，日报负载带 `demo: true`），首屏仍有评分榜；在 `.env` 填入 key 或从工作台「设置」页保存后重跑管线，即换成真实分数。
 
-写接口需要管理员 token：演示模式首次启动会自动生成到 `data/admin_token`（API 日志也会打印），调用时带 `Authorization: Bearer <token>`。
+写接口需要管理员 token：演示模式首次启动会自动生成到 `data/admin_token`（API 日志也会打印），调用时带 `Authorization: Bearer <token>`。本机回环地址（127.0.0.1）上的 demo 实例写操作直接放行；token 只约束 Docker、局域网与正式部署的访问。
 
 ### 本地运行（不用 Docker）
 

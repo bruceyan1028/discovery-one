@@ -24,6 +24,22 @@ def test_health(client):
     assert data["demo_mode"] is False
 
 
+def test_demo_loopback_writes_skip_token(tmp_path, seeded_db):
+    settings = make_settings(tmp_path, demo_mode=True, admin_token="")
+    local = TestClient(create_app(settings, database=seeded_db), client=("127.0.0.1", 51000))
+    source_id = local.get("/api/sources").json()["sources"][0]["source_id"]
+    assert local.post(f"/api/sources/{source_id}/platform", json={"platform": "paper"}).status_code == 200
+
+    # the same auto-token app still refuses a non-loopback client without a token
+    remote = TestClient(create_app(settings, database=seeded_db))
+    assert remote.post(f"/api/sources/{source_id}/platform", json={"platform": "video"}).status_code == 401
+
+    # an explicitly configured token is never bypassed, even from loopback
+    explicit = make_settings(tmp_path, demo_mode=True, admin_token="chosen-token")
+    guarded = TestClient(create_app(explicit, database=seeded_db), client=("127.0.0.1", 51000))
+    assert guarded.post(f"/api/sources/{source_id}/platform", json={"platform": "video"}).status_code == 401
+
+
 def test_skill_manifest(client):
     response = client.get("/api/skill/manifest")
     assert response.status_code == 200

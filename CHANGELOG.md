@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- A demo install reached over the loopback interface skips the admin token for
+  writes: the auto-generated token now only guards docker, LAN and real
+  deployments, so the local workbench's switches and 手动分类 buttons save on
+  the first click. An explicitly configured `ADMIN_TOKEN` is still enforced
+  everywhere, and remote clients keep the bearer-token flow.
 - Manual platform classification for sources: `POST /api/sources/{id}/platform`
   pins a source to one of the eight platform groups (or clears the pin back to
   the URL/type guess) via `sources.config.platform`, which the snapshot already

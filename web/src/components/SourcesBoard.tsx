@@ -106,7 +106,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
       if (needsToken(err)) {
         setTokenNeeded(true);
         setPending({ id: row.source_id, value });
-        setNote("写操作需要管理令牌：粘贴下面输入框并保存，刚才的分类会自动重试");
+        setNote("写操作需要管理令牌（本机 demo 常已放行；Docker/远程访问时见 data/admin_token 或 API 启动日志）：粘贴后保存，刚才的分类会自动重试");
       } else {
         setNote(err instanceof Error ? err.message : "保存失败");
       }
@@ -258,7 +258,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
 
           {tokenNeeded && (
             <div className={s.tokenRow}>
-              <span>管理令牌（ADMIN_TOKEN，见 API 日志或 data/admin_token）</span>
+              <span>管理令牌（本机 demo 通常免填；Docker/远程时见 data/admin_token 或 API 日志）</span>
               <input
                 type="password"
                 className={s.tokenInput}
