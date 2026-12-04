@@ -208,18 +208,33 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
                     .join(" ")}
                   style={{ animationDelay: `${i * 30}ms` }}
                 >
-                  <span className={s.sMark} style={{ background: selCat.color }}>
-                    {sourceInitial(src)}
-                  </span>
-                  <span className={s.sBody}>
-                    <span className={s.sName} title={src.name}>
-                      {src.name}
-                      {src.on && <i className={s.live} />}
+                  <a
+                    className={s.sLink}
+                    href={src.website || undefined}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    aria-label={src.website ? `打开 ${src.name} 的网站` : undefined}
+                    title={src.website ? `打开 ${src.name} 的网站` : undefined}
+                    onClick={(e) => {
+                      if (!src.website) e.preventDefault();
+                    }}
+                  >
+                    <span
+                      className={src.logo ? `${s.sMark} ${s.sMarkImg}` : s.sMark}
+                      style={src.logo ? undefined : { background: selCat.color }}
+                    >
+                      {src.logo ? <img src={src.logo} alt="" /> : sourceInitial(src)}
                     </span>
-                    <span className={s.sMeta} title={`${src.count} 条 · ${src.fresh}`}>
-                      <b>{src.count}</b> 条 · {src.fresh}
+                    <span className={s.sBody}>
+                      <span className={s.sName} title={src.name}>
+                        {src.name}
+                        {src.on && <i className={s.live} />}
+                      </span>
+                      <span className={s.sMeta} title={`${src.count} 条 · ${src.fresh}`}>
+                        <b>{src.count}</b> 条 · {src.fresh}
+                      </span>
                     </span>
-                  </span>
+                  </a>
                   <button
                     type="button"
                     className={src.on ? `${s.act} ${s.actOff}` : `${s.act} ${s.actAdd}`}

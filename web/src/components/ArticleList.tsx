@@ -400,8 +400,8 @@ export function ArticleList({
               onClick={() => pick(a.id)}
             >
               {a.unread && !read[a.id] && <b className={s.unread} />}
-              <i className={s.avatar} style={{ background: a.tone }}>
-                {a.mark}
+              <i className={a.logo ? `${s.avatar} ${s.avatarImg}` : s.avatar} style={a.logo ? undefined : { background: a.tone }}>
+                {a.logo ? <img src={a.logo} alt="" /> : a.mark}
               </i>
               <span className={s.body}>
                 <span className={s.meta}>

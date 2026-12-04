@@ -15,6 +15,10 @@ export type Source = {
   /** items it brought in today */
   count: number;
   on: boolean;
+  /** the source's avatar under public/logos/sources, when one is known */
+  logo?: string | null;
+  /** the reader-facing site (never a feed endpoint); the row opens this */
+  website?: string;
 };
 
 export type SourceGroup = { cat: CatId; items: Source[] };

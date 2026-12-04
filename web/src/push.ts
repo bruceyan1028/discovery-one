@@ -54,7 +54,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     name: "飞书",
     mark: "飞",
     tone: "#3370ff",
-    logo: "/logos/feishu.png",
+    logo: "logos/feishu.png",
     kind: "自建应用机器人",
     desc: "日报以富文本卡片发送到指定群聊。需要自建应用的消息发送权限。",
     fields: [
@@ -68,7 +68,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     name: "钉钉",
     mark: "钉",
     tone: "#1677ff",
-    logo: "/logos/dingtalk_glyph.png",
+    logo: "logos/dingtalk_glyph.png",
     kind: "群机器人",
     desc: "按 Markdown 模板推送，标题、评分榜与摘要同一条消息。支持加签。",
     fields: [
@@ -81,7 +81,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     name: "企业微信",
     mark: "企",
     tone: "#2b7fff",
-    logo: "/logos/wecom.png",
+    logo: "logos/wecom.png",
     kind: "群机器人",
     desc: "发送到部门群，可附带日报条目在站点内的链接。",
     fields: [{ key: "webhook", label: "Webhook" }],

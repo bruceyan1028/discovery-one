@@ -612,8 +612,14 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                     <b className={s.topScore}>{t.score}</b>
                     <span className={s.sources}>
                       {t.sources.slice(0, 4).map((src) => (
-                        <i key={src.name} style={{ background: src.tone }} title={src.name} aria-label={src.name}>
-                          {src.mark}
+                        <i
+                          key={src.name}
+                          className={src.logo ? s.srcPillLogo : undefined}
+                          style={src.logo ? undefined : { background: src.tone }}
+                          title={src.name}
+                          aria-label={src.name}
+                        >
+                          {src.logo ? <img src={src.logo} alt="" /> : src.mark}
                         </i>
                       ))}
                       {t.sources.length > 4 && <em>+{t.sources.length - 4}</em>}

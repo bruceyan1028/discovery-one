@@ -106,7 +106,7 @@ export function intraday(st: Stock, n = 48): number[] {
 }
 
 /** a signal source shown as a small round mark under an item's score */
-export type SourcePill = { name: string; mark: string; tone: string };
+export type SourcePill = { name: string; mark: string; tone: string; logo?: string | null };
 
 /** the day's highest-scored items: article id, AI score out of 100, and why it scored */
 export const TOP: { id: string; score: number; why: string; sources: SourcePill[] }[] = [

@@ -7,6 +7,22 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Every source in the 平台信号源 list now opens its reader-facing site in a new
+  tab (the row's name and avatar are a link; 接入/断开 stays a separate button).
+  The snapshot carries `website` per source: an explicit `config.website` wins,
+  feed endpoints are reduced to the site root (`rss.arxiv.org/rss/cs.AI` →
+  `arxiv.org/list/cs.AI`), and profile/channel URLs are kept as they are; a
+  handful of coarse roots (Sequoia, TechCrunch category, DeepMind blog, …) are
+  pinned in the seeds.
+- Source avatars throughout the workbench: every source's icon (exported from
+  the AI-Signal production image store, favicon or channel picture fetched for
+  the ones it lacked) ships under `web/public/logos/sources/` and is recorded
+  as `sources.config.logo`; 125 of 129 seeded sources have one (four sites —
+  legalreader, rdi.berkeley.edu, ict.go.ke, alignmentforum — expose no
+  fetchable icon and keep the letter tile). The snapshot carries it on source
+  rows, articles and daily source pills. The 推送 page's
+  Feishu/DingTalk/WeCom logos now use relative paths (they were absolute
+  `/logos/…`, which 404s when the workbench is served from `/app/`).
 - The 25 platform pins from the workbench review are baked into
   `seeds/sources.full.json` (11 公众号, 9 播客, 5 论文), so a fresh full seed
   reproduces the classification exactly (verified against the live database,

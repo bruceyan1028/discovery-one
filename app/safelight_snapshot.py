@@ -125,6 +125,47 @@ def _mark(name: str) -> str:
     return text[:1].upper() if text else "?"
 
 
+def _logo(source: dict[str, Any]) -> str | None:
+    """The source avatar path kept beside the source (web/public/logos/sources/…)."""
+    config = source.get("config") or {}
+    value = str(config.get("logo") or "").strip()
+    return value or None
+
+
+_FEED_SEGMENTS = {"feed", "feeds", "rss", "atom", "rss.xml", "feed.xml", "atom.xml", "index.xml"}
+
+
+def _website(source: dict[str, Any]) -> str:
+    """The page a reader should land on, never a feed endpoint.
+
+    ``config.website`` (set by onboarding or OPML) wins; otherwise feed-looking
+    URLs are reduced to the site itself, and already human URLs (channel or
+    profile pages) are kept as they are.
+    """
+    from urllib.parse import urlsplit, urlunsplit
+
+    config = source.get("config") or {}
+    explicit = str(config.get("website") or "").strip()
+    if explicit:
+        return explicit
+    url = str(source.get("url") or "").strip()
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    host = parts.netloc.lower()
+    raw_segments = [seg for seg in parts.path.split("/") if seg]
+    segments = [seg.lower() for seg in raw_segments]
+    feedish = any(seg in _FEED_SEGMENTS or seg.endswith(".xml") for seg in segments)
+    if host.startswith("rss.") and host.endswith("arxiv.org"):
+        # rss.arxiv.org/rss/cs.AI -> arxiv.org/list/cs.AI
+        tail = [seg for seg, low in zip(raw_segments, segments, strict=True) if low != "rss"]
+        return f"https://arxiv.org/list/{'/'.join(tail)}" if tail else "https://arxiv.org/"
+    if not feedish:
+        return url
+    root = urlunsplit((parts.scheme or "https", parts.netloc, "/", "", ""))
+    return root
+
+
 def _platform(source: dict[str, Any]) -> str:
     config = source.get("config") or {}
     explicit = str(config.get("platform") or "").strip()
@@ -183,6 +224,7 @@ def _article(
         "source": name,
         "mark": _mark(name),
         "tone": _tone(name),
+        "logo": _logo(source),
         "age": round(age_hours, 1),
         "title": row.get("title") or "",
         "title_zh": str(analysis.get("title_zh") or ""),
@@ -257,6 +299,8 @@ def _source_groups(db: Database, settings: Settings, now: int) -> dict[str, Any]
                 "fresh": _fresh(last_ms, now),
                 "count": counts.get(source["source_id"], 0),
                 "on": bool(source["enabled"]),
+                "logo": _logo(source),
+                "website": _website(source),
             }
         )
     for items in groups.values():
@@ -289,12 +333,19 @@ def _daily(
     payload = load_json(row.get("payload"), {}) if row else {}
     if not isinstance(payload, dict):
         payload = {}
+    # the brief stores name/mark/tone pills; attach each source's avatar at read time
+    top = payload.get("top") or []
+    logos = {str(s["name"]): _logo(s) for s in list_sources(db)}
+    for item in top:
+        for src in item.get("sources") or []:
+            if isinstance(src, dict) and not src.get("logo"):
+                src["logo"] = logos.get(str(src.get("name") or ""))
     return {
         "date": payload.get("date") or today,
         "demo": bool(payload.get("demo", False)),
         "hot": payload.get("hot") or [],
         "keywords": payload.get("keywords") or [],
-        "top": payload.get("top") or [],
+        "top": top,
         "stocks": payload.get("stocks") or [],
         "today_count": sum(1 for a in articles if a["age"] <= 24),
     }

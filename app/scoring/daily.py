@@ -7,7 +7,7 @@ from typing import Any
 from ..config import Settings
 from ..db import Database
 from ..model_settings import effective as effective_model
-from ..safelight_snapshot import _cat_for, _mark, _tone
+from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
 from ..util import day_key, load_json
 from . import heat, rubric
 
@@ -82,25 +82,30 @@ def _sources_of(
     signal_id: str,
     source: dict[str, Any],
     own_name: str,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     member = db.query_one(
         "SELECT cluster_id FROM cluster_members WHERE signal_id=?", (signal_id,)
     )
-    names: list[str] = []
+    entries: list[tuple[str, dict[str, Any]]] = []
     if member:
         rows = db.query(
-            "SELECT DISTINCT s.source_id, src.name AS src_name FROM cluster_members cm "
+            "SELECT DISTINCT s.source_id, src.name AS src_name, src.config AS src_config "
+            "FROM cluster_members cm "
             "JOIN signals s ON s.signal_id = cm.signal_id "
             "LEFT JOIN sources src ON src.source_id = s.source_id "
             "WHERE cm.cluster_id = ?",
             (member["cluster_id"],),
         )
-        names = [row["src_name"] or row["source_id"] for row in rows]
-    if not names:
-        names = [own_name or str(source.get("source_id") or "")]
+        for row in rows:
+            cfg = load_json(row["src_config"], {})
+            entries.append(
+                (row["src_name"] or row["source_id"], {"config": cfg if isinstance(cfg, dict) else {}})
+            )
+    if not entries:
+        entries = [(own_name or str(source.get("source_id") or ""), source)]
     return [
-        {"name": name, "mark": _mark(name), "tone": _tone(name)}
-        for name in names[:5]
+        {"name": name, "mark": _mark(name), "tone": _tone(name), "logo": _logo(src)}
+        for name, src in entries[:5]
     ]
 
 

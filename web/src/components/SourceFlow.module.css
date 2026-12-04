@@ -725,3 +725,28 @@
     animation: none;
   }
 }
+
+/* a source's real avatar replaces the letter tile; the letter stays as the fallback */
+.sMarkImg {
+  overflow: hidden;
+  background: var(--figure);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.sMarkImg img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+/* the source row opens the source's own site; the toggle stays a separate button */
+.sLink {
+  display: contents;
+  color: inherit;
+  text-decoration: none;
+}
+.sLink:hover .sName {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

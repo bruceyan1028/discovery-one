@@ -514,3 +514,17 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+/* a source's real avatar replaces the letter tile; the letter stays as the fallback */
+.avatarImg {
+  overflow: hidden;
+  background: var(--figure);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.avatarImg img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 3px;
+  box-sizing: border-box;
+}

@@ -568,3 +568,17 @@
 
 @media (max-width: 1100px) { .hotRow { grid-template-columns: 1fr; } .cloud { min-height: 280px; } }
 @media (prefers-reduced-motion: reduce) { .board { animation: none; } .hotItem, .topItem { transition: none; } }
+
+/* a source's real avatar replaces the letter pill under the score */
+.sources i.srcPillLogo {
+  overflow: hidden;
+  background: var(--figure);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.srcPillLogo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 2px;
+  box-sizing: border-box;
+}

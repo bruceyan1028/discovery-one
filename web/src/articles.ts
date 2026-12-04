@@ -20,6 +20,8 @@ export type Article = {
   source: string;
   mark: string;
   tone: string;
+  /** the source's avatar under public/logos/sources, when one is known */
+  logo?: string | null;
   /** hours ago: the time filter reads this, the meta line prints it */
   age: number;
   title: string;
