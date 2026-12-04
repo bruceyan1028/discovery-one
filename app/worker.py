@@ -20,9 +20,11 @@ from .delivery.errors import DeliveryError
 from .delivery.feishu import send_daily
 from .delivery.webhook import send_digest as send_webhook_digest
 from .pipeline.collect import collect_all
-from .pipeline.seed import seed_demo, seed_if_empty
+from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
+from .reader.view import extract_pending
 from .schedule import next_run
+from .scoring.score import score_pending
 from .site import build_site
 from .util import now_ms, truncate_bytes
 
@@ -60,7 +62,8 @@ def run_pipeline(
         if refresh_demo:
             stats["seed"] = seed_demo(db, settings, refresh_signals=True)
         elif settings.demo_mode:
-            seed_if_empty(db, settings)
+            # re-date the synthetic signals on every run so the 24h digest never goes stale
+            stats["seed"] = seed_demo(db, settings, refresh_signals=True)
 
         should_collect = collect_network if collect_network is not None else not settings.demo_mode
         if should_collect:
@@ -69,6 +72,8 @@ def run_pipeline(
             log.info("collection skipped (demo mode or --no-collect)")
 
         stats["analyze"] = analyze_pending(db, settings)
+        stats["scoring"] = score_pending(db, settings)
+        stats["reader"] = extract_pending(db, settings)
         stats["channels"] = recompute_channels(db)
         stats["daily"] = build_daily(db, settings)
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):

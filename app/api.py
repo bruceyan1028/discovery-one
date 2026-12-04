@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import logging
 from typing import Any
 
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
+from . import model_settings
 from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
@@ -50,6 +52,30 @@ class SaveRequest(BaseModel):
     enabled: bool = False
 
 
+class ModelSettingsBody(BaseModel):
+    provider: str = ""
+    base_url: str = ""
+    model: str = ""
+    # omitted keeps the stored key (so the page can edit the rest without it)
+    api_key: str | None = None
+
+
+class EnabledBody(BaseModel):
+    enabled: bool
+
+
+class SourcesBulkBody(BaseModel):
+    enabled: bool
+    source_ids: list[str] = Field(default_factory=list)
+    platform: str | None = None
+
+
+class DeliveryConfigBody(BaseModel):
+    enabled: bool | None = None
+    # secret fields left empty keep the stored value
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
 def _ensure_memberships(db: Database, settings: Settings) -> None:
     signals = db.query_one("SELECT COUNT(*) AS n FROM signals")
     entries = db.query_one("SELECT COUNT(*) AS n FROM channel_entries")
@@ -60,6 +86,11 @@ def _ensure_memberships(db: Database, settings: Settings) -> None:
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.ensure_dirs()
+    admin_token = settings.admin_token
+    if settings.auto_admin_token and settings.demo_mode and not admin_token:
+        from .admin_token import load_or_create
+
+        admin_token = load_or_create(settings)
     db = database or init_database(settings)
     if database is None and settings.demo_mode:
         if seed_if_empty(db, settings):
@@ -80,7 +111,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.settings = settings
 
     def require_admin(authorization: str | None = Header(default=None)) -> None:
-        token = settings.admin_token
+        token = admin_token
         if not token:
             raise HTTPException(
                 status_code=403,
@@ -103,17 +134,131 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "version": __version__,
             "demo_mode": settings.demo_mode,
             "db_backend": db.backend,
-            "llm_enabled": settings.llm_enabled,
+            "llm_enabled": model_settings.effective(settings)["enabled"],
             "feishu_enabled": settings.feishu_enabled,
             "webhook_enabled": settings.webhook_enabled,
             "email_enabled": settings.email_enabled,
-            "admin_enabled": bool(settings.admin_token),
+            "admin_enabled": bool(admin_token),
             "counts": counts,
         }
 
     @app.get("/api/taxonomy")
     def taxonomy() -> dict[str, Any]:
         return taxonomy_summary(load_taxonomy())
+
+    @app.get("/api/subscriptions")
+    def subscriptions_state() -> dict[str, Any]:
+        from . import subscriptions
+
+        return subscriptions.state(db)
+
+    @app.post("/api/sources/bulk", dependencies=[Depends(require_admin)])
+    def sources_bulk(body: SourcesBulkBody) -> dict[str, Any]:
+        from . import subscriptions
+
+        try:
+            return subscriptions.set_sources(
+                db, body.enabled, source_ids=body.source_ids or None, platform=body.platform
+            )
+        except subscriptions.SubscriptionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/sources/{source_id}/toggle", dependencies=[Depends(require_admin)])
+    def source_toggle(source_id: str, body: EnabledBody) -> dict[str, Any]:
+        from . import subscriptions
+
+        try:
+            return subscriptions.set_source(db, source_id, body.enabled)
+        except subscriptions.SubscriptionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/channels/{channel_id}/subscribe", dependencies=[Depends(require_admin)])
+    def channel_subscribe(channel_id: str, body: EnabledBody) -> dict[str, Any]:
+        from . import subscriptions
+
+        try:
+            return subscriptions.set_channel(db, channel_id, body.enabled)
+        except subscriptions.SubscriptionError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/delivery")
+    def delivery_panel() -> dict[str, Any]:
+        from .delivery import panel
+
+        return {"channels": panel.panel_view(db)}
+
+    @app.get("/api/delivery/logs")
+    def delivery_logs(limit: int = Query(default=30, ge=1, le=200)) -> dict[str, Any]:
+        from .delivery import panel
+
+        return {"logs": panel.logs(db, limit)}
+
+    @app.post("/api/delivery/push", dependencies=[Depends(require_admin)])
+    def delivery_push() -> dict[str, Any]:
+        from .delivery import panel
+
+        return {"results": panel.push_enabled(db, settings)}
+
+    @app.post("/api/delivery/{channel}/config", dependencies=[Depends(require_admin)])
+    def delivery_save(channel: str, body: DeliveryConfigBody) -> dict[str, Any]:
+        from .delivery import panel
+        from .delivery.errors import DeliveryError
+
+        try:
+            panel.save_config(db, channel, body.enabled, body.config)
+        except DeliveryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"channels": panel.panel_view(db)}
+
+    @app.post("/api/delivery/{channel}/test", dependencies=[Depends(require_admin)])
+    def delivery_test(channel: str) -> dict[str, Any]:
+        from .delivery import panel
+        from .delivery.errors import DeliveryError
+
+        try:
+            return panel.send(db, settings, channel, "test")
+        except DeliveryError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/settings/model")
+    def model_settings_view() -> dict[str, Any]:
+        return model_settings.masked(settings)
+
+    @app.post("/api/settings/model", dependencies=[Depends(require_admin)])
+    def model_settings_save(body: ModelSettingsBody) -> dict[str, Any]:
+        current = model_settings.load(settings)
+        key = body.api_key if body.api_key is not None else current.get("api_key", "")
+        model_settings.save(
+            settings,
+            {
+                "provider": body.provider,
+                "base_url": body.base_url,
+                "model": body.model,
+                "api_key": key,
+            },
+        )
+        return model_settings.masked(settings)
+
+    @app.post("/api/settings/model/test", dependencies=[Depends(require_admin)])
+    def model_settings_test() -> dict[str, Any]:
+        from . import llm
+
+        eff = model_settings.effective(settings)
+        if not eff["enabled"]:
+            raise HTTPException(status_code=400, detail="no model configured")
+        parsed = llm.complete_json(
+            [
+                {"role": "system", "content": 'Reply with JSON {"ok": true}.'},
+                {"role": "user", "content": "ping"},
+            ],
+            settings,
+            temperature=0,
+            max_tokens=64,
+            timeout=30,
+        )
+        if parsed is None:
+            raise HTTPException(status_code=502, detail="model endpoint did not answer")
+        return {"ok": True, "model": eff["model"]}
 
     @app.get("/api/channels")
     def channels() -> dict[str, Any]:
@@ -167,6 +312,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=404, detail="signal not found")
         return result
 
+    @app.get("/api/signals/{signal_id}/view")
+    def signal_view(signal_id: str) -> dict[str, Any]:
+        from .reader.view import ensure_view
+
+        view = ensure_view(db, settings, signal_id)
+        if not view:
+            raise HTTPException(status_code=404, detail="signal not found")
+        return {"signal_id": signal_id, "view": view}
+
     @app.get("/api/stats")
     def aggregated(group_by: str = "channel") -> dict[str, Any]:
         try:
@@ -188,6 +342,26 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if not row:
             raise HTTPException(status_code=404, detail=f"no {kind} brief yet")
         return row
+
+    @app.get("/api/daily")
+    def daily_latest() -> dict[str, Any]:
+        row = db.query_one(
+            "SELECT day, payload FROM briefs WHERE kind='daily' AND payload IS NOT NULL "
+            "ORDER BY day DESC LIMIT 1"
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="no daily payload yet")
+        return json.loads(row["payload"])
+
+    @app.get("/api/daily/{day}")
+    def daily_by_day(day: str) -> dict[str, Any]:
+        row = db.query_one(
+            "SELECT day, payload FROM briefs WHERE kind='daily' AND day=?",
+            (day,),
+        )
+        if not row or not row.get("payload"):
+            raise HTTPException(status_code=404, detail=f"no daily payload for {day}")
+        return json.loads(row["payload"])
 
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
@@ -243,6 +417,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if result is None:
             return Response(status_code=202)
         return JSONResponse(result)
+
+    # Serve the generated site from the same origin as /api, so the workbench's
+    # write endpoints work without a proxy (docker-compose keeps `web` for the
+    # read-only public site).
+    index = settings.site_dir / "index.html"
+    if index.is_file():
+        from fastapi.staticfiles import StaticFiles
+
+        @app.get("/app")
+        def app_index():
+            from fastapi.responses import RedirectResponse
+
+            return RedirectResponse(url="/app/", status_code=307)
+
+        app.mount("/", StaticFiles(directory=str(settings.site_dir), html=True), name="site")
 
     return app
 

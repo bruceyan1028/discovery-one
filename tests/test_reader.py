@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from app.api import create_app
+from app.reader.extract import html_to_blocks, summary_blocks
+from app.reader.view import build_view, ensure_view
+from tests.conftest import make_settings
+
+SAMPLE = (
+    "<html><body><nav>menu</nav><article><h1>Title</h1>"
+    "<p>First paragraph long enough to keep in the blocks list.</p>"
+    "<script>bad()</script><h2>Section</h2>"
+    "<p>Second paragraph long enough to keep as well.</p></article></body></html>"
+)
+
+
+def _row(db):
+    return db.query_one(
+        "SELECT s.*, src.name AS src_name, src.type AS src_type, src.config AS src_config "
+        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "ORDER BY s.published_at DESC LIMIT 1"
+    )
+
+
+def test_html_to_blocks_strips_chrome():
+    blocks = html_to_blocks(SAMPLE)
+    texts = [block["text"] for block in blocks]
+    assert any("First paragraph" in text for text in texts)
+    assert all("menu" not in text for text in texts)
+    assert any(block["t"] == "h" for block in blocks)
+
+
+def test_summary_blocks_split_sentences():
+    blocks = summary_blocks("第一句足够长可以成为段落内容。第二句也足够长可以成为段落内容。")
+    assert len(blocks) == 2
+    assert blocks[0]["t"] == "p"
+
+
+def test_build_view_shapes(seeded_db, settings):
+    row = _row(seeded_db)
+    blocks = [
+        {"t": "p", "text": "A paragraph long enough to keep."},
+        {"t": "h", "text": "Heading"},
+        {"t": "p", "text": "Another paragraph long enough to keep."},
+    ]
+    essay = build_view(row, blocks, cat="article", source={"name": "OpenAI News", "config": {}}, settings=settings)
+    assert essay["kind"] == "essay"
+    assert essay["toc"] and essay["toc"][0]["label"] == "Heading"
+    assert essay["blocks"][0]["t"] == "p"
+
+    paper = build_view(row, blocks, cat="paper", source={"name": "arXiv"}, settings=settings)
+    assert paper["kind"] == "paper"
+    assert paper["body"]
+
+    thread = build_view(row, blocks, cat="x", source={"name": "@karpathy"}, settings=settings)
+    assert thread["kind"] == "thread"
+    assert thread["tweets"] and thread["tweets"][0]["text"]
+
+    video = build_view(row, blocks, cat="video", source={"name": "YouTube"}, settings=settings)
+    assert video["kind"] == "video" and video["ai"]["points"]
+
+    podcast = build_view(row, blocks, cat="podcast", source={"name": "Latent Space"}, settings=settings)
+    assert podcast["kind"] == "podcast" and podcast["transcript"] == []
+
+    note = build_view(row, blocks, cat="xhs", source={"name": "胶片日记"}, settings=settings)
+    assert note["kind"] == "note" and note["caption"]
+
+    hn = build_view(row, blocks, cat="hn", source={"name": "news.ycombinator.com"}, settings=settings)
+    assert hn["kind"] == "hn" and hn["body"]
+
+
+def test_ensure_view_demo_synthesizes_and_caches(seeded_db, tmp_path):
+    settings = make_settings(tmp_path, demo_mode=True)
+    row = _row(seeded_db)
+    view = ensure_view(seeded_db, settings, row["signal_id"])
+    assert view and view["kind"]
+    stored = seeded_db.query_one(
+        "SELECT view_meta, extract_status FROM signals WHERE signal_id=?",
+        (row["signal_id"],),
+    )
+    assert stored["view_meta"]
+    assert stored["extract_status"] == "summary"
+    assert ensure_view(seeded_db, settings, row["signal_id"]) == view
+
+
+def test_api_view_endpoint(seeded_db, tmp_path):
+    settings = make_settings(tmp_path, demo_mode=True)
+    row = _row(seeded_db)
+    client = TestClient(create_app(settings, database=seeded_db))
+    response = client.get(f"/api/signals/{row['signal_id']}/view")
+    assert response.status_code == 200
+    assert response.json()["view"]["kind"]
+
+
+def test_snapshot_carries_the_view(seeded_db, tmp_path):
+    from app.safelight_snapshot import build_snapshot
+
+    settings = make_settings(tmp_path, demo_mode=True)
+    row = _row(seeded_db)
+    ensure_view(seeded_db, settings, row["signal_id"])
+    snapshot = build_snapshot(seeded_db, settings)
+    articles = {item["id"]: item for item in snapshot["articles"]}
+    assert articles[row["signal_id"]]["view"]["kind"]

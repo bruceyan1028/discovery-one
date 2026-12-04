@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -193,6 +194,11 @@ def build_brief(
     }
     markdown = render_markdown(data)
     html = render_html(data, settings)
+    payload = None
+    if kind == "daily":
+        from .scoring.daily import build_daily_payload
+
+        payload = build_daily_payload(db, settings, start, end, date=day_value)
 
     briefs_dir = settings.site_dir / "briefs"
     briefs_dir.mkdir(parents=True, exist_ok=True)
@@ -212,6 +218,7 @@ def build_brief(
             "markdown": markdown,
             "html_path": f"briefs/{html_name}",
             "created_at": data["generated_at"],
+            "payload": json.dumps(payload, ensure_ascii=False) if payload is not None else None,
         },
     )
     _write_brief_index(db, settings)

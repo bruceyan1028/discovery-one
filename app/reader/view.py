@@ -1,0 +1,303 @@
+"""Build the reader payload (essay / paper / video / podcast / thread / hn / note)."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from ..config import Settings
+from ..db import Database
+from ..safelight_snapshot import _cat_for, _mark, _tone
+from ..util import format_ms, load_json, now_ms, truncate
+from .extract import extract, summary_blocks
+
+VIEW_KINDS = {
+    "article": "essay",
+    "wechat": "essay",
+    "paper": "paper",
+    "video": "video",
+    "podcast": "podcast",
+    "x": "thread",
+    "hn": "hn",
+    "xhs": "note",
+}
+
+
+def _points(analysis: dict[str, Any], summary: str) -> list[str]:
+    points = analysis.get("ai_points") or analysis.get("points") or []
+    if isinstance(points, list) and points:
+        return [str(point)[:120] for point in points[:3]]
+    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", summary or "") if len(part.strip()) >= 12]
+    return sentences[:3] or ([truncate(summary, 120)] if summary else [])
+
+
+def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:
+    toc = []
+    for index, block in enumerate(block for block in blocks if block.get("t") == "h"):
+        toc.append(
+            {
+                "id": f"{prefix}-{index + 1}",
+                "num": f"{index + 1:02d}",
+                "label": truncate(str(block.get("text") or ""), 40),
+            }
+        )
+    return toc
+
+
+def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
+    out = []
+    heading = 0
+    for block in blocks:
+        if block.get("t") == "h":
+            heading += 1
+            out.append(
+                {
+                    "t": "h",
+                    "id": f"{prefix}-{heading}",
+                    "num": f"{heading:02d}",
+                    "title": block.get("text") or "",
+                }
+            )
+        elif block.get("t") == "quote":
+            out.append({"t": "quote", "text": block.get("text") or ""})
+        else:
+            out.append({"t": "p", "text": block.get("text") or ""})
+    return out
+
+
+def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for block in blocks:
+        if block.get("t") == "h":
+            out.append({"t": "h", "title": block.get("text") or ""})
+        elif block.get("t") == "quote":
+            out.append({"t": "p", "text": block.get("text") or ""})
+        else:
+            out.append({"t": "p", "text": block.get("text") or ""})
+    return out
+
+
+def _body_text(blocks: list[dict[str, Any]]) -> str:
+    return "\n\n".join(str(block.get("text") or "") for block in blocks)
+
+
+def _handle(source: dict[str, Any], url: str) -> str:
+    match = re.search(r"(?:x|twitter)\.com/([A-Za-z0-9_]+)", url or "")
+    if match:
+        return f"@{match.group(1)}"
+    name = str(source.get("name") or "")
+    return name if name.startswith("@") else f"@{name.replace(' ', '')}"
+
+
+def build_view(
+    row: dict[str, Any],
+    blocks: list[dict[str, Any]],
+    *,
+    cat: str,
+    source: dict[str, Any],
+    settings: Settings,
+) -> dict[str, Any]:
+    analysis = load_json(row.get("analysis"), {})
+    if not isinstance(analysis, dict):
+        analysis = {}
+    title = row.get("title") or ""
+    summary = row.get("summary") or ""
+    title_zh = str(analysis.get("title_zh") or "")
+    name = str(source.get("name") or row.get("source_id") or "")
+    published = format_ms(int(row.get("published_at") or 0), settings.tz)
+    age_ms = max(0, now_ms() - int(row.get("published_at") or 0))
+    ago = f"{max(1, age_ms // 3600000)} 小时前"
+    chars = sum(len(str(block.get("text") or "")) for block in blocks)
+    minutes = max(1, round(chars / 500)) if chars else 3
+    ai = {"points": _points(analysis, summary)}
+    topics = [str(item.get("label") or item.get("id") or "") for item in load_json(row.get("topics"), []) if item]
+    kind = VIEW_KINDS.get(cat, "essay")
+
+    if kind == "paper":
+        return {
+            "kind": "paper",
+            "venue": name,
+            "title": title,
+            "titleZh": title_zh,
+            "authors": name,
+            "affil": "",
+            "abstract": summary,
+            "keywords": topics[:6],
+            "ai": ai,
+            "body": _paper_blocks(blocks),
+            "toc": _toc(blocks, row["signal_id"]),
+            "refs": [],
+        }
+    if kind == "video":
+        return {
+            "kind": "video",
+            "channel": name,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": f"{published} · 视频",
+            "poster": "",
+            "duration": 0,
+            "ai": ai,
+            "analysis": [],
+            "toc": [],
+        }
+    if kind == "podcast":
+        return {
+            "kind": "podcast",
+            "show": name,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": published,
+            "duration": 0,
+            "ai": ai,
+            "analysis": [],
+            "transcript": [],
+            "toc": [],
+        }
+    if kind == "thread":
+        return {
+            "kind": "thread",
+            "name": name,
+            "handle": _handle(source, row.get("url") or ""),
+            "ago": ago,
+            "verified": False,
+            "tone": _tone(name),
+            "title": title,
+            "titleZh": title_zh,
+            "tweets": [
+                {
+                    "text": truncate(_body_text(blocks) or summary or title, 1600),
+                    "stats": {"replies": "", "reposts": "", "likes": "", "views": ""},
+                }
+            ],
+            "ai": ai,
+            "toc": [],
+        }
+    if kind == "hn":
+        return {
+            "kind": "hn",
+            "by": name,
+            "when": published,
+            "points": "",
+            "comments": "",
+            "link": row.get("url") or "",
+            "ask": title,
+            "titleZh": title_zh,
+            "body": [str(block.get("text") or "") for block in blocks if block.get("t") == "p"],
+            "ai": ai,
+            "picks": [],
+            "toc": [],
+        }
+    if kind == "note":
+        return {
+            "kind": "note",
+            "author": name,
+            "ago": ago,
+            "titleZh": title_zh,
+            "images": [],
+            "caption": truncate(_body_text(blocks) or summary, 2000),
+            "tags": topics[:8],
+            "likes": "",
+            "saves": "",
+            "ai": ai,
+            "toc": [],
+        }
+    return {
+        "kind": "essay",
+        "kicker": f"{'公众号' if cat == 'wechat' else '网页'} · {name}",
+        "title": title,
+        "titleZh": title_zh,
+        "deck": truncate(summary, 220),
+        "initials": _mark(name),
+        "author": name,
+        "meta": f"{ago} · 约 {minutes} 分钟",
+        "ai": ai,
+        "blocks": _essay_blocks(blocks, row["signal_id"]),
+        "toc": _toc(blocks, row["signal_id"]),
+        "filed": topics[:6] or [name],
+    }
+
+
+def _row_with_source(db: Database, signal_id: str) -> dict[str, Any] | None:
+    return db.query_one(
+        "SELECT s.*, src.name AS src_name, src.type AS src_type, src.config AS src_config "
+        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "WHERE s.signal_id = ?",
+        (signal_id,),
+    )
+
+
+def _source_of(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "source_id": row.get("source_id"),
+        "name": row.get("src_name") or "",
+        "type": row.get("src_type") or "",
+        "config": load_json(row.get("src_config"), {}),
+    }
+
+
+def ensure_view(
+    db: Database,
+    settings: Settings,
+    signal_id: str,
+    *,
+    force: bool = False,
+) -> dict[str, Any] | None:
+    row = _row_with_source(db, signal_id)
+    if not row:
+        return None
+    if not force and row.get("view_meta"):
+        cached = load_json(row.get("view_meta"), {})
+        if isinstance(cached, dict) and cached.get("kind"):
+            return cached
+
+    source = _source_of(row)
+    cat = _cat_for(source, row.get("content_type") or "article")
+    blocks = load_json(row.get("body"), [])
+    if not isinstance(blocks, list) or not blocks:
+        if settings.demo_mode or not row.get("url"):
+            blocks = summary_blocks(row.get("summary") or "")
+            status = "summary"
+        else:
+            got = extract(str(row.get("url") or ""), settings)
+            blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
+            status = "ok" if got else "summary"
+        db.update(
+            "signals",
+            {"signal_id": signal_id},
+            {
+                "body": json.dumps(blocks, ensure_ascii=False),
+                "extract_status": status,
+                "extracted_at": now_ms(),
+            },
+        )
+
+    view = build_view(row, blocks, cat=cat, source=source, settings=settings)
+    db.update(
+        "signals",
+        {"signal_id": signal_id},
+        {"view_meta": json.dumps(view, ensure_ascii=False)},
+    )
+    return view
+
+
+def extract_pending(
+    db: Database,
+    settings: Settings,
+    *,
+    limit: int = 40,
+    days: int = 7,
+) -> dict[str, Any]:
+    since = now_ms() - days * 86400000
+    rows = db.query(
+        "SELECT signal_id FROM signals WHERE published_at >= ? "
+        "AND (extract_status IS NULL OR extract_status = '' OR extract_status = 'failed') "
+        "ORDER BY published_at DESC LIMIT ?",
+        (since, limit),
+    )
+    done = 0
+    for row in rows:
+        ensure_view(db, settings, row["signal_id"])
+        done += 1
+    return {"extracted": done, "demo": settings.demo_mode}

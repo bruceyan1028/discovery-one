@@ -9,11 +9,16 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="assets/style.css">
 <link rel="stylesheet" href="assets/channel-studio.css">
+<link rel="stylesheet" href="assets/sidebar.css">
 </head>
 <body>
+<div class="shell">
 <header class="site"><div class="wrap site-bar">
-  <a class="brand" href="index.html"><span class="dot"></span>Discovery Lite</a>
-  <nav class="top"><a href="index.html">首页</a><a href="briefs/">日报</a><a href="sources.html">信源</a><a href="channels.html" class="active">频道</a><a href="api.html">API / MCP</a></nav>
+  <div class="bar-start">
+    <button class="nav-toggle" type="button" data-nav-toggle aria-label="打开侧栏" aria-expanded="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg></button>
+    <a class="brand" href="index.html"><span class="dot"></span>Discovery Lite</a>
+    <nav class="top"><a href="index.html">首页</a><a href="briefs/">日报</a><a href="sources.html">信源</a><a href="channels.html" class="active">频道</a><a href="api.html">API / MCP</a></nav>
+  </div>
 </div></header>
 
 <main class="wrap cs-page">
@@ -119,7 +124,9 @@
 
 <input id="importFile" type="file" accept="application/json,.json" hidden>
 <div class="cs-toast" id="toast" role="status" aria-live="polite"></div>
+</div>
 <script id="channelSnapshot" type="application/json">__CHANNELS_JSON__</script>
+<script src="assets/sidebar.js" defer></script>
 <script src="assets/channel-studio.js"></script>
 </body>
 </html>

@@ -3,6 +3,42 @@
 All notable changes are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), versioning follows SemVer.
 
+## [Unreleased]
+
+### Added
+
+- Subscription switches behind the workbench, persisted server-side: sources use
+  `sources.enabled` (individually or a whole platform at once) and channels use
+  `channels.status`, so pausing a channel keeps its memberships. `GET /api/subscriptions`
+  reads them; the write endpoints require `ADMIN_TOKEN`.
+- A delivery panel: per-channel config in `delivery_config`, one row per send in
+  `delivery_logs`, masked secrets that survive an empty resubmit, test sends, a manual
+  push and a send log (`GET /api/delivery`, `/api/delivery/logs`,
+  `POST /api/delivery/{channel}/config|test`, `POST /api/delivery/push`).
+- Channel configs now take effect from the panel: Feishu reads App ID / Secret / chat_id,
+  DingTalk signs its webhook when a secret is set, and the generic webhook sends a Bearer
+  token.
+- The snapshot's `delivery` block reads the database (secrets masked) and carries each
+  channel's last send, so the workbench shows the persisted state offline.
+- The API app mounts the generated site on the same origin when it exists, so the
+  workbench at `/app/` can write to `/api` without a proxy.
+- A left sidebar on every generated page (`app/site.py`, `app/frontend/sidebar.js` / `.css`):
+  the menu (Signals, Sources, Channels, Briefs, API / MCP) with counts from the database,
+  Rolls (the channels), the lab queue (the two most recently updated sources, with progress
+  rings), and the "Load a new roll" call to action.
+- The rail collapses to an 88 px icon column (remembered per browser), narrows below 1180 px,
+  and becomes a drawer on phones and portrait tablets. Tooltips name a collapsed row's
+  destination; `N` toggles the rail, `S` the drawer, `Esc` closes it.
+- The pages' content moves into a `.shell` grid so the main column reflows with the rail
+  instead of sitting under it; a page's text box keeps its width either way.
+- `tests/test_sidebar.py`: the rail is on every page, carries the counts and the queue, and
+  marks the current page.
+
+### Changed
+
+- The top bar keeps only the brand (and, on phones, the menu button): navigation lives in
+  the sidebar, and the tab row would otherwise duplicate it.
+
 ## [0.1.0] - 2026-11-24
 
 Initial pre-release skeleton.

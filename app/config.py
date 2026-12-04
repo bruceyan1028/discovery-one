@@ -111,6 +111,11 @@ class Settings:
     smtp_to: str = ""
     smtp_starttls: bool = True
     smtp_ssl: bool = False
+    scoring_enabled: bool = True
+    scoring_calls: int = 2
+    scoring_budget: int = 200
+    llm_fallback_model: str = ""
+    auto_admin_token: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -164,7 +169,23 @@ class Settings:
             smtp_to=_env("SMTP_TO"),
             smtp_starttls=_bool("SMTP_STARTTLS", True),
             smtp_ssl=_bool("SMTP_SSL", False),
+            scoring_enabled=_bool("SCORING_ENABLED", True),
+            scoring_calls=_int("SCORING_CALLS", 2),
+            scoring_budget=_int("SCORING_BUDGET", 200),
+            llm_fallback_model=_env("LLM_FALLBACK_MODEL"),
+            auto_admin_token=_bool("ADMIN_TOKEN_AUTO", True),
         )
+
+    @property
+    def llm_models(self) -> list[str]:
+        """Primary models first (comma-separated LLM_MODEL), then the fallbacks."""
+        models: list[str] = []
+        for group in (self.llm_model, self.llm_fallback_model):
+            for name in (group or "").split(","):
+                name = name.strip()
+                if name and name not in models:
+                    models.append(name)
+        return models
 
     @property
     def llm_enabled(self) -> bool:

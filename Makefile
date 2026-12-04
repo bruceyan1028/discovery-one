@@ -2,8 +2,10 @@ PY ?= python3.13
 VENV ?= .venv
 BIN := $(VENV)/bin
 UV ?= uv
+SITE_DIR ?= site
+SAFELIGHT_DIR ?= $(HOME)/Library/uda-forwarder/safelight-sidebar
 
-.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site run api web doctor health docker-demo docker-full clean
+.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site web-app run api web doctor health docker-demo docker-full clean
 
 help:
 	@echo "install     Create .venv and install the project with dev extras"
@@ -18,6 +20,7 @@ help:
 	@echo "channels    Recompute channel membership"
 	@echo "brief       Build the daily brief"
 	@echo "site        Regenerate the static site"
+	@echo "web-app     Build the Safelight workbench into $(SITE_DIR)/app (needs Node)"
 	@echo "run         collect + analyze + channels + brief + site"
 	@echo "api         Serve the REST API on :8080"
 	@echo "web         Serve the static site on :8000"
@@ -62,6 +65,13 @@ brief:
 site:
 	$(BIN)/python -m app.cli site
 
+web-app:
+	cd $(SAFELIGHT_DIR) && npm run build
+	rm -rf $(SITE_DIR)/app
+	mkdir -p $(SITE_DIR)/app
+	cp -R $(SAFELIGHT_DIR)/dist/. $(SITE_DIR)/app/
+	rm -rf $(SITE_DIR)/app/data $(SITE_DIR)/app/safelight.html
+
 run:
 	$(BIN)/python -m app.cli run
 
@@ -77,11 +87,11 @@ doctor:
 health:
 	$(BIN)/python -m app.cli sources health --fail-only
 
-docker-demo:
+docker-demo: web-app
 	docker compose --profile demo up -d --build
 
-docker-full:
+docker-full: web-app
 	docker compose --profile full up -d --build
 
 clean:
-	rm -rf $(VENV) .pytest_cache .ruff_cache data site/briefs site/channels site/signals site/index.html site/api.html site/sources.html site/sources.json site/channels.html site/channels.json site/assets/source-manager.js site/assets/source-manager.css site/assets/channel-studio.js site/assets/channel-studio.css
+	rm -rf $(VENV) .pytest_cache .ruff_cache data site/briefs site/channels site/signals site/index.html site/api.html site/sources.html site/sources.json site/channels.html site/channels.json site/assets/source-manager.js site/assets/source-manager.css site/assets/channel-studio.js site/assets/channel-studio.css site/assets/sidebar.js site/assets/sidebar.css

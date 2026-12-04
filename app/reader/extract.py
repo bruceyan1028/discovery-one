@@ -1,0 +1,115 @@
+"""Article text extraction: safe fetch, main-text blocks, Jina fallback."""
+
+from __future__ import annotations
+
+import re
+import urllib.error
+import urllib.request
+from typing import Any
+
+from bs4 import BeautifulSoup
+
+from ..config import Settings
+from ..fetch import FetchError, safe_get
+from ..util import truncate
+
+MAX_BLOCKS = 48
+
+
+def _clean(text: str) -> str:
+    return " ".join((text or "").split())
+
+
+def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS) -> list[dict[str, Any]]:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
+        tag.decompose()
+    root = soup.find("article") or soup.find("main") or soup.body or soup
+    blocks: list[dict[str, Any]] = []
+    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li"]):
+        text = _clean(el.get_text(" ", strip=True))
+        heading = el.name in ("h1", "h2", "h3")
+        if len(text) < (2 if heading else 20):
+            continue
+        if heading:
+            kind = "h"
+        elif el.name == "blockquote":
+            kind = "quote"
+        else:
+            kind = "p"
+        blocks.append({"t": kind, "text": truncate(text, 2000)})
+        if len(blocks) >= limit:
+            break
+    return blocks
+
+
+def summary_blocks(summary: str, *, limit: int = 12) -> list[dict[str, Any]]:
+    text = _clean(summary)
+    if not text:
+        return []
+    parts = [
+        part.strip()
+        for part in re.split(r"(?<=[。！？!?])|(?<=\.)\s+", text)
+        if len(part.strip()) >= 12
+    ]
+    if not parts:
+        parts = [text]
+    return [{"t": "p", "text": truncate(part, 1200)} for part in parts[:limit]]
+
+
+def jina_blocks(url: str, settings: Settings) -> list[dict[str, Any]]:
+    base = settings.jina_base_url.rstrip("/")
+    headers = {"Accept": "text/plain"}
+    if settings.jina_api_key:
+        headers["Authorization"] = f"Bearer {settings.jina_api_key}"
+    request = urllib.request.Request(f"{base}/{url}", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=settings.jina_timeout) as response:
+            text = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return []
+    blocks: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("!["):
+            continue
+        if line.startswith("#"):
+            blocks.append({"t": "h", "text": line.lstrip("# ").strip()})
+        elif line.startswith(">"):
+            blocks.append({"t": "quote", "text": line.lstrip("> ").strip()})
+        elif len(line) >= 40:
+            blocks.append({"t": "p", "text": truncate(line, 2000)})
+        if len(blocks) >= MAX_BLOCKS:
+            break
+    return blocks
+
+
+def fetch_html(url: str, settings: Settings) -> str | None:
+    try:
+        result = safe_get(url, settings=settings, timeout=settings.fetch_timeout)
+    except (FetchError, OSError, ValueError):
+        return None
+    if result.status >= 400:
+        return None
+    content_type = (result.content_type or "").lower()
+    if content_type and not any(part in content_type for part in ("html", "xml", "text")):
+        return None
+    return result.text
+
+
+def extract(url: str, settings: Settings) -> dict[str, Any] | None:
+    """Return {blocks, via} for a public article URL, or None."""
+    html = fetch_html(url, settings)
+    blocks = html_to_blocks(html) if html else []
+    via = "html"
+    if sum(len(block["text"]) for block in blocks) < 300:
+        fallback = jina_blocks(url, settings)
+        if fallback:
+            blocks, via = fallback, "jina"
+    if not blocks:
+        return None
+    return {
+        "blocks": blocks,
+        "via": via,
+        "chars": sum(len(block["text"]) for block in blocks),
+    }

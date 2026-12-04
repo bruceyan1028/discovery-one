@@ -25,6 +25,7 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 1. **信源接入 Agent**：输入 URL，检查 robots.txt，探测 RSS/Atom、公开 JSON、HTML 列表和 sitemap，试跑后生成配置。
 2. **频道治理引擎**：专有源 ∪ 共享池规则、排除规则、地区闸门，每条归属都带 `matchedVia`。
 3. **本地优先的工作台**：`sources.html` 管理信源，`channels.html` 编辑频道规则；页面不调用后端，草稿存浏览器，导出种子后再落库。
+   站点统一带一条左侧导航（频道、计数、采集队列），可收起成图标栏；快捷键 `N` 收起，`S` 打开抽屉。
 4. **可选多渠道交付**：飞书卡片、通用 Webhook、SMTP 邮件；没有凭证也能完整跑规则版。
 
 ## 快速开始（Docker，演示模式）
@@ -33,18 +34,46 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 git clone https://github.com/bruceyan1028/discovery-lite
 cd discovery-lite
 cp .env.example .env
+make web-app          # 构建 Safelight 工作台到 site/app（首次/维护者需要 Node 22）
 docker compose --profile demo up -d --build
 ```
 
 打开：
 
-- <http://localhost:8000> — 静态站
+- <http://localhost:8000/app/> — **Safelight 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）
+- <http://localhost:8000> — 静态站，含「打开工作台」入口
 - <http://localhost:8000/sources.html> — 信源工作台
 - <http://localhost:8000/channels.html> — 频道工作室
 - <http://localhost:8080/docs> — REST API / OpenAPI
 - <http://localhost:8080/api/health> — 健康检查
 
-演示模式使用合成信号与 20 个公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+演示模式使用合成信号与公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+
+没有模型 key 时，评分使用本地确定性打分（模型名 `demo-local`，日报负载带 `demo: true`），首屏仍有评分榜；在 `.env` 填入 key 或从工作台「设置」页保存后重跑管线，即换成真实分数。
+
+写接口需要管理员 token：演示模式首次启动会自动生成到 `data/admin_token`（API 日志也会打印），调用时带 `Authorization: Bearer <token>`。
+
+### 本地运行（不用 Docker）
+
+需要 Python 3.13 + uv；只有改前端源码时才需要 Node。
+
+```bash
+make dev        # 建虚拟环境、灌演示数据并跑一轮管线
+make web        # 站点 + 工作台：http://localhost:8000/app/
+make api        # REST API：http://localhost:8080
+```
+
+内容更新后重跑 `make run`；改了前端源码用 `make web-app` 重新构建。
+
+### 配置模型 key
+
+两种方式，任选：
+
+- `.env`：`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（逗号分隔的主模型列表），`LLM_FALLBACK_MODEL` 为兜底；
+- 工作台「设置」页保存后调用 `POST /api/settings/model`，写入 `data/model.json`（0600，已 gitignore），管线优先使用它。
+
+评分规则与门槛见 `app/scoring/rubric.py`；离线校准：`python -m app.scoring.evaluate --gold seeds/gold.example.jsonl`。
+
 
 ### 113 个完整示例信源
 
@@ -195,7 +224,7 @@ app/
   worker.py doctor.py cli.py
 sql/schema.sql        可移植的 SQLite / MySQL schema
 seeds/                20 个公开示例 + 113 个 full profile + 频道 / 词表 / 合成信号
-tests/                102 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、工作台、交付、Jina、X/YouTube、浏览器）
+tests/                106 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、侧栏、工作台、交付、Jina、X/YouTube、浏览器）
 docs/                 安装、信源、频道、接入 Agent、飞书、架构、发布门槛
 scripts/eval-channels.py
 ```
