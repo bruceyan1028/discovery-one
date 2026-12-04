@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -14,6 +14,15 @@ def create_web_app(settings: Settings | None = None) -> FastAPI:
     settings.ensure_dirs()
     app = FastAPI(title="Discovery Lite", docs_url=None, redoc_url=None, openapi_url=None)
     index = settings.site_dir / "index.html"
+
+    @app.middleware("http")
+    async def _revalidate_html(request: Request, call_next):
+        # a rebuilt site/app swaps the hashed assets but keeps index.html's name:
+        # make the shell revalidate so a refresh always picks the new bundle
+        response = await call_next(request)
+        if str(response.headers.get("content-type", "")).startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:

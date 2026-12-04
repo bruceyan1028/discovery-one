@@ -122,6 +122,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.db = db
     app.state.settings = settings
 
+    @app.middleware("http")
+    async def _revalidate_html(request: Request, call_next):
+        # the workbench shell must never be served from a stale browser cache:
+        # a rebuilt site/app changes the asset hashes, but index.html keeps its name
+        response = await call_next(request)
+        if str(response.headers.get("content-type", "")).startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     def require_admin(request: Request, authorization: str | None = Header(default=None)) -> None:
         # a local demo install is single-user: writes from the loopback interface
         # skip the token (the token still guards docker/LAN and real deployments)
