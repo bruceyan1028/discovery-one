@@ -90,6 +90,31 @@ MCP_TOOLS = [
     {"name": "read_article", "desc": "按 id 读取一篇信号的正文与摘要"},
 ]
 
+SKILL_SCOPES = ["daily:read", "sources:read", "push:send"]
+
+
+def skill_manifest() -> dict[str, Any]:
+    """The Agent Skill manifest, shared by the snapshot and GET /api/skill/manifest."""
+    from . import __version__
+
+    return {
+        "name": "discovery-lite",
+        "version": f"skill-{__version__}",
+        "description": "读取今日日报与信号，搜索信源与频道，并把摘要推送到已配置的渠道。",
+        "endpoint": "/api/skill/manifest",
+        "auth": {"read": "none", "write": "bearer ADMIN_TOKEN"},
+        "scopes": SKILL_SCOPES,
+        "tools": MCP_TOOLS,
+        "http": [
+            {"method": "GET", "path": "/api/daily", "scope": "daily:read"},
+            {"method": "GET", "path": "/api/signals", "scope": "daily:read"},
+            {"method": "GET", "path": "/api/signals/{id}", "scope": "daily:read"},
+            {"method": "GET", "path": "/api/sources", "scope": "sources:read"},
+            {"method": "GET", "path": "/api/channels", "scope": "sources:read"},
+            {"method": "POST", "path": "/api/delivery/push", "scope": "push:send"},
+        ],
+    }
+
 
 def _tone(key: str) -> str:
     return _TONES[sum(key.encode("utf-8")) % len(_TONES)]
@@ -319,6 +344,7 @@ def build_snapshot(
 ) -> dict[str, Any]:
     now = int(time.time() * 1000)
     since = now - days * 86400000
+    manifest = skill_manifest()
     rows = db.query(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, "
         "src.tier AS src_tier, src.config AS src_config "
@@ -356,10 +382,10 @@ def build_snapshot(
         "delivery": _delivery(db, settings),
         "mcp": {"endpoint": "/mcp", "tools": MCP_TOOLS},
         "skill": {
-            "name": "discovery-lite",
-            "version": f"snapshot-{VERSION}",
-            "endpoint": "/api/skill/manifest",
-            "scopes": ["daily:read", "sources:read", "push:send"],
+            "name": manifest["name"],
+            "version": manifest["version"],
+            "endpoint": manifest["endpoint"],
+            "scopes": manifest["scopes"],
             "manifest": "/api/skill/manifest",
         },
     }

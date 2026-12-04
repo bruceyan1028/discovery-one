@@ -24,6 +24,21 @@ def test_health(client):
     assert data["demo_mode"] is False
 
 
+def test_skill_manifest(client):
+    response = client.get("/api/skill/manifest")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["name"] == "discovery-lite"
+    assert data["version"].startswith("skill-")
+    assert data["scopes"] == ["daily:read", "sources:read", "push:send"]
+    assert data["auth"]["write"] == "bearer ADMIN_TOKEN"
+    names = [tool["name"] for tool in data["tools"]]
+    assert "daily_report" in names
+    paths = {(item["method"], item["path"]) for item in data["http"]}
+    assert ("GET", "/api/daily") in paths
+    assert ("POST", "/api/delivery/push") in paths
+
+
 def test_channels_endpoint(client):
     response = client.get("/api/channels")
     channels = response.json()["channels"]

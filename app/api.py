@@ -152,6 +152,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
         return subscriptions.state(db)
 
+    @app.get("/api/skill/manifest")
+    def skill_manifest_view() -> dict[str, Any]:
+        from .safelight_snapshot import skill_manifest
+
+        return skill_manifest()
+
     @app.post("/api/sources/bulk", dependencies=[Depends(require_admin)])
     def sources_bulk(body: SourcesBulkBody) -> dict[str, Any]:
         from . import subscriptions

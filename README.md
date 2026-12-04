@@ -40,7 +40,8 @@ docker compose --profile demo up -d --build
 
 打开：
 
-- <http://localhost:8000/app/> — **Safelight 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）
+- <http://localhost:8080/app/> — **Safelight 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）：与 `/api` 同源，订阅开关、推送面板等写操作在这里可用
+- <http://localhost:8000/app/> — 工作台的静态视图：`web` 服务不带 `/api`，写操作会保持在演示状态
 - <http://localhost:8000> — 静态站，含「打开工作台」入口
 - <http://localhost:8000/sources.html> — 信源工作台
 - <http://localhost:8000/channels.html> — 频道工作室
