@@ -1,0 +1,115 @@
+import type { Paper, PaperBlock } from "../../readerContent";
+import r from "../Reader.module.css";
+import { AiSummary } from "./AiSummary";
+import s from "./ReaderViews.module.css";
+
+/** one block of the paper, in whatever order the original had it */
+function Block({ b }: { b: PaperBlock }) {
+  switch (b.t) {
+    case "p":
+      return <p className={s.pp}>{b.text}</p>;
+    case "h":
+      return b.sub ? (
+        <h3 className={s.pSub}>
+          {b.num && <em>{b.num}</em>}
+          {b.title}
+        </h3>
+      ) : (
+        <h2 id={b.id} className={`${r.h2} ${s.pH2}`}>
+          {b.num && <span className={r.num}>{b.num}</span>}
+          {b.title}
+        </h2>
+      );
+    case "eq":
+      return (
+        <div className={s.eq}>
+          <span>{b.text}</span>
+          {b.num && <em>({b.num})</em>}
+        </div>
+      );
+    case "fig":
+      return (
+        <figure className={s.pFig}>
+          <div className={s.pFigImg} style={{ background: b.bg }} role="img" aria-label={b.caption} />
+          <figcaption>{b.caption}</figcaption>
+        </figure>
+      );
+    case "table":
+      return (
+        <figure className={s.pTable}>
+          <div className={s.pTableScroll}>
+            <table>
+              <thead>
+                <tr>
+                  {b.head.map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((c, j) => (
+                      <td key={j}>{c}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <figcaption>{b.caption}</figcaption>
+        </figure>
+      );
+    case "list":
+      return (
+        <ul className={s.pList}>
+          {b.items.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      );
+  }
+}
+
+/** The paper view: venue, authors, abstract; the AI summary; then the paper's own body, block by block */
+export function PaperView({ v }: { v: Paper }) {
+  return (
+    <>
+      <div className={r.kicker}>{v.venue}</div>
+      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh ?? v.title}</h1>
+      {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
+      <div className={s.authors}>{v.authors}</div>
+      {v.affil && <div className={s.affil}>{v.affil}</div>}
+
+      <AiSummary ai={v.ai} />
+
+      <div className={s.abstract}>
+        <span>Abstract</span>
+        <p>{v.abstract}</p>
+        {v.keywords && (
+          <div className={s.kw}>
+            <b>Keywords</b>
+            <span>{v.keywords.join(" · ")}</span>
+          </div>
+        )}
+      </div>
+
+      <div className={s.paperBody}>
+        {v.body.map((b, i) => (
+          <Block key={i} b={b} />
+        ))}
+      </div>
+
+      {v.refs.length > 0 && (
+        <div className={s.refs}>
+          <h3>References</h3>
+          <ol>
+            {v.refs.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </>
+  );
+}

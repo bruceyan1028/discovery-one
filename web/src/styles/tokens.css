@@ -1,0 +1,199 @@
+/* Colours for both themes. Light = Dots (flat white on pale grey, ink #111, one orange-red). Dark = the same layout on
+   a near-black ground with a charcoal card and light ink. The theme is the data-theme attribute on <html>, set by
+   src/lib/theme.ts. Colours the frame mixes each moment are in src/lib/palette.ts (it follows the theme too). */
+:root {
+  --bg: #e9e9eb;
+  --stage: transparent;
+  --sans: "Host Grotesk", system-ui, sans-serif;
+  --mono: "Host Grotesk", system-ui, sans-serif;
+
+  --ink: #111111;
+  --ink-hi: #111111;
+  --ink-badge: #c23e1c;
+  --ink-link: #3a3a3e;
+  --ink-icon: #3a3a3e;
+  --ink-row: #3a3a3e;
+  --ink-sub: #77777c;
+  --ink-tip: rgba(255, 255, 255, 0.6);
+  --ink-meta: #77777c;
+  --ink-chev: #77777c;
+  --ink-count: #77777c;
+  --ink-initials: #ffffff;
+  --white: #ffffff;
+  --tip-text: #ffffff;
+
+  --light: #f7f7f8;
+  --floor-1: rgba(255, 120, 90, 0.26);
+  --floor-2: rgba(255, 120, 90, 0.09);
+  --pool: rgba(255, 255, 255, 0.55);
+  --pool-edge: rgba(255, 255, 255, 0);
+  --field: #cbcbd0;
+  --grain: 0.06;
+
+  --glass-top: #ffffff;
+  --glass-bottom: #ffffff;
+  --glass-rim: rgba(17, 17, 17, 0);
+  --glass-top-light: rgba(255, 255, 255, 0);
+  --glass-drop: rgba(20, 20, 30, 0.2);
+  --glass-floor: rgba(17, 17, 17, 0);
+  --radius: 20px;
+
+  --light-dot: #dcdce0;
+  --safelight: #f2542d;
+  --avatar: #111111;
+  --avatar-ring: #ffffff;
+  --avatar-rim: rgba(17, 17, 17, 0);
+  --presence: #1e8a4c;
+  --cutout: #ffffff;
+  --key: #f3f3f4;
+  --key-rim: rgba(17, 17, 17, 0);
+  --perf: #dcdce0;
+  --hover: rgba(17, 17, 17, 0.04);
+  --tree: #dcdce0;
+  --pill-from: #f3f3f4;
+  --pill-to: #f3f3f4;
+  --pill-rim: #111111;
+  --pill-top: rgba(17, 17, 17, 0);
+  --bar: #111111;
+  --bar-glow: rgba(17, 17, 17, 0);
+  --badge: #fff0eb;
+  --dot: #f2542d;
+  --face-1: #3a3a3e;
+  --face-2: #6b6b70;
+  --face-3: #111111;
+  --card: #f7f7f8;
+  --card-rim: rgba(17, 17, 17, 0);
+  --ring-track: #dcdce0;
+  --ring-ink: #111111;
+  --plus: #ff7a55;
+  --plus-fill: #111111;
+  --tip: #111111;
+  --tip-rim: rgba(255, 255, 255, 0);
+  --tip-drop: rgba(0, 0, 0, 0.4);
+  --cursor: #111111;
+  --cursor-edge: #ffffff;
+
+  /* the reader: a paper sheet in Newsreader beside the sidebar; CJK falls back to an upright serif, never a kai face */
+  --serif: "Newsreader", "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun",
+    "Iowan Old Style", Georgia, serif;
+  --reader: #ffffff;
+  --reader-glass: rgba(255, 255, 255, 0.78);
+  --reader-ink: #1b1b1e;
+  --reader-soft: #3a3a3e;
+  --reader-muted: #6f6f75;
+  --reader-faint: #9a9aa0;
+  --rule: rgba(17, 17, 17, 0.08);
+  --rule-strong: rgba(17, 17, 17, 0.16);
+  --figure: #f4f4f1;
+  --film: #141416;
+  --film-hole: #3d3d42;
+  --accent: #c23e1c;
+  --sel: rgba(242, 84, 45, 0.18);
+
+  /* the article column: a frosted card between the sidebar and the paper */
+  --col-top: rgba(255, 255, 255, 0.8);
+  --col-bottom: rgba(255, 255, 255, 0.64);
+  --col-rim: rgba(255, 255, 255, 0.65);
+  --col-light: rgba(255, 255, 255, 0.9);
+  --sheen: rgba(255, 255, 255, 0.55);
+  --time-fill: rgba(255, 255, 255, 0.45);
+
+  /* the glass menu: monochrome — the current row lifts on a plain wash, a thin ink filament and a lit number disc */
+  --glow-line: #111111;
+  --sel-bg: rgba(17, 17, 17, 0.06);
+  --lens-bg: #111111;
+  --lens-ink: #ffffff;
+  --lens-glow: rgba(17, 17, 17, 0.14);
+
+
+  /* the AI cards: a warm wash of the accent on the paper */
+  --ai-wash: rgba(242, 84, 45, 0.07);
+  --ai-rim: rgba(242, 84, 45, 0.14);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d0d0f;
+  --ink: #f2f2f3;
+  --ink-hi: #f2f2f3;
+  --ink-badge: #ff8a6b;
+  --ink-link: #c9c9ce;
+  --ink-icon: #c9c9ce;
+  --ink-row: #c9c9ce;
+  --ink-sub: #8a8a91;
+  --ink-tip: rgba(17, 17, 17, 0.55);
+  --ink-meta: #8a8a91;
+  --ink-chev: #8a8a91;
+  --ink-count: #8a8a91;
+  --ink-initials: #111111;
+  --tip-text: #111111;
+
+  --light: #1c1c20;
+  --floor-1: rgba(255, 120, 90, 0.2);
+  --floor-2: rgba(255, 120, 90, 0.07);
+  --pool: rgba(255, 255, 255, 0.04);
+  --pool-edge: rgba(255, 255, 255, 0);
+  --field: #2c2c32;
+  --grain: 0.08;
+
+  --glass-top: #17171a;
+  --glass-bottom: #17171a;
+  --glass-rim: rgba(255, 255, 255, 0.06);
+  --glass-drop: rgba(0, 0, 0, 0.7);
+
+  --light-dot: #34343a;
+  --avatar: #f2f2f3;
+  --avatar-ring: #17171a;
+  --cutout: #17171a;
+  --key: #232327;
+  --perf: #2e2e34;
+  --hover: rgba(255, 255, 255, 0.05);
+  --tree: #2e2e34;
+  --pill-from: #232327;
+  --pill-to: #232327;
+  --pill-rim: #f2f2f3;
+  --bar: #f2f2f3;
+  --badge: rgba(242, 84, 45, 0.16);
+  --face-1: #55555b;
+  --face-2: #3a3a40;
+  --face-3: #6e6e75;
+  --card: #1e1e22;
+  --ring-track: #34343a;
+  --ring-ink: #f2f2f3;
+  --plus: #f2542d;
+  --plus-fill: #f3f3f4;
+  --tip: #f2f2f3;
+  --tip-drop: rgba(0, 0, 0, 0.6);
+  --cursor: #f2f2f3;
+  --cursor-edge: #111111;
+
+  --reader: #17171a;
+  --reader-glass: rgba(23, 23, 26, 0.78);
+  --reader-ink: #e9e9ea;
+  --reader-soft: #c9c9ce;
+  --reader-muted: #8f8f96;
+  --reader-faint: #6d6d74;
+  --rule: rgba(255, 255, 255, 0.08);
+  --rule-strong: rgba(255, 255, 255, 0.16);
+  --figure: #1e1e22;
+  --film: #101012;
+  --film-hole: #34343a;
+  --accent: #ff8a6b;
+  --sel: rgba(255, 122, 85, 0.26);
+
+  --col-top: rgba(30, 30, 34, 0.68);
+  --col-bottom: rgba(20, 20, 23, 0.62);
+  --col-rim: rgba(255, 255, 255, 0.08);
+  --col-light: rgba(255, 255, 255, 0.05);
+  --sheen: rgba(255, 255, 255, 0.06);
+  --time-fill: rgba(255, 255, 255, 0.035);
+
+  --glow-line: #f2f2f3;
+  --sel-bg: rgba(255, 255, 255, 0.08);
+  --lens-bg: #f6f5f2;
+  --lens-ink: #111111;
+  --lens-glow: rgba(255, 255, 255, 0.5);
+
+  --ai-wash: rgba(255, 122, 85, 0.09);
+  --ai-rim: rgba(255, 122, 85, 0.18);
+}

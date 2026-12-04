@@ -3,7 +3,8 @@ VENV ?= .venv
 BIN := $(VENV)/bin
 UV ?= uv
 SITE_DIR ?= site
-SAFELIGHT_DIR ?= $(HOME)/Library/uda-forwarder/safelight-sidebar
+# the workbench's frontend source (vendor 在 web/，React + Vite；构建需要 Node 22)
+SAFELIGHT_DIR ?= web
 
 .PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site web-app run api web doctor health docker-demo docker-full clean
 
@@ -66,6 +67,7 @@ site:
 	$(BIN)/python -m app.cli site
 
 web-app:
+	cd $(SAFELIGHT_DIR) && (test -d node_modules || npm ci)
 	cd $(SAFELIGHT_DIR) && npm run build
 	rm -rf $(SITE_DIR)/app
 	mkdir -p $(SITE_DIR)/app

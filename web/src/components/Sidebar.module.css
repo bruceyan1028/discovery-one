@@ -1,0 +1,120 @@
+/* The sidebar card: full height beside the reader; the engine sets its width (the app 292, the demo 320 open, 88 on
+   the rail). The width here is the first paint's, before the engine's first frame. */
+.side {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  width: 292px;
+  height: 100%;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    inset 0 1px 0 var(--glass-top-light),
+    0 1px 2px rgba(20, 20, 30, 0.05),
+    0 28px 64px -24px var(--glass-drop);
+}
+.clip {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+/* a faint light along the bottom */
+.rim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 200px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), var(--glass-floor));
+  pointer-events: none;
+}
+.perf {
+  position: absolute;
+  height: 4px;
+  overflow: hidden;
+}
+.perf i {
+  position: absolute;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--perf);
+}
+/* section heads: "Menu · 4", "Lab queue · 2  in chemistry" */
+.head {
+  position: absolute;
+  left: 20px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--ink-meta);
+  white-space: nowrap;
+}
+.head b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.note {
+  position: absolute;
+  top: 0;
+}
+/* the lit bar on the sidebar's left edge, beside the active row */
+.bar {
+  position: absolute;
+  left: 0;
+  width: 3px;
+  height: 20px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bar);
+}
+
+/* 频道's fold: a branch line at its left and plain rows — no panel behind them */
+.subTree {
+  position: absolute;
+  width: 1px;
+  background: var(--tree);
+  opacity: 0;
+  visibility: hidden;
+}
+.subRow {
+  position: absolute;
+  left: 48px;
+  top: 280px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  font: 500 12.5px/30px var(--sans);
+  color: var(--ink-sub);
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+.subRow:hover {
+  color: var(--ink-hi);
+  background: var(--hover);
+}
+.subRow[data-on] {
+  color: var(--ink-hi);
+}
+.subIcon {
+  flex: none;
+}
+.subLabel {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subCount {
+  flex: none;
+  font: 500 11px/1 var(--mono);
+  color: var(--ink-count);
+}

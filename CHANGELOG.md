@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The workbench's frontend source is vendored in `web/` (React 19 + Vite, with
+  the package lock): `make web-app` builds it from there and runs `npm ci`
+  first when `node_modules` is missing, so a clone can rebuild `site/app`
+  without an external project. `npm run dev` proxies `/api` to :8080 and
+  `/data` to :8000.
 - Subscription switches behind the workbench, persisted server-side: sources use
   `sources.enabled` (individually or a whole platform at once) and channels use
   `channels.status`, so pausing a channel keeps its memberships. `GET /api/subscriptions`

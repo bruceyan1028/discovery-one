@@ -1,0 +1,96 @@
+import type { Essay } from "../../readerContent";
+import r from "../Reader.module.css";
+import { AiSummary } from "./AiSummary";
+
+/** The default reading view: 文章 and 公众号 share it — kicker, title, byline, AI summary, then the essay */
+export function EssayView({ v }: { v: Essay }) {
+  // the first paragraph takes the drop cap
+  const firstP = v.blocks.findIndex((b) => b.t === "p");
+  // published time and reading time are separate figures, never one string
+  const metaParts = v.meta.split(" · ");
+  const readPart = metaParts.find((p) => /min read/i.test(p));
+  const rest = metaParts.filter((p) => p !== readPart).join(" · ");
+  const readLabel = readPart?.replace(/(\d+)\s*min read/i, "阅读约 $1 分钟");
+  return (
+    <>
+      <div className={r.kicker}>{v.kicker}</div>
+      <h1 className={r.title}>{v.titleZh ?? v.title}</h1>
+      {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
+      <p className={r.deck}>{v.deck}</p>
+      <div className={r.byline}>
+        <span className={r.avatar}>{v.initials}</span>
+        <div>
+          <div className={r.byName}>{v.author}</div>
+          <div className={r.byMetaLine}>
+            <span className={r.byMeta}>{rest}</span>
+            {readLabel && <span className={r.readTime}>{readLabel}</span>}
+          </div>
+        </div>
+      </div>
+      <div className={r.rule} />
+
+      <AiSummary ai={v.ai} />
+
+      <div className={r.body}>
+        {v.blocks.map((b, i) => {
+          if (b.t === "p") {
+            return (
+              <p key={`p${i}`} className={i === firstP ? r.lede : undefined}>
+                {b.text}
+              </p>
+            );
+          }
+          if (b.t === "h") {
+            return (
+              <h2 key={b.id} id={b.id} className={r.h2}>
+                <span className={r.num}>{b.num}</span>
+                {b.title}
+              </h2>
+            );
+          }
+          if (b.t === "quote") {
+            return (
+              <blockquote key={`q${i}`} className={r.pull}>
+                {b.text}
+              </blockquote>
+            );
+          }
+          return (
+            <figure key={`f${i}`} className={r.sheet}>
+              <div className={r.film}>
+                {b.frames.map((f) => (
+                  <div className={r.cell} key={f.n}>
+                    <div className={r.frame} style={{ backgroundImage: f.bg }} />
+                    <span className={r.frameNo}>{f.n}</span>
+                  </div>
+                ))}
+              </div>
+              <figcaption>{b.caption}</figcaption>
+            </figure>
+          );
+        })}
+      </div>
+
+      <div className={r.filed}>
+        <span>Filed under</span>
+        {v.filed.map((f) => (
+          <i key={f}>{f}</i>
+        ))}
+      </div>
+
+      {v.note && (
+        <div className={r.notes}>
+          <p>
+            <sup>1</sup>
+            {v.note}
+          </p>
+        </div>
+      )}
+
+      <div className={r.end}>
+        <i />
+        Safelight Journal · No. 12
+      </div>
+    </>
+  );
+}

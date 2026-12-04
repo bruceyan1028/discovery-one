@@ -12,3 +12,6 @@ tmp
 **/__pycache__
 .pytest_cache
 .ruff_cache
+web/node_modules
+web/dist
+web/.DS_Store

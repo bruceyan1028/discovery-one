@@ -34,7 +34,7 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 git clone https://github.com/bruceyan1028/discovery-lite
 cd discovery-lite
 cp .env.example .env
-make web-app          # 构建 Safelight 工作台到 site/app（首次/维护者需要 Node 22）
+make web-app          # 构建 Safelight 工作台到 site/app（前端源码在 web/，首次构建需 Node 22 与 npm ci）
 docker compose --profile demo up -d --build
 ```
 
@@ -56,7 +56,7 @@ docker compose --profile demo up -d --build
 
 ### 本地运行（不用 Docker）
 
-需要 Python 3.13 + uv；只有改前端源码时才需要 Node。
+需要 Python 3.13 + uv；只有构建工作台前端时才需要 Node 22（源码在 `web/`）。
 
 ```bash
 make dev        # 建虚拟环境、灌演示数据并跑一轮管线
@@ -64,7 +64,13 @@ make web        # 站点 + 工作台：http://localhost:8000/app/
 make api        # REST API：http://localhost:8080
 ```
 
-内容更新后重跑 `make run`；改了前端源码用 `make web-app` 重新构建。
+内容更新后重跑 `make run`；改了前端源码用 `make web-app` 重新构建（首次会先 `npm ci`）。
+
+前端开发模式（热更新，`:8000` 与 `:8080` 都起着时）：
+
+```bash
+cd web && npm install && npm run dev   # vite 默认 :5173，/api 代理到 :8080，/data 代理到 :8000
+```
 
 ### 配置模型 key
 
@@ -216,16 +222,21 @@ app/
   collectors/         rss / jsonapi / html_list / sitemap / jina / x_api / youtube_api / browser
   pipeline/           采集 → 去重 → 入库；打标；示例数据
   taxonomy/           topics / entities / regions / evidence / relevance（规则 + 可选 LLM）
+  scoring/            五轴 rubric、双评分、门槛、参与方热度、日报负载、gold 校准器
+  reader/             正文抽取与七种阅读视图
   channels/           规则引擎与频道归属计算
   brief.py site.py    日报/周报与静态站生成
+  safelight_snapshot.py  工作台快照（articles / channels / sources / daily / delivery）
+  subscriptions.py    订阅开关（信源 / 频道）
   frontend/           信源工作台、频道工作室（本地 HTML/CSS/JS，无 API 调用）
   onboarding/         robots、探测、试跑、保存
-  delivery/           飞书 / Webhook / 邮件
+  delivery/           飞书 / 钉钉 / 企业微信 / Webhook / 邮件与投递面板
   api.py mcp_server.py
   worker.py doctor.py cli.py
+web/                  工作台前端源码（React 19 + Vite，`make web-app` 构建到 site/app）
 sql/schema.sql        可移植的 SQLite / MySQL schema
 seeds/                20 个公开示例 + 113 个 full profile + 频道 / 词表 / 合成信号
-tests/                106 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、侧栏、工作台、交付、Jina、X/YouTube、浏览器）
+tests/                138 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、侧栏、工作台、评分、阅读器、订阅、交付、Jina、X/YouTube、浏览器）
 docs/                 安装、信源、频道、接入 Agent、飞书、架构、发布门槛
 scripts/eval-channels.py
 ```

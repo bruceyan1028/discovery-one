@@ -1,0 +1,17 @@
+/* The 1080 × 1080 stage, centred in the window; the engine scales it to fit the shorter side */
+.stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1080px;
+  height: 1080px;
+  transform: translate(-50%, -50%);
+  /* clip (not hidden): hidden makes the stage a scroll container, and a focus or automation scroll would shift the
+     whole scene; clip never scrolls */
+  overflow: hidden;
+  overflow: clip;
+  font-family: var(--sans);
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--stage);
+}

@@ -1,0 +1,516 @@
+/* The middle column: a frosted card of the same family as the sidebar and the reader */
+.col {
+  position: relative;
+  flex: none;
+  width: 420px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 55% at 22% 0%, var(--sheen), transparent 62%),
+    linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  -webkit-backdrop-filter: blur(22px) saturate(1.12);
+  backdrop-filter: blur(22px) saturate(1.12);
+  box-shadow:
+    inset 0 0 0 1px var(--col-rim),
+    inset 0 1px 0 var(--col-light),
+    0 1px 2px rgba(20, 20, 30, 0.05),
+    0 28px 64px -24px var(--glass-drop);
+  overflow: clip;
+}
+/* a whisper of film grain over the glass */
+.col::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
+}
+
+/* the head: the category's name and how many are showing, then the two read-state keys */
+.head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 14px 2px 22px;
+}
+.titleRow {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.head h2 {
+  font-family: var(--sans);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+  color: var(--reader-ink);
+  white-space: nowrap;
+}
+.total {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  gap: 2px;
+}
+.act {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--reader-muted);
+  cursor: pointer;
+}
+.act:hover {
+  background: var(--hover);
+  color: var(--reader-ink);
+}
+.actOn,
+.actOn:hover {
+  background: var(--pill-from);
+  color: var(--reader-ink);
+  box-shadow: inset 0 0 0 1px var(--pill-rim);
+}
+.act:focus-visible,
+.tab:focus-visible,
+.win:focus-visible,
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* the shortcut hint, under the key: a cream card with a peach rim, as in the reference */
+.tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -4px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: var(--reader);
+  box-shadow:
+    0 12px 28px -14px rgba(20, 20, 30, 0.45),
+    0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--reader-ink);
+  font: 500 12.5px/1 var(--sans);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-2px);
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.tip::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  right: 15px;
+  width: 8px;
+  height: 8px;
+  transform: translateY(4px) rotate(45deg);
+  background: var(--reader);
+  border-left: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.act:hover .tip,
+.act:focus-visible .tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+.tip kbd {
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--rule-strong);
+  background: var(--figure);
+  color: var(--reader-muted);
+  font: 500 11px/1 var(--sans);
+}
+
+/* the source tabs: four to a row, two rows, the icon and the count */
+.tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 12px 10px;
+}
+.tab {
+  position: relative;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+/* the visual box is a 44 × 44 square around the logo, not the whole grid cell */
+.tab::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border-radius: 12px;
+  background: transparent;
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+.tab i {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  overflow: hidden;
+  /* <i> defaults to italic: the bow is a wordmark in some logos, so pin it upright */
+  font-style: normal;
+}
+.tab i svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tab:hover::before {
+  background: var(--hover);
+}
+.tabOn::before,
+.tabOn:hover::before {
+  background: var(--pill-from);
+  box-shadow: inset 0 0 0 1px var(--pill-rim);
+}
+
+/* the time window: a frosted bar with a light block that springs to the chosen span; its rim takes the source's
+   colour (set as --cat by the component) */
+.time {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 2px;
+  margin: 0 16px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  --cat-line: color-mix(in srgb, var(--cat, var(--accent)) 45%, transparent);
+  background:
+    linear-gradient(var(--time-fill), var(--time-fill)) padding-box,
+    linear-gradient(90deg, var(--cat-line), var(--rule-strong) 45%, var(--rule-strong)) border-box;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  isolation: isolate;
+}
+/* on the dark card a near-black source colour (X) still needs to read: lift the rim towards white */
+:root[data-theme="dark"] .time {
+  --cat-line: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--cat, var(--accent)) 62%, #ffffff) 55%,
+    transparent
+  );
+}
+.thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 4);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--col-light), transparent 90%), var(--pill-from);
+  box-shadow:
+    inset 0 0 0 1px var(--rule-strong),
+    0 6px 14px -8px rgba(20, 20, 30, 0.35);
+  transition: transform 0.45s cubic-bezier(0.34, 1.46, 0.5, 1);
+  pointer-events: none;
+}
+.win {
+  position: relative;
+  z-index: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--reader-muted);
+  font: 500 12px/1 var(--sans);
+  cursor: pointer;
+}
+.win:hover {
+  color: var(--reader-ink);
+}
+.winOn {
+  color: var(--reader-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumb {
+    transition: none;
+  }
+}
+
+/* the rows */
+.rows {
+  position: relative;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+/* the selection highlight: one element that slides between rows, the way the sidebar's pill does */
+.hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+.hlNoAnim {
+  transition: none;
+}
+.hl::after {
+  content: "";
+  position: absolute;
+  inset: 0 7px;
+  border-radius: 12px;
+  background: var(--pill-from);
+  box-shadow: inset 0 0 0 1.5px var(--pill-rim);
+}
+.hl::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 22px;
+  margin-top: -11px;
+  border-radius: 0 3px 3px 0;
+  background: var(--bar);
+}
+.row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 22px 16px 26px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: var(--sans);
+  cursor: pointer;
+  transition: background 0.16s ease, opacity 0.2s ease;
+}
+.row:hover {
+  background: var(--hover);
+}
+.rowOn,
+.rowOn:hover {
+  background: transparent;
+}
+/* read items sit back as a whole block; hovering brings one forward for a moment */
+.read {
+  opacity: 0.5;
+}
+.read:hover {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hl {
+    transition: none;
+  }
+}
+.unread {
+  position: absolute;
+  left: 10px;
+  top: 30px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--safelight);
+}
+.avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-top: 2px;
+  border-radius: 10px;
+  color: #fff;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 34px;
+  text-align: center;
+}
+.body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--reader-muted);
+}
+/* the source on the left, the time on the far right of the row */
+.source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ago {
+  flex: none;
+  font-weight: 400;
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--reader-ink);
+}
+/* an English original under its Chinese headline */
+.subtitle {
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--reader-muted);
+}
+.sum {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--reader-muted);
+}
+.empty {
+  padding: 40px 22px;
+  font: 400 13px/1.6 var(--sans);
+  color: var(--reader-faint);
+  text-align: center;
+}
+
+/* the width grip on the right edge: drag it, or nudge with ← → */
+.resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer i {
+  width: 3px;
+  height: 36px;
+  border-radius: 2px;
+  background: var(--rule-strong);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.resizer:hover i,
+.resizer:focus-visible i {
+  opacity: 1;
+}
+.resizer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* channel mode: text buttons in place of the platform logos; each button's width is set in step with the column, so
+   the row stretches with the drag and only re-wraps at the three / four / five breakpoints */
+.chTabs {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+.chTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--reader-muted);
+  font: 500 12px/1 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* the label never wraps while the row stretches: it ellipsises if a frame is too tight */
+.chTabLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chTab .chIcon {
+  flex: none;
+  opacity: 0.8;
+}
+.chTabOn .chIcon,
+.chTab:hover .chIcon {
+  opacity: 1;
+}
+.chTab:hover {
+  background: var(--hover);
+  color: var(--reader-ink);
+}
+.chTabOn,
+.chTabOn:hover {
+  background: var(--pill-from);
+  color: var(--reader-ink);
+  box-shadow: inset 0 0 0 1px var(--pill-rim);
+}
+.chTab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
