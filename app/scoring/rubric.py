@@ -8,8 +8,6 @@ and the platform.
 
 from __future__ import annotations
 
-from typing import Any
-
 from ..util import sha256
 
 TYPES = (

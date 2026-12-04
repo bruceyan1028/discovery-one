@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from .config import Settings
 from .db import Database
-from .query import format_ms, list_briefs, list_channels, list_sources
+from .query import format_ms, list_channels, list_sources
 from .util import load_json
 
 SCHEMA = "safelight.snapshot"

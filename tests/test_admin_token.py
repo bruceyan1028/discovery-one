@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
 from app.admin_token import load_or_create, token_path
 from app.api import create_app
-from fastapi.testclient import TestClient
 from tests.conftest import make_settings
 
 

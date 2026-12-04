@@ -7,6 +7,16 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Manual platform classification for sources: `POST /api/sources/{id}/platform`
+  pins a source to one of the eight platform groups (or clears the pin back to
+  the URL/type guess) via `sources.config.platform`, which the snapshot already
+  honours everywhere; `GET /api/sources` now carries `platform`,
+  `platform_auto` and `platform_override`. `app.cli sources platform` lists
+  every source by group and pins/releases with `--set ID=PLATFORM` /
+  `--clear ID`. The workbench's 订阅 board gains a 手动分类 table: one row per
+  source with 自动 / 平台 buttons that save on click and re-group the flow view;
+  a refused write (missing admin token) opens an inline token field and retries
+  the same classification once it is saved.
 - The workbench's frontend source is vendored in `web/` (React 19 + Vite, with
   the package lock): `make web-app` builds it from there and runs `npm ci`
   first when `node_modules` is missing, so a clone can rebuild `site/app`

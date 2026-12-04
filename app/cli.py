@@ -148,11 +148,61 @@ def cmd_feishu(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sources_platform(db, args) -> int:
+    """List every source in its platform group, or pin/release one source's group."""
+    from . import subscriptions
+    from .query import list_sources
+    from .safelight_snapshot import CATS, _platform
+
+    if args.set or args.clear:
+        failed = 0
+        for pair in args.set:
+            sid, _, cat = pair.partition("=")
+            try:
+                result = subscriptions.set_platform(db, sid.strip(), cat.strip() or None)
+            except subscriptions.SubscriptionError as exc:
+                print(f"失败：{exc}", file=sys.stderr)
+                failed = 1
+                continue
+            print(f"{result['source_id']}: {result['platform'] or '自动'}（生效 {result['effective']}）")
+        for sid in args.clear:
+            try:
+                result = subscriptions.set_platform(db, sid.strip(), None)
+            except subscriptions.SubscriptionError as exc:
+                print(f"失败：{exc}", file=sys.stderr)
+                failed = 1
+                continue
+            print(f"{result['source_id']}: 已清除覆盖（生效 {result['effective']}）")
+        return failed
+
+    grouped: dict[str, list[dict]] = {}
+    for source in list_sources(db):
+        grouped.setdefault(_platform(source), []).append(source)
+    for cat, label in CATS:
+        items = grouped.get(cat, [])
+        print(f"\n== {cat} · {label}（{len(items)}）")
+        for source in items:
+            override = str((source.get("config") or {}).get("platform") or "").strip()
+            mark = "set " if override else "auto"
+            print(f"  [{mark}] {source['source_id']:<32} {source['type']:<12} {source['url'][:64]}")
+    pinned = sum(
+        1
+        for group in grouped.values()
+        for source in group
+        if str((source.get("config") or {}).get("platform") or "").strip()
+    )
+    print(f"\n共 {sum(len(v) for v in grouped.values())} 个源，其中 {pinned} 个手动指定，其余自动推断。")
+    print("用法：sources platform --set arxiv-cs-ai=paper  |  sources platform --clear arxiv-cs-ai")
+    return 0
+
+
 def cmd_sources(args: argparse.Namespace) -> int:
     from .sources_admin import SourceAdminError, apply_sources, health_report, import_opml, load_rows
 
     db, _settings = _db(args)
     try:
+        if args.sources_command == "platform":
+            return _cmd_sources_platform(db, args)
         if args.sources_command == "apply":
             rows = load_rows(args.path)
             result = apply_sources(
@@ -334,6 +384,17 @@ def build_parser() -> argparse.ArgumentParser:
     sources_health = sources_sub.add_parser("health", help="source-level collection health")
     sources_health.add_argument("--fail-only", action="store_true", help="only show sources with non-ok status")
     sources_health.set_defaults(func=cmd_sources)
+    sources_platform = sources_sub.add_parser(
+        "platform", help="list sources by platform group, or pin/release a source's group"
+    )
+    sources_platform.add_argument("--list", action="store_true", help="print every source grouped by platform (default)")
+    sources_platform.add_argument(
+        "--set", action="append", default=[], metavar="ID=PLATFORM", help="pin a source's group; repeatable"
+    )
+    sources_platform.add_argument(
+        "--clear", action="append", default=[], metavar="ID", help="drop the pin, back to the automatic guess"
+    )
+    sources_platform.set_defaults(func=cmd_sources)
 
     deliver = sub.add_parser("deliver", help="send the daily digest to webhook / email / Feishu")
     deliver.add_argument("--channel", action="append", choices=["feishu", "webhook", "email"], help="repeatable; default is every configured channel")

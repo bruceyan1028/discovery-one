@@ -8,7 +8,6 @@ the published score is their mean, and a call that already ran is reused from
 from __future__ import annotations
 
 import logging
-import math
 from typing import Any
 
 from .. import llm

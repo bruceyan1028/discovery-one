@@ -198,6 +198,17 @@ python -m app.cli sources apply sources.opml.json --dry-run
 python -m app.cli sources health --fail-only
 ```
 
+平台分类（自动推断不准时手动指定，改名/分组立即生效）：
+
+```bash
+python -m app.cli sources platform                     # 按平台分组列出全部源（set 手动 / auto 自动）
+python -m app.cli sources platform --set arxiv-cs-ai=paper --set youtube-openai=video
+python -m app.cli sources platform --clear arxiv-cs-ai # 清除覆盖，回到自动推断
+```
+
+分类写在 `sources.config.platform`，取值 `article|wechat|paper|video|podcast|x|hn|xhs`。
+工作台「订阅」页的「手动分类」表也能逐个改（需要连本地 API）。
+
 ### 频道工作室
 
 打开 `channels.html`：
@@ -259,6 +270,7 @@ scripts/eval-channels.py
 | `python -m app.cli sources apply FILE [--dry-run] [--prune] [--keep-enabled]` | 应用信源种子 |
 | `python -m app.cli sources opml FILE --out FILE` | OPML 转信源种子 |
 | `python -m app.cli sources health [--fail-only]` | 源级采集健康 |
+| `python -m app.cli sources platform [--set ID=PLATFORM] [--clear ID]` | 列出 / 手动指定信源的平台分类 |
 | `python -m app.cli deliver [--channel feishu\|webhook\|email] [--dry-run]` | 发送日报摘要 |
 | `python -m app.cli feishu [--dry-run]` | 只发飞书卡片 |
 | `python -m app.cli onboard URL [--trial 0] [--save 0 --confirm-license]` | 信源接入 Agent |

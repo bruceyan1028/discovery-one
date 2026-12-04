@@ -11,8 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import __version__
-from . import model_settings
+from . import __version__, model_settings
 from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
@@ -62,6 +61,11 @@ class ModelSettingsBody(BaseModel):
 
 class EnabledBody(BaseModel):
     enabled: bool
+
+
+class PlatformBody(BaseModel):
+    # one of the snapshot's platform groups, or null/"" to go back to the automatic guess
+    platform: str | None = None
 
 
 class SourcesBulkBody(BaseModel):
@@ -177,6 +181,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return subscriptions.set_source(db, source_id, body.enabled)
         except subscriptions.SubscriptionError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/sources/{source_id}/platform", dependencies=[Depends(require_admin)])
+    def source_platform(source_id: str, body: PlatformBody) -> dict[str, Any]:
+        from . import subscriptions
+
+        try:
+            return subscriptions.set_platform(db, source_id, body.platform)
+        except subscriptions.SubscriptionError as exc:
+            row = db.query_one("SELECT source_id FROM sources WHERE source_id=?", (source_id,))
+            raise HTTPException(status_code=400 if row else 404, detail=str(exc)) from exc
 
     @app.post("/api/channels/{channel_id}/subscribe", dependencies=[Depends(require_admin)])
     def channel_subscribe(channel_id: str, body: EnabledBody) -> dict[str, Any]:
@@ -336,7 +350,22 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/api/sources")
     def sources() -> dict[str, Any]:
-        return {"sources": list_sources(db)}
+        from .safelight_snapshot import _platform
+
+        items = []
+        for source in list_sources(db):
+            config = source.get("config") or {}
+            override = str(config.get("platform") or "").strip()
+            unpinned = {**source, "config": {k: v for k, v in config.items() if k != "platform"}}
+            items.append(
+                {
+                    **source,
+                    "platform": _platform(source),
+                    "platform_auto": _platform(unpinned),
+                    "platform_override": override or None,
+                }
+            )
+        return {"sources": items}
 
     @app.get("/api/briefs")
     def briefs(kind: str | None = None, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:

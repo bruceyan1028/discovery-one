@@ -90,6 +90,16 @@ export function SafelightApp() {
     setIntros((cs) => cs.map((c) => (c.id === id ? { ...c, on: next } : c)));
     void apiPost(`/api/channels/${encodeURIComponent(id)}/subscribe`, { enabled: next }).catch(() => {});
   };
+  /** a source was pinned to another platform group in 手动分类: move it in the local groups too */
+  const reclassify = (id: string, cat: CatId) =>
+    setGroups((gs) => {
+      const moved = gs.flatMap((g) => g.items).find((x) => x.id === id);
+      if (!moved) return gs;
+      return gs.map((g) => {
+        const items = g.items.filter((x) => x.id !== id);
+        return g.cat === cat ? { ...g, items: [...items, moved] } : items.length === g.items.length ? g : { ...g, items };
+      });
+    });
 
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
   const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
@@ -165,6 +175,7 @@ export function SafelightApp() {
           onToggle={toggleSource}
           onToggleGroup={toggleGroup}
           onSubscribe={subscribe}
+          onReclassify={reclassify}
         />
       ) : board === "push" ? (
         <PushBoard snap={data} />

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from app import llm, model_settings
+from fastapi.testclient import TestClient
+
+from app import llm
 from app.api import create_app
 from app.model_settings import effective, masked, models, save
-from fastapi.testclient import TestClient
 from tests.conftest import make_settings
 
 

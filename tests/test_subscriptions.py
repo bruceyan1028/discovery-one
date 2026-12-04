@@ -50,6 +50,71 @@ def test_bulk_by_platform(seeded_db):
     assert all(after[sid] == before[sid] for sid in others)
 
 
+def test_source_platform_override(seeded_db):
+    from app.query import list_sources
+    from app.safelight_snapshot import _platform
+
+    source_id = seeded_db.query_one("SELECT source_id FROM sources LIMIT 1")["source_id"]
+    auto = _platform(next(s for s in list_sources(seeded_db) if s["source_id"] == source_id))
+
+    target = "paper" if auto != "paper" else "video"
+    result = subscriptions.set_platform(seeded_db, source_id, target)
+    assert result["platform"] == target
+    assert result["effective"] == target
+    moved = next(s for s in list_sources(seeded_db) if s["source_id"] == source_id)
+    assert _platform(moved) == target
+    assert moved["config"]["platform"] == target
+
+    cleared = subscriptions.set_platform(seeded_db, source_id, None)
+    assert cleared["platform"] is None
+    assert cleared["effective"] == auto
+    back = next(s for s in list_sources(seeded_db) if s["source_id"] == source_id)
+    assert "platform" not in back["config"]
+
+
+def test_source_platform_rejects_unknown(seeded_db):
+    source_id = seeded_db.query_one("SELECT source_id FROM sources LIMIT 1")["source_id"]
+    for bad in ("bogus", "ARTICLE"):
+        try:
+            subscriptions.set_platform(seeded_db, source_id, bad)
+        except subscriptions.SubscriptionError:
+            pass
+        else:
+            raise AssertionError(f"expected SubscriptionError for {bad}")
+    try:
+        subscriptions.set_platform(seeded_db, "nope", "paper")
+    except subscriptions.SubscriptionError:
+        pass
+    else:
+        raise AssertionError("expected SubscriptionError for an unknown source")
+
+
+def test_platform_api_and_source_rows(tmp_path, seeded_db):
+    settings = make_settings(tmp_path, admin_token="test-token")
+    client = TestClient(create_app(settings, database=seeded_db))
+
+    rows = client.get("/api/sources").json()["sources"]
+    assert rows and all("platform" in row and "platform_override" in row for row in rows)
+    source_id = rows[0]["source_id"]
+    assert rows[0]["platform_override"] is None
+
+    assert client.post(f"/api/sources/{source_id}/platform", json={"platform": "paper"}).status_code == 401
+    ok = client.post(
+        f"/api/sources/{source_id}/platform", json={"platform": "paper"}, headers=AUTH
+    )
+    assert ok.status_code == 200 and ok.json()["effective"] == "paper"
+    updated = next(r for r in client.get("/api/sources").json()["sources"] if r["source_id"] == source_id)
+    assert updated["platform"] == "paper" and updated["platform_override"] == "paper"
+
+    clear = client.post(f"/api/sources/{source_id}/platform", json={"platform": None}, headers=AUTH)
+    assert clear.status_code == 200 and clear.json()["platform"] is None
+
+    bad = client.post(f"/api/sources/{source_id}/platform", json={"platform": "bogus"}, headers=AUTH)
+    assert bad.status_code == 400
+    missing = client.post("/api/sources/nope/platform", json={"platform": "paper"}, headers=AUTH)
+    assert missing.status_code == 404
+
+
 def test_channel_pause_keeps_memberships(seeded_db):
     before = seeded_db.query_one("SELECT COUNT(*) AS n FROM channel_entries")["n"]
     subscriptions.set_channel(seeded_db, "legal", False)

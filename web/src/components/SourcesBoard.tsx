@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CATS, type CatId } from "../articles";
+import { apiGet, apiPost, getAdminToken, needsToken, setAdminToken } from "../lib/api";
 import { matchSource, matchText, type ChannelIntro, type SourceGroup } from "../sources";
 import { ChannelIcon } from "./ChannelIcon";
 import { SourceFlow } from "./SourceFlow";
@@ -8,17 +9,42 @@ import s from "./SourcesBoard.module.css";
 /** 1 240 → 1.2k */
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
+const catLabel = (id: string) => CATS.find((c) => c.id === id)?.label ?? id;
+
+/** one row of GET /api/sources: the platform the source sits in, and the auto guess behind it */
+type ClassRow = {
+  source_id: string;
+  name: string;
+  type: string;
+  url: string;
+  enabled: boolean;
+  platform: string;
+  platform_auto: string;
+  platform_override: string | null;
+};
+
 type Props = {
   groups: SourceGroup[];
   intros: ChannelIntro[];
   onToggle: (cat: CatId, id: string) => void;
   onToggleGroup: (cat: CatId) => void;
   onSubscribe: (id: string) => void;
+  onReclassify: (id: string, cat: CatId) => void;
 };
 
 /** 订阅: the channels you can follow at the top, then each platform's feeds. The app owns what is on. */
-export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscribe }: Props) {
+export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscribe, onReclassify }: Props) {
   const [query, setQuery] = useState("");
+  // 手动分类: every source with its platform group, editable in place
+  const [rows, setRows] = useState<ClassRow[] | null>(null);
+  const [classQuery, setClassQuery] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState(false);
+  // writes need the admin token; when the server asks for it, collect it here and retry the click
+  const [tokenNeeded, setTokenNeeded] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState(getAdminToken());
+  const [pending, setPending] = useState<{ id: string; value: string } | null>(null);
   const all = groups.flatMap((g) => g.items);
   const connected = all.filter((x) => x.on).length;
   const today = all.reduce((n, x) => n + (x.on ? x.count : 0), 0);
@@ -33,6 +59,76 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
         return n + Math.max(sources, byLabel);
       }, 0)
     : 0;
+
+  useEffect(() => {
+    let alive = true;
+    void apiGet<{ sources: ClassRow[] }>("/api/sources")
+      .then((data) => {
+        if (alive) setRows(data.sources);
+      })
+      .catch(() => {
+        if (alive) setRows(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const cq = classQuery.trim().toLowerCase();
+  const visibleRows =
+    rows?.filter((r) => !cq || [r.name, r.source_id, r.url, r.type].some((t) => t.toLowerCase().includes(cq))) ?? [];
+  const pinned = rows?.filter((r) => r.platform_override).length ?? 0;
+
+  /** pin the source to a platform group (or clear the pin back to the auto guess) */
+  const setPlatform = async (row: ClassRow, value: string) => {
+    setBusyId(row.source_id);
+    setNote("");
+    setNoteError(false);
+    try {
+      const res = await apiPost<{ source_id: string; platform: string | null; effective: string }>(
+        `/api/sources/${encodeURIComponent(row.source_id)}/platform`,
+        { platform: value || null },
+      );
+      setRows(
+        (rs) =>
+          rs?.map((x) =>
+            x.source_id === row.source_id ? { ...x, platform: res.effective, platform_override: res.platform } : x,
+          ) ?? rs,
+      );
+      onReclassify(row.source_id, res.effective as CatId);
+      setPending(null);
+      setNote(
+        res.platform
+          ? `已把「${row.name}」归到 ${catLabel(res.effective)}；平台聚合与日报会在下次生成快照后同步`
+          : `「${row.name}」回到自动推断（${catLabel(res.effective)}）`,
+      );
+    } catch (err) {
+      if (needsToken(err)) {
+        setTokenNeeded(true);
+        setPending({ id: row.source_id, value });
+        setNote("写操作需要管理令牌：粘贴下面输入框并保存，刚才的分类会自动重试");
+      } else {
+        setNote(err instanceof Error ? err.message : "保存失败");
+      }
+      setNoteError(true);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const applyToken = () => {
+    setAdminToken(tokenDraft);
+    setTokenNeeded(false);
+    const retry = pending;
+    setPending(null);
+    const row = retry ? rows?.find((r) => r.source_id === retry.id) : undefined;
+    if (retry && row) {
+      void setPlatform(row, retry.value);
+    } else {
+      setNote("令牌已保存");
+      setNoteError(false);
+    }
+  };
 
   return (
     <div className={s.board}>
@@ -136,6 +232,101 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
             onToggle={onToggle}
             onToggleGroup={onToggleGroup}
           />
+        </section>
+
+        <section className={s.section}>
+          <div className={s.blockHead}>
+            <i />
+            手动分类
+            <div className={s.search}>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" width="13" height="13" aria-hidden>
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="M10.4 10.4 14 14" />
+              </svg>
+              <input
+                type="search"
+                value={classQuery}
+                placeholder="筛选信号源"
+                aria-label="筛选手动分类的信号源"
+                onChange={(e) => setClassQuery(e.target.value)}
+              />
+            </div>
+            <span className={s.hint}>
+              {rows ? `${rows.length} 个源 · ${pinned} 个手动指定 · 改动立即生效，下次快照与日报按新分类生成` : "连接本地 API 后可在这里手动指定每个源的平台"}
+            </span>
+          </div>
+
+          {tokenNeeded && (
+            <div className={s.tokenRow}>
+              <span>管理令牌（ADMIN_TOKEN，见 API 日志或 data/admin_token）</span>
+              <input
+                type="password"
+                className={s.tokenInput}
+                value={tokenDraft}
+                placeholder="粘贴管理令牌"
+                onChange={(e) => setTokenDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applyToken();
+                }}
+              />
+              <button type="button" className={s.tokenBtn} onClick={applyToken}>
+                保存并重试
+              </button>
+            </div>
+          )}
+
+          {rows ? (
+            <div className={s.classTable}>
+              <div className={s.classHead}>
+                <span>信号源</span>
+                <span>类型</span>
+                <span>地址</span>
+                <span>归到平台</span>
+              </div>
+              <div className={s.classRows}>
+                {visibleRows.map((row) => (
+                  <div key={row.source_id} className={s.classRow}>
+                    <span className={s.className}>
+                      <b>{row.name}</b>
+                      <i>{row.source_id}</i>
+                    </span>
+                    <span className={s.classType}>{row.type}</span>
+                    <span className={s.classUrl} title={row.url}>
+                      {row.url}
+                    </span>
+                    <div className={s.classChips} role="group" aria-label={`${row.name} 的平台分类`}>
+                      <button
+                        type="button"
+                        className={row.platform_override === null ? `${s.chip} ${s.chipOn}` : s.chip}
+                        aria-pressed={row.platform_override === null}
+                        disabled={busyId === row.source_id}
+                        title={`自动推断：${catLabel(row.platform_auto)}`}
+                        onClick={() => void setPlatform(row, "")}
+                      >
+                        自动{row.platform_override === null ? `·${catLabel(row.platform_auto)}` : ""}
+                      </button>
+                      {CATS.map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          className={row.platform_override === cat.id ? `${s.chip} ${s.chipOn}` : s.chip}
+                          aria-pressed={row.platform_override === cat.id}
+                          disabled={busyId === row.source_id}
+                          onClick={() => void setPlatform(row, cat.id)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {visibleRows.length === 0 && <p className={s.classNote}>没有匹配的信号源</p>}
+              </div>
+            </div>
+          ) : (
+            <p className={s.classNote}>当前是静态快照：启动本地 API（make api）后，这里可以逐个指定信号源的平台。</p>
+          )}
+          {note && <p className={noteError ? `${s.classNote} ${s.classNoteError}` : s.classNote}>{note}</p>}
         </section>
       </div>
     </div>
