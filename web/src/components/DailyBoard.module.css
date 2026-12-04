@@ -572,10 +572,11 @@
 /* a source's real avatar replaces the letter pill under the score */
 .sources i.srcPillLogo {
   overflow: hidden;
-  background: var(--figure);
-  box-shadow: inset 0 0 0 1px var(--rule);
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 .srcPillLogo img {
+  border-radius: inherit;
   width: 100%;
   height: 100%;
   object-fit: contain;

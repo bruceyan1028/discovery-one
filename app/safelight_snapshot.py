@@ -218,6 +218,12 @@ def _article(
     # keep the snapshot lean: bodies ride along only for the last week
     if view and age_hours > 7 * 24:
         view = None
+    if isinstance(view, dict):
+        # the cached view may predate a translation pass: overlay the current
+        # Chinese title and the live title/venue so the reader never shows blanks
+        if str(analysis.get("title_zh") or "").strip():
+            view["titleZh"] = str(analysis["title_zh"])
+        view["title"] = row.get("title") or view.get("title") or ""
     return {
         "id": row["signal_id"],
         "cat": cat,

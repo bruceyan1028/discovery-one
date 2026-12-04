@@ -14,7 +14,7 @@ export function EssayView({ v }: { v: Essay }) {
   return (
     <>
       <div className={r.kicker}>{v.kicker}</div>
-      <h1 className={r.title}>{v.titleZh ?? v.title}</h1>
+      <h1 className={r.title}>{v.titleZh || v.title}</h1>
       {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
       <p className={r.deck}>{v.deck}</p>
       <div className={r.byline}>

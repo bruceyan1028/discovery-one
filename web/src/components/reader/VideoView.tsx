@@ -251,7 +251,7 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
           <div className={s.sourceMeta}>{v.meta}</div>
         </div>
       </div>
-      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh ?? v.title}</h1>
+      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh || v.title}</h1>
       {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
 
       {v.desc && (

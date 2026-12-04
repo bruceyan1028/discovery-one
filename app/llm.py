@@ -15,6 +15,7 @@ from typing import Any
 
 from .config import Settings
 from .model_settings import effective as effective_model
+from .model_settings import models as model_choices
 from .taxonomy import Taxonomy
 
 MAX_SUMMARY = 6000
@@ -114,7 +115,9 @@ def enrich(
                     "You tag AI industry news for a curated intelligence site. "
                     "Return strict JSON with keys: topics (array of allowed ids), "
                     "entities (array of allowed ids), relevance (number 0-1), "
-                    "summary_zh (one short Chinese summary, empty if not needed). "
+                    "summary_zh (one short Chinese summary, empty if not needed), "
+                    "title_zh (a faithful Chinese translation of the title; keep product "
+                    "and company names in their usual Latin form, e.g. Qwen4-35B-A3B). "
                     "Only use ids from the allowed lists. Do not invent facts."
                 ),
             },
@@ -122,13 +125,17 @@ def enrich(
         ],
     }
     url = f"{eff['base_url']}/chat/completions"
-    try:
-        response = _post_json(url, payload, eff["api_key"])
-        content = response["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError, urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return None
-
-    parsed = _extract_json(str(content))
+    parsed = None
+    for model_name in model_choices(settings) or [eff["model"]]:
+        payload["model"] = model_name
+        try:
+            response = _post_json(url, payload, eff["api_key"])
+            content = response["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, urllib.error.URLError, TimeoutError, ValueError, OSError):
+            continue
+        parsed = _extract_json(str(content))
+        if parsed:
+            break
     if not parsed:
         return None
 
@@ -139,11 +146,13 @@ def enrich(
     except (TypeError, ValueError):
         relevance = 0.0
     summary_zh = str(parsed.get("summary_zh") or "").strip()[:300]
-    if not topics and not entities and not relevance:
+    title_zh = str(parsed.get("title_zh") or "").strip()[:300]
+    if not topics and not entities and not relevance and not title_zh:
         return None
     return {
         "topics": topics,
         "entities": entities,
         "relevance": round(relevance, 2),
         "summary_zh": summary_zh,
+        "title_zh": title_zh,
     }

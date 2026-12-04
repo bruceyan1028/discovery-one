@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from .. import llm
 from ..config import Settings
 from ..db import Database
 from ..model_settings import effective as effective_model
+from ..model_settings import models as model_choices
 from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
 from ..util import day_key, load_json
 from . import heat, rubric
@@ -23,11 +25,93 @@ def build_daily_payload(
     return {
         "date": date or day_key(start, settings.tz),
         "demo": bool(settings.demo_mode and not effective_model(settings)["enabled"]),
-        "hot": heat.hot_clusters(db, settings),
+        "hot": heat.hot_clusters(db, settings, limit=5, min_participants=1),
         "keywords": _keywords(db, start, end),
         "top": _top(db, settings, start, end),
         "stocks": [],
     }
+
+
+SIMILARITY = 0.55  # the same story, different outlets (title pass); the LLM pass merges the rest
+
+
+def _source_pill(row: dict[str, Any]) -> dict[str, Any]:
+    source = {
+        "source_id": row["source_id"],
+        "name": row.get("src_name") or "",
+        "type": row.get("src_type") or "",
+        "config": load_json(row.get("src_config"), {}),
+    }
+    name = row.get("src_name") or row["source_id"]
+    return {"name": name, "mark": _mark(name), "tone": _tone(name), "logo": _logo(source)}
+
+
+def _pre_groups(cands: list[tuple[dict[str, Any], dict[str, Any], str]]) -> list[list[tuple[dict[str, Any], dict[str, Any], str]]]:
+    """Cheap pass: the same url, or a title similarity above the threshold."""
+    groups: list[list[tuple[dict[str, Any], dict[str, Any], str]]] = []
+    for cand in cands:
+        row = cand[0]
+        title = row.get("title") or ""
+        key = row.get("url_key") or ""
+        for group in groups:
+            head = group[0][0]
+            if (key and key == (head.get("url_key") or "")) or heat.same_event(
+                head.get("title") or "", title
+            ):
+                group.append(cand)
+                break
+        else:
+            groups.append([cand])
+    return groups
+
+
+def _valid_groups(parsed: Any, count: int) -> list[list[int]] | None:
+    if not isinstance(parsed, dict):
+        return None
+    groups = parsed.get("groups")
+    if not isinstance(groups, list) or not groups:
+        return None
+    seen: list[int] = []
+    for group in groups:
+        if not isinstance(group, list) or not group:
+            return None
+        for idx in group:
+            if not isinstance(idx, int) or isinstance(idx, bool) or idx < 0 or idx >= count:
+                return None
+            seen.append(idx)
+    return groups if sorted(seen) == list(range(count)) else None
+
+
+def _llm_groups(picks: list[dict[str, str]], settings: Settings) -> list[list[int]] | None:
+    """The second pass, in AIHOT's spirit: the model groups one representative
+    per cheap cluster into events; a failure just keeps the cheap clusters."""
+    if len(picks) < 2 or not effective_model(settings)["enabled"]:
+        return None
+    lines = [f'{i}. {pick["title"][:120]} —— {pick["source"]}' for i, pick in enumerate(picks)]
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是新闻事件去重器。把描述同一个具体事件、发布或公告的条目归为一组；"
+                "只是同一个话题但事件不同的不要合并。只输出 JSON。"
+            ),
+        },
+        {
+            "role": "user",
+            "content": "条目：\n" + "\n".join(lines) + '\n\n返回 {"groups": [[0,3],[1],[2]]}：覆盖全部下标，每组只出现一次。',
+        },
+    ]
+    for model_name in model_choices(settings):
+        try:
+            parsed = llm.complete_json(
+                messages, settings, temperature=0, max_tokens=400, timeout=60, model=model_name
+            )
+        except Exception:
+            continue
+        groups = _valid_groups(parsed, len(picks))
+        if groups:
+            return groups
+    return None
 
 
 def _top(
@@ -37,15 +121,16 @@ def _top(
     end: int,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
+    """The day's highest-scored *events*: duplicates from different outlets merge."""
     rows = db.query(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, src.tier AS src_tier, "
         "src.config AS src_config FROM signals s LEFT JOIN sources src "
         "ON src.source_id = s.source_id "
         "WHERE s.published_at >= ? AND s.published_at < ? AND s.score IS NOT NULL "
-        "ORDER BY s.score DESC, s.published_at DESC LIMIT 60",
+        "ORDER BY s.score DESC, s.published_at DESC LIMIT 200",
         (start, end),
     )
-    out: list[dict[str, Any]] = []
+    cands: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     for row in rows:
         source = {
             "source_id": row["source_id"],
@@ -61,52 +146,43 @@ def _top(
             "ORDER BY created_at DESC LIMIT 1",
             (row["signal_id"],),
         )
-        content_type = (scored or {}).get("content_type") or ""
+        cands.append((row, source, (scored or {}).get("content_type") or ""))
+        if len(cands) >= 60:
+            break
+
+    groups = _pre_groups(cands)
+    if len(groups) > 1:
+        picks = [
+            {"title": group[0][0].get("title") or "", "source": group[0][0].get("src_name") or ""}
+            for group in groups
+        ]
+        merged = _llm_groups(picks, settings)
+        if merged:
+            groups = [sum((groups[idx] for idx in cluster), []) for cluster in merged]
+
+    out = []
+    for group in groups:
+        best = max(group, key=lambda cand: float(cand[0].get("score") or 0))
+        row, _source, content_type = best
+        pills, seen = [], set()
+        for member in sorted((cand[0] for cand in group), key=lambda item: -float(item.get("score") or 0)):
+            key = heat.participant_key(member)
+            if key in seen:
+                continue
+            seen.add(key)
+            pills.append(_source_pill(member))
+            if len(pills) >= 5:
+                break
         out.append(
             {
                 "id": row["signal_id"],
                 "score": int(float(row["score"])),
                 "why": rubric.why_for(content_type, row["score"]),
-                "sources": _sources_of(
-                    db, row["signal_id"], source, row.get("src_name") or ""
-                ),
+                "sources": pills,
             }
         )
-        if len(out) >= limit:
-            break
-    return out
-
-
-def _sources_of(
-    db: Database,
-    signal_id: str,
-    source: dict[str, Any],
-    own_name: str,
-) -> list[dict[str, Any]]:
-    member = db.query_one(
-        "SELECT cluster_id FROM cluster_members WHERE signal_id=?", (signal_id,)
-    )
-    entries: list[tuple[str, dict[str, Any]]] = []
-    if member:
-        rows = db.query(
-            "SELECT DISTINCT s.source_id, src.name AS src_name, src.config AS src_config "
-            "FROM cluster_members cm "
-            "JOIN signals s ON s.signal_id = cm.signal_id "
-            "LEFT JOIN sources src ON src.source_id = s.source_id "
-            "WHERE cm.cluster_id = ?",
-            (member["cluster_id"],),
-        )
-        for row in rows:
-            cfg = load_json(row["src_config"], {})
-            entries.append(
-                (row["src_name"] or row["source_id"], {"config": cfg if isinstance(cfg, dict) else {}})
-            )
-    if not entries:
-        entries = [(own_name or str(source.get("source_id") or ""), source)]
-    return [
-        {"name": name, "mark": _mark(name), "tone": _tone(name), "logo": _logo(src)}
-        for name, src in entries[:5]
-    ]
+    out.sort(key=lambda item: item["score"], reverse=True)
+    return out[:limit]
 
 
 def _keywords(

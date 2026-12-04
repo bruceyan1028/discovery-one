@@ -76,7 +76,7 @@ export function PaperView({ v }: { v: Paper }) {
   return (
     <>
       <div className={r.kicker}>{v.venue}</div>
-      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh ?? v.title}</h1>
+      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh || v.title}</h1>
       {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
       <div className={s.authors}>{v.authors}</div>
       {v.affil && <div className={s.affil}>{v.affil}</div>}

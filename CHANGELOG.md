@@ -7,6 +7,20 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The daily board is event-level now: top stories merge duplicates from
+  different outlets (same URL, title similarity ≥0.55, a shared model/number
+  token with a shared long word for cross-language pairs such as
+  "Meet MiniMax M4 …" / "MiniMax M4模型上架百度词元所", then a model pass that
+  groups the remaining candidates with strict coverage validation and falls
+  back to the cheap clusters on any failure). 热点 keeps the top five events.
+- Titles are bilingual: tagging asks the model for `title_zh` (with per-model
+  fallbacks), every collected title was translated (Chinese titles kept as
+  they are), and cached reader views overlay the current translation — lists
+  show Chinese, the reader shows the Chinese title with the original English
+  underneath.
+- Logo tiles are a uniform white rounded-square plate (source list, article
+  rows, reader bar, daily pills) so dark and black artwork reads in both
+  themes, with the letter tile as the fallback.
 - Real collection across six platforms (网页, 公众号, 论文, 视频, 播客, X;
   Hacker News and 小红书 have no subscribed sources yet): 895 signals fetched
   through RSS and the YouTube/X APIs (those two via the local forward proxy

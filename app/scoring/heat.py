@@ -17,7 +17,7 @@ from ..db import Database
 from ..util import load_json, now_ms, sha256
 
 WINDOW_HOURS = 48
-SIMILARITY = 0.7
+SIMILARITY = 0.55
 
 
 def _norm(title: str) -> str:
@@ -42,6 +42,27 @@ def similarity(left: str, right: str) -> float:
     if jaccard < 0.35:
         return jaccard
     return max(jaccard, SequenceMatcher(None, _norm(left), _norm(right)).ratio())
+
+
+_TOKEN = re.compile(r"[a-z0-9][a-z0-9._-]*")
+
+
+def _digit_and_word_tokens(title: str) -> tuple[set[str], set[str]]:
+    tokens = set(_TOKEN.findall(_norm(title)))
+    digits = {t for t in tokens if any(ch.isdigit() for ch in t) and len(t) <= 24}
+    words = {t for t in tokens if len(t) >= 4 and not any(ch.isdigit() for ch in t)}
+    return digits, words
+
+
+def same_event(left: str, right: str) -> bool:
+    """Title pass plus a cross-language fallback: a shared model/number token
+    (Qwen4, M4, 35b) together with a shared long word (MiniMax, NVIDIA) names
+    the same thing even when one title is translated."""
+    if similarity(left, right) >= SIMILARITY:
+        return True
+    left_digits, left_words = _digit_and_word_tokens(left)
+    right_digits, right_words = _digit_and_word_tokens(right)
+    return bool(left_digits & right_digits) and bool(left_words & right_words)
 
 
 def participant_key(row: dict[str, Any]) -> str:
@@ -82,8 +103,8 @@ def rebuild_clusters(
         best_score = 0.0
         for cluster in clusters:
             value = similarity(cluster["root_title"], title)
-            if value >= SIMILARITY and value > best_score:
-                best, best_score = cluster, value
+            if same_event(cluster["root_title"], title) and value > best_score:
+                best, best_score = cluster, max(value, SIMILARITY)
         if best is None:
             best = {
                 "cluster_id": sha256(f"cluster|{row['signal_id']}")[:32],
