@@ -150,6 +150,16 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
         ))}
       </div>
 
+      {v.notes && (
+        <div className={s.notes}>
+          <div className={s.notesHead}>
+            <i className={s.aiDot} aria-hidden />
+            节目简介
+          </div>
+          <p className={s.notesBody}>{v.notes}</p>
+        </div>
+      )}
+
       <AiSummary ai={v.ai} id={`${id}-ai`} />
 
       <div className={s.an} id={`${id}-an`}>

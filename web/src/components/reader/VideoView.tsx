@@ -254,6 +254,16 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
       <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh ?? v.title}</h1>
       {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
 
+      {v.desc && (
+        <div className={s.notes}>
+          <div className={s.notesHead}>
+            <i className={s.aiDot} aria-hidden />
+            简介
+          </div>
+          <p className={s.notesBody}>{v.desc}</p>
+        </div>
+      )}
+
       <AiSummary ai={v.ai} id={`${id}-ai`} />
 
       <div className={s.an} id={`${id}-an`}>

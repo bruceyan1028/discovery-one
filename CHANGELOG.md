@@ -7,6 +7,22 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Real collection across six platforms (网页, 公众号, 论文, 视频, 播客, X;
+  Hacker News and 小红书 have no subscribed sources yet): 895 signals fetched
+  through RSS and the YouTube/X APIs (those two via the local forward proxy
+  with the deployment's credentials), tagged and double-scored with the
+  configured model, channels recomputed, and the daily brief rebuilt from real
+  items — the 20 synthetic demo signals were removed. Reader payloads now
+  carry each platform's own text: essays the extracted body, papers their
+  sections, threads the post text, and the video/podcast views gained
+  简介 / 节目简介 from the description or show notes, rendered in a notes
+  block before the AI summary.
+- High-resolution source logos and rounded-square marks everywhere: site icon
+  links, JSON-LD `logo` and header brand art refetched for the small batch
+  (93/125 logos now vector or ≥128px), the daily score pills lost their
+  circular crop, the reader's top bar shows the article's own source as a
+  22px tile, and the AI 概念股 logos are relative again so they load under
+  `/app/` (they had been 404ing and the onError handler hid them).
 - Every source in the 平台信号源 list now opens its reader-facing site in a new
   tab (the row's name and avatar are a link; 接入/断开 stays a separate button).
   The snapshot carries `website` per source: an explicit `config.website` wins,

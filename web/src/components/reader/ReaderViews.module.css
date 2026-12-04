@@ -1164,3 +1164,28 @@
   border-radius: 2px;
   background: #fff;
 }
+
+/* the episode/video description the source itself provides, before the AI parts */
+.notes {
+  margin: 22px 0 4px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--figure);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.notesHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font: 600 11px/1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--reader-ink);
+}
+.notesBody {
+  margin: 0;
+  white-space: pre-wrap;
+  font: 400 14px/1.75 var(--serif, var(--sans));
+  color: var(--reader-soft);
+}

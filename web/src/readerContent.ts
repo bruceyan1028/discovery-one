@@ -59,6 +59,8 @@ export type Video = {
   meta: string;
   poster: string;
   duration: number;
+  /** the video's own description, when the collector has one */
+  desc?: string;
   ai: Ai;
   analysis: { at: number; label: string; title: string; body: string }[];
   toc: Toc[];
@@ -71,6 +73,8 @@ export type Podcast = {
   titleZh?: string;
   meta: string;
   duration: number;
+  /** the episode's show notes, when the feed has them */
+  notes?: string;
   ai: Ai;
   analysis: { at: number; label: string; title: string; body: string }[];
   transcript: { at: number; who: string; text: string }[];
