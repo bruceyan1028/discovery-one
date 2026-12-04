@@ -11,7 +11,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/tmtpost-com.ico"
+      "logo": "logos/sources/tmtpost-com.svg"
     }
   },
   {
@@ -54,7 +54,7 @@
     "config": {
       "content_type": "paper",
       "max_items": 30,
-      "logo": "logos/sources/arxiv-cs-ai.ico"
+      "logo": "logos/sources/arxiv-cs-ai.png"
     }
   },
   {
@@ -68,7 +68,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/pandaily-com.ico"
+      "logo": "logos/sources/pandaily-com.png"
     }
   },
   {
@@ -83,7 +83,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/zhidx.ico"
+      "logo": "logos/sources/zhidx.png"
     }
   },
   {
@@ -211,7 +211,7 @@
       "content_type": "article",
       "max_items": 30,
       "website": "https://openai.com/news/",
-      "logo": "logos/sources/openai-news.ico"
+      "logo": "logos/sources/openai-news.png"
     }
   },
   {
@@ -239,7 +239,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/techcentral-co-za-feed.jpg"
+      "logo": "logos/sources/techcentral-co-za-feed.png"
     }
   },
   {
@@ -267,7 +267,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/nvidia-blog.ico"
+      "logo": "logos/sources/nvidia-blog.png"
     }
   },
   {
@@ -338,7 +338,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/wamda-com-feed.ico"
+      "logo": "logos/sources/wamda-com-feed.png"
     }
   },
   {
@@ -381,7 +381,7 @@
       "content_type": "paper",
       "max_items": 30,
       "platform": "paper",
-      "logo": "logos/sources/arxiv-cs-cl.ico"
+      "logo": "logos/sources/arxiv-cs-cl.png"
     }
   },
   {
@@ -439,7 +439,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/digitalnewsasia-com-rss-xml.ico"
+      "logo": "logos/sources/digitalnewsasia-com-rss-xml.svg"
     }
   },
   {
@@ -512,7 +512,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/itu-int-hub-feed.ico"
+      "logo": "logos/sources/itu-int-hub-feed.svg"
     }
   },
   {
@@ -527,7 +527,7 @@
       "content_type": "paper",
       "max_items": 30,
       "platform": "paper",
-      "logo": "logos/sources/arxiv-cs-cv.ico"
+      "logo": "logos/sources/arxiv-cs-cv.png"
     }
   },
   {
@@ -572,7 +572,7 @@
       "content_type": "paper",
       "max_items": 30,
       "platform": "paper",
-      "logo": "logos/sources/arxiv-cs-lg.ico"
+      "logo": "logos/sources/arxiv-cs-lg.png"
     }
   },
   {
@@ -690,7 +690,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/lab-stanford-crfm.ico"
+      "logo": "logos/sources/lab-stanford-crfm.png"
     }
   },
   {
@@ -720,7 +720,7 @@
       "content_type": "article",
       "max_items": 30,
       "list_parser": "zhipu_research",
-      "logo": "logos/sources/zhipu-ai.png"
+      "logo": "logos/sources/zhipu-ai.svg"
     }
   },
   {
@@ -808,7 +808,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/caixin-com.ico"
+      "logo": "logos/sources/caixin-com.png"
     }
   },
   {
@@ -1088,7 +1088,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/minimax-ai.ico"
+      "logo": "logos/sources/minimax-ai.png"
     }
   },
   {
@@ -1164,7 +1164,7 @@
         "^/news-events/news/",
         "^/news-events/news-updates/"
       ],
-      "logo": "logos/sources/nist-caisi.ico"
+      "logo": "logos/sources/nist-caisi.svg"
     }
   },
   {

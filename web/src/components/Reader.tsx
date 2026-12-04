@@ -33,10 +33,34 @@ let tocMem = false;
 export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
   const article = findArticle(id);
   const v = buildView(article);
-  return <ReaderBody key={v.kind + article.id} v={v} aid={article.id} back={back} href={originalHref(article)} />;
+  return (
+    <ReaderBody
+      key={v.kind + article.id}
+      v={v}
+      aid={article.id}
+      back={back}
+      href={originalHref(article)}
+      logo={article.logo}
+      source={article.source}
+    />
+  );
 }
 
-function ReaderBody({ v, aid, back, href }: { v: View; aid: string; back?: ReaderBack; href?: string | null }) {
+function ReaderBody({
+  v,
+  aid,
+  back,
+  href,
+  logo,
+  source,
+}: {
+  v: View;
+  aid: string;
+  back?: ReaderBack;
+  href?: string | null;
+  logo?: string | null;
+  source?: string;
+}) {
   const scroll = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
@@ -116,6 +140,9 @@ function ReaderBody({ v, aid, back, href }: { v: View; aid: string; back?: Reade
                 {back.label}
               </button>
             )}
+            <span className={s.srcTile} title={source}>
+              {logo ? <img src={logo} alt="" /> : <i />}
+            </span>
             <span className={s.brand}>
               <i />
               {KIND_LABEL[v.kind]}

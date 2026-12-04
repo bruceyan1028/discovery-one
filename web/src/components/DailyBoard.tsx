@@ -556,7 +556,6 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                         className={s.stImg}
                         src={st.logo}
                         alt=""
-                        loading="lazy"
                         onError={(ev) => {
                           (ev.currentTarget as HTMLImageElement).style.display = "none";
                         }}
