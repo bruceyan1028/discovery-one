@@ -9,7 +9,8 @@
     "notes": "生产源 · 其他 · 近30天 613 条 / 累计 613 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -22,7 +23,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 272 条 / 累计 509 条。 公众号内容配置。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -74,7 +76,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 156 条 / 累计 314 条。 公众号内容配置。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -139,7 +142,8 @@
     "notes": "生产源 · 其他 · 近30天 70 条 / 累计 70 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -256,7 +260,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 30 条 / 累计 110 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper"
     }
   },
   {
@@ -347,7 +352,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 11 条 / 累计 17 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper"
     }
   },
   {
@@ -452,7 +458,8 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.ximalaya.com/album/74194808"
+      "website": "https://www.ximalaya.com/album/74194808",
+      "platform": "podcast"
     }
   },
   {
@@ -478,7 +485,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 6 条 / 累计 28 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper"
     }
   },
   {
@@ -492,7 +500,8 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.eye-on.ai/"
+      "website": "https://www.eye-on.ai/",
+      "platform": "podcast"
     }
   },
   {
@@ -518,7 +527,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 5 条 / 累计 11 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper"
     }
   },
   {
@@ -545,7 +555,8 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.nopriors.com/"
+      "website": "https://www.nopriors.com/",
+      "platform": "podcast"
     }
   },
   {
@@ -559,7 +570,8 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.sequoiacap.com/"
+      "website": "https://www.sequoiacap.com/",
+      "platform": "podcast"
     }
   },
   {
@@ -637,7 +649,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 5 条 / 累计 17 条。 公众号内容配置。 原抓取方式为页面；Lite 可用公开 RSS 替代。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -718,7 +731,8 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "^/article/"
+      "link_path_include": "^/article/",
+      "platform": "wechat"
     }
   },
   {
@@ -731,7 +745,8 @@
     "notes": "生产源 · 其他 · 近30天 234 条 / 累计 234 条。 可能需要登录/付费。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -745,7 +760,8 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "^/articles/\\d"
+      "link_path_include": "^/articles/\\d",
+      "platform": "wechat"
     }
   },
   {
@@ -758,7 +774,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 110 条 / 累计 215 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 12
+      "max_items": 12,
+      "platform": "wechat"
     }
   },
   {
@@ -1017,7 +1034,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 0 条 / 累计 0 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -1030,7 +1048,8 @@
     "notes": "生产源 · 中文媒体 · 近30天 0 条 / 累计 0 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat"
     }
   },
   {
@@ -1073,7 +1092,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 2 条 / 累计 18 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "paper",
-      "max_items": 20
+      "max_items": 20,
+      "platform": "paper"
     }
   },
   {
@@ -1422,7 +1442,8 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://www.cognitiverevolution.ai/"
+      "website": "https://www.cognitiverevolution.ai/",
+      "platform": "podcast"
     }
   },
   {
@@ -1468,7 +1489,8 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://twimlai.com/"
+      "website": "https://twimlai.com/",
+      "platform": "podcast"
     }
   },
   {
@@ -1484,7 +1506,8 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://practicalai.fm/"
+      "website": "https://practicalai.fm/",
+      "platform": "podcast"
     }
   },
   {
@@ -1500,7 +1523,8 @@
       "max_items": 6,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://sv101.fireside.fm/"
+      "website": "https://sv101.fireside.fm/",
+      "platform": "podcast"
     }
   },
   {
@@ -1516,7 +1540,8 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://lastweekin.ai/"
+      "website": "https://lastweekin.ai/",
+      "platform": "podcast"
     }
   }
 ]

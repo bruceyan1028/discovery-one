@@ -206,8 +206,7 @@ python -m app.cli sources platform --set arxiv-cs-ai=paper --set youtube-openai=
 python -m app.cli sources platform --clear arxiv-cs-ai # 清除覆盖，回到自动推断
 ```
 
-分类写在 `sources.config.platform`，取值 `article|wechat|paper|video|podcast|x|hn|xhs`。
-工作台「订阅」页的「手动分类」表也能逐个改（需要连本地 API）。
+分类写在 `sources.config.platform`，取值 `article|wechat|paper|video|podcast|x|hn|xhs`；当前 25 个手动分类已固化进 `seeds/sources.full.json`，重新播种即可复现。
 
 ### 频道工作室
 

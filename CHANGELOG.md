@@ -7,6 +7,12 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The 25 platform pins from the workbench review are baked into
+  `seeds/sources.full.json` (11 公众号, 9 播客, 5 论文), so a fresh full seed
+  reproduces the classification exactly (verified against the live database,
+  113/113 match). The workbench's 手动分类 table was removed once the review
+  was done; `POST /api/sources/{id}/platform` and `app.cli sources platform`
+  remain for future corrections.
 - A demo install reached over the loopback interface skips the admin token for
   writes: the auto-generated token now only guards docker, LAN and real
   deployments, so the local workbench's switches and 手动分类 buttons save on
