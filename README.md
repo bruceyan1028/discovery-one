@@ -1,8 +1,8 @@
-# Discovery Lite
+# Discovery One
 
 **可自托管的 AI 产业情报站：频道治理 + 信源接入 + REST/MCP。**
 
-Discovery Lite 关注的是“这条信息对某条业务线是否重要”，而不是“今天全网什么最热”。示例信源开箱即用，频道规则解释每条信号为什么被收录，接入 Agent 把一个 URL 变成可复核的信源配置，REST 与 MCP 把治理后的信号交给 agent。
+Discovery One 关注的是“这条信息对某条业务线是否重要”，而不是“今天全网什么最热”。示例信源开箱即用，频道规则解释每条信号为什么被收录，接入 Agent 把一个 URL 变成可复核的信源配置，REST 与 MCP 把治理后的信号交给 agent。
 
 它**不是**阅读器、发现流、论坛，也不是公开新闻服务。只保存标题、短摘要和原文链接。
 
@@ -12,7 +12,7 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 
 ## 它和热榜日报站有什么不同
 
-| | 热榜日报站 | Discovery Lite |
+| | 热榜日报站 | Discovery One |
 | --- | --- | --- |
 | 核心问题 | 今天什么最热？ | 什么与**这条业务线**有关？ |
 | 治理方式 | 排名 / 聚簇 | 频道、规则、地区闸门、排除、`matchedVia` |
@@ -25,6 +25,7 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 1. **信源接入 Agent**：输入 URL，检查 robots.txt，探测 RSS/Atom、公开 JSON、HTML 列表和 sitemap，试跑后生成配置。
 2. **频道治理引擎**：专有源 ∪ 共享池规则、排除规则、地区闸门，每条归属都带 `matchedVia`。
 3. **本地优先的工作台**：`sources.html` 管理信源，`channels.html` 编辑频道规则；页面不调用后端，草稿存浏览器，导出种子后再落库。
+   站点统一带一条左侧导航（频道、计数、采集队列），可收起成图标栏；快捷键 `N` 收起，`S` 打开抽屉。
 4. **可选多渠道交付**：飞书卡片、通用 Webhook、SMTP 邮件；没有凭证也能完整跑规则版。
 
 ## 快速开始（Docker，演示模式）
@@ -33,18 +34,53 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 git clone https://github.com/bruceyan1028/discovery-lite
 cd discovery-lite
 cp .env.example .env
+make web-app          # 构建 Discovery One 工作台到 site/app（前端源码在 web/，首次构建需 Node 22 与 npm ci）
 docker compose --profile demo up -d --build
 ```
 
 打开：
 
-- <http://localhost:8000> — 静态站
+- <http://localhost:8080/app/> — **Discovery One 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）：与 `/api` 同源，订阅开关、推送面板等写操作在这里可用
+- <http://localhost:8000/app/> — 工作台的静态视图：`web` 服务不带 `/api`，写操作会保持在演示状态
+- <http://localhost:8000> — 静态站，含「打开工作台」入口
 - <http://localhost:8000/sources.html> — 信源工作台
 - <http://localhost:8000/channels.html> — 频道工作室
 - <http://localhost:8080/docs> — REST API / OpenAPI
 - <http://localhost:8080/api/health> — 健康检查
 
-演示模式使用合成信号与 20 个公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+演示模式使用合成信号与公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+
+没有模型 key 时，评分使用本地确定性打分（模型名 `demo-local`，日报负载带 `demo: true`），首屏仍有评分榜；在 `.env` 填入 key 或从工作台「设置」页保存后重跑管线，即换成真实分数。
+
+写接口需要管理员 token：演示模式首次启动会自动生成到 `data/admin_token`（API 日志也会打印），调用时带 `Authorization: Bearer <token>`。本机回环地址（127.0.0.1）上的 demo 实例写操作直接放行；token 只约束 Docker、局域网与正式部署的访问。
+
+### 本地运行（不用 Docker）
+
+需要 Python 3.13 + uv；只有构建工作台前端时才需要 Node 22（源码在 `web/`）。
+
+```bash
+make dev        # 建虚拟环境、灌演示数据并跑一轮管线
+make web        # 站点 + 工作台：http://localhost:8000/app/
+make api        # REST API：http://localhost:8080
+```
+
+内容更新后重跑 `make run`；改了前端源码用 `make web-app` 重新构建（首次会先 `npm ci`）。
+
+前端开发模式（热更新，`:8000` 与 `:8080` 都起着时）：
+
+```bash
+cd web && npm install && npm run dev   # vite 默认 :5173，/api 代理到 :8080，/data 代理到 :8000
+```
+
+### 配置模型 key
+
+两种方式，任选：
+
+- `.env`：`LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`（逗号分隔的主模型列表），`LLM_FALLBACK_MODEL` 为兜底；
+- 工作台「设置」页保存后调用 `POST /api/settings/model`，写入 `data/model.json`（0600，已 gitignore），管线优先使用它。
+
+评分规则与门槛见 `app/scoring/rubric.py`；离线校准：`python -m app.scoring.evaluate --gold seeds/gold.example.jsonl`。
+
 
 ### 113 个完整示例信源
 
@@ -162,6 +198,18 @@ python -m app.cli sources apply sources.opml.json --dry-run
 python -m app.cli sources health --fail-only
 ```
 
+平台分类（自动推断不准时手动指定，改名/分组立即生效）：
+
+工作台的「设置 → 系统配置」页可以补齐这些依赖（Jina / X / YouTube / 行情 / 模型 API），保存写 `data/dependencies.json` 并立即覆盖 `.env`，无需重启。
+
+```bash
+python -m app.cli sources platform                     # 按平台分组列出全部源（set 手动 / auto 自动）
+python -m app.cli sources platform --set arxiv-cs-ai=paper --set youtube-openai=video
+python -m app.cli sources platform --clear arxiv-cs-ai # 清除覆盖，回到自动推断
+```
+
+分类写在 `sources.config.platform`，取值 `article|wechat|paper|video|podcast|x|hn|xhs`；当前 25 个手动分类已固化进 `seeds/sources.full.json`，重新播种即可复现。
+
 ### 频道工作室
 
 打开 `channels.html`：
@@ -186,16 +234,21 @@ app/
   collectors/         rss / jsonapi / html_list / sitemap / jina / x_api / youtube_api / browser
   pipeline/           采集 → 去重 → 入库；打标；示例数据
   taxonomy/           topics / entities / regions / evidence / relevance（规则 + 可选 LLM）
+  scoring/            五轴 rubric、双评分、门槛、参与方热度、日报负载、gold 校准器
+  reader/             正文抽取与七种阅读视图
   channels/           规则引擎与频道归属计算
   brief.py site.py    日报/周报与静态站生成
+  snapshot.py  工作台快照（articles / channels / sources / daily / delivery）
+  subscriptions.py    订阅开关（信源 / 频道）
   frontend/           信源工作台、频道工作室（本地 HTML/CSS/JS，无 API 调用）
   onboarding/         robots、探测、试跑、保存
-  delivery/           飞书 / Webhook / 邮件
+  delivery/           飞书 / 钉钉 / 企业微信 / Webhook / 邮件与投递面板
   api.py mcp_server.py
   worker.py doctor.py cli.py
+web/                  工作台前端源码（React 19 + Vite，`make web-app` 构建到 site/app）
 sql/schema.sql        可移植的 SQLite / MySQL schema
 seeds/                20 个公开示例 + 113 个 full profile + 频道 / 词表 / 合成信号
-tests/                102 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、工作台、交付、Jina、X/YouTube、浏览器）
+tests/                138 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、侧栏、工作台、评分、阅读器、订阅、交付、Jina、X/YouTube、浏览器）
 docs/                 安装、信源、频道、接入 Agent、飞书、架构、发布门槛
 scripts/eval-channels.py
 ```
@@ -218,6 +271,7 @@ scripts/eval-channels.py
 | `python -m app.cli sources apply FILE [--dry-run] [--prune] [--keep-enabled]` | 应用信源种子 |
 | `python -m app.cli sources opml FILE --out FILE` | OPML 转信源种子 |
 | `python -m app.cli sources health [--fail-only]` | 源级采集健康 |
+| `python -m app.cli sources platform [--set ID=PLATFORM] [--clear ID]` | 列出 / 手动指定信源的平台分类 |
 | `python -m app.cli deliver [--channel feishu\|webhook\|email] [--dry-run]` | 发送日报摘要 |
 | `python -m app.cli feishu [--dry-run]` | 只发飞书卡片 |
 | `python -m app.cli onboard URL [--trial 0] [--save 0 --confirm-license]` | 信源接入 Agent |
@@ -245,7 +299,7 @@ curl -X POST http://localhost:8080/api/onboarding/probe \
 同一套治理后的信号可通过 MCP 读取（stdio，以及 API 上的 `POST /mcp`）：
 
 ```bash
-claude mcp add discovery-lite -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
+claude mcp add discovery-one -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
 ```
 
 Claude Desktop / 其他客户端：
@@ -253,7 +307,7 @@ Claude Desktop / 其他客户端：
 ```json
 {
   "mcpServers": {
-    "discovery-lite": {
+    "discovery-one": {
       "command": "/absolute/path/to/discovery-lite/.venv/bin/python",
       "args": ["-m", "app.mcp_server"],
       "env": {"DB_URL": "sqlite:////absolute/path/to/discovery-lite/data/discovery.db"}

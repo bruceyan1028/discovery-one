@@ -16,7 +16,8 @@ from app.web import create_web_app
 def test_sqlite_url_relative_and_absolute(tmp_path):
     backend, options = parse_db_url("sqlite:///data/x.db")
     assert backend == "sqlite"
-    assert str(options["path"]).endswith("/discovery-lite/data/x.db")
+    assert options["path"].is_absolute()
+    assert str(options["path"]).endswith("/data/x.db")
 
     backend, options = parse_db_url(f"sqlite:///{tmp_path}/abs.db")
     assert backend == "sqlite"
@@ -55,7 +56,7 @@ def test_brief_and_site_are_generated(seeded_db, settings):
     summary = build_site(seeded_db, settings)
     assert summary["channels"] == 3
     index = (settings.site_dir / "index.html").read_text(encoding="utf-8")
-    assert "Discovery Lite" in index
+    assert "Discovery One" in index
     assert "AI 法律与合规" in index
     assert (settings.site_dir / "channels" / "legal.html").is_file()
     assert (settings.site_dir / "signals" / "demo-003.html").is_file()

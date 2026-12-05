@@ -19,10 +19,14 @@ from .delivery.email import send_digest as send_email_digest
 from .delivery.errors import DeliveryError
 from .delivery.feishu import send_daily
 from .delivery.webhook import send_digest as send_webhook_digest
+from .papers import qualify as qualify_papers
 from .pipeline.collect import collect_all
-from .pipeline.seed import seed_demo, seed_if_empty
+from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
+from .reader.view import extract_pending
+from .relevance import recompute as recompute_relevance
 from .schedule import next_run
+from .scoring.score import score_pending
 from .site import build_site
 from .util import now_ms, truncate_bytes
 
@@ -60,7 +64,8 @@ def run_pipeline(
         if refresh_demo:
             stats["seed"] = seed_demo(db, settings, refresh_signals=True)
         elif settings.demo_mode:
-            seed_if_empty(db, settings)
+            # re-date the synthetic signals on every run so the 24h digest never goes stale
+            stats["seed"] = seed_demo(db, settings, refresh_signals=True)
 
         should_collect = collect_network if collect_network is not None else not settings.demo_mode
         if should_collect:
@@ -69,6 +74,11 @@ def run_pipeline(
             log.info("collection skipped (demo mode or --no-collect)")
 
         stats["analyze"] = analyze_pending(db, settings)
+        # the last two days pass the relevance gate so mixed feeds stay clean
+        stats["relevance"] = recompute_relevance(db, settings, days=2)
+        stats["papers"] = qualify_papers(db, settings, days=2)
+        stats["scoring"] = score_pending(db, settings)
+        stats["reader"] = extract_pending(db, settings)
         stats["channels"] = recompute_channels(db)
         stats["daily"] = build_daily(db, settings)
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
@@ -131,7 +141,7 @@ def run_loop(settings: Settings | None = None, db: Database | None = None) -> No
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Discovery Lite worker")
+    parser = argparse.ArgumentParser(description="Discovery One worker")
     parser.add_argument("--loop", action="store_true", help="run forever on DAILY_CRON")
     parser.add_argument("--once", action="store_true", help="run one cycle (default)")
     parser.add_argument("--collect", dest="collect", action="store_true", default=None, help="force network collection")

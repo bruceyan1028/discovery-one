@@ -1,13 +1,13 @@
-Discovery Lite
+Discovery One
 ==============
 
 Source code is licensed under the MIT License (see LICENSE).
 
 Brand assets
 ------------
-The names "Discovery Lite", "Discovery", and any project logos are not covered
+The names "Discovery One", "Discovery", and any project logos are not covered
 by the MIT license. Forks and redistributions must not imply endorsement by, or
-affiliation with, the Discovery Lite project. Keep the original project name
+affiliation with, the Discovery One project. Keep the original project name
 when redistributing an unmodified copy; use a clearly different name for
 modified distributions that are presented publicly.
 
@@ -21,7 +21,7 @@ Example sources
 ---------------
 URLs under seeds/sources.demo.json are examples, not a legal review. Each
 deployment is responsible for checking the terms of service, robots.txt, and
-copyright policy of every source it enables. Discovery Lite stores titles,
+copyright policy of every source it enables. Discovery One stores titles,
 short excerpts, and outbound links only; it does not redistribute full text or
 images.
 

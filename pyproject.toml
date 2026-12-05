@@ -3,13 +3,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "discovery-lite"
+name = "discovery-one"
 version = "0.1.0"
 description = "Self-hostable AI industry intelligence site with channel governance and a safe source-onboarding agent."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "Discovery Lite contributors" }]
+authors = [{ name = "Discovery One contributors" }]
 keywords = ["ai", "rss", "news", "mcp", "intelligence", "taxonomy"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -23,6 +23,9 @@ dependencies = [
   "feedparser>=6.0,<7",
   "beautifulsoup4>=4.12,<5",
   "python-dateutil>=2.9,<3",
+  "pypdf>=5,<7",
+  "pdfplumber>=0.11",
+  "pypdfium2>=4,<6",
   "pymysql>=1.1,<2",
   "cryptography>=43,<47",
   "tzdata>=2024.1",
@@ -44,7 +47,7 @@ browser = [
 ]
 
 [project.scripts]
-discovery-lite = "app.cli:main"
+discovery-one = "app.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]

@@ -1,4 +1,4 @@
--- Discovery Lite schema (portable SQLite / MySQL subset).
+-- Discovery One schema (portable SQLite / MySQL subset).
 -- Apply through app.db.Database.init_schema(). Indexes live in app.db.INDEXES.
 
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -40,7 +40,15 @@ CREATE TABLE IF NOT EXISTS signals (
   entities TEXT,
   evidence TEXT,
   relevance REAL NOT NULL,
-  analysis TEXT
+  analysis TEXT,
+  score REAL,
+  score_status VARCHAR(20),
+  scored_at BIGINT,
+  prompt_version VARCHAR(64),
+  body TEXT,
+  view_meta TEXT,
+  extract_status VARCHAR(20),
+  extracted_at BIGINT
 );
 
 CREATE TABLE IF NOT EXISTS channels (
@@ -85,7 +93,8 @@ CREATE TABLE IF NOT EXISTS briefs (
   title VARCHAR(255) NOT NULL,
   markdown TEXT,
   html_path VARCHAR(512),
-  created_at BIGINT NOT NULL
+  created_at BIGINT NOT NULL,
+  payload TEXT
 );
 
 CREATE TABLE IF NOT EXISTS job_runs (
@@ -102,5 +111,63 @@ CREATE TABLE IF NOT EXISTS onboarding_runs (
   url VARCHAR(1024) NOT NULL,
   status VARCHAR(40) NOT NULL,
   result TEXT,
+  created_at BIGINT NOT NULL
+);
+
+-- AI scoring: one row per model call (the double score keeps both), plus the
+-- lightweight event clusters and their participant heat snapshots.
+CREATE TABLE IF NOT EXISTS signal_scores (
+  score_id VARCHAR(64) PRIMARY KEY,
+  signal_id VARCHAR(64) NOT NULL,
+  run_id VARCHAR(64) NOT NULL,
+  attempt INTEGER NOT NULL,
+  axes TEXT,
+  content_type VARCHAR(40),
+  total INTEGER NOT NULL,
+  model VARCHAR(80) NOT NULL,
+  prompt_version VARCHAR(64) NOT NULL,
+  created_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clusters (
+  cluster_id VARCHAR(64) PRIMARY KEY,
+  root_signal_id VARCHAR(64) NOT NULL,
+  first_seen BIGINT NOT NULL,
+  last_seen BIGINT NOT NULL,
+  member_count INTEGER NOT NULL,
+  participants TEXT,
+  heat REAL,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cluster_members (
+  cluster_id VARCHAR(64) NOT NULL,
+  signal_id VARCHAR(64) NOT NULL,
+  joined_at BIGINT NOT NULL,
+  PRIMARY KEY (cluster_id, signal_id)
+);
+
+CREATE TABLE IF NOT EXISTS heat_snapshots (
+  snapshot_at BIGINT NOT NULL,
+  cluster_id VARCHAR(64) NOT NULL,
+  heat REAL NOT NULL,
+  complete INTEGER NOT NULL,
+  PRIMARY KEY (snapshot_at, cluster_id)
+);
+
+-- Delivery panel: one config row per outbound channel, one log row per send.
+CREATE TABLE IF NOT EXISTS delivery_config (
+  channel VARCHAR(40) PRIMARY KEY,
+  enabled INTEGER NOT NULL,
+  config TEXT,
+  updated_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS delivery_logs (
+  log_id VARCHAR(64) PRIMARY KEY,
+  channel VARCHAR(40) NOT NULL,
+  kind VARCHAR(40) NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  detail TEXT,
   created_at BIGINT NOT NULL
 );

@@ -47,6 +47,7 @@ def analyze_signal(
         "regions": base["regions"],
         "llm": llm_result,
         "summary_zh": summary_zh,
+        "title_zh": str((llm_result or {}).get("title_zh") or ""),
     }
     values = {
         "topics": json.dumps(list(topic_map.values()), ensure_ascii=False, separators=(",", ":")),

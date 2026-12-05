@@ -1,4 +1,4 @@
-"""Command-line entry point for Discovery Lite."""
+"""Command-line entry point for Discovery One."""
 
 from __future__ import annotations
 
@@ -50,6 +50,22 @@ def cmd_demo(args: argparse.Namespace) -> int:
     _print(result)
     print(f"\n站点已生成：{settings.site_dir}/index.html", file=sys.stderr)
     print("启动站点：make web    启动 API：make api", file=sys.stderr)
+    return 0
+
+
+def cmd_papers(args: argparse.Namespace) -> int:
+    from .papers import qualify
+
+    db, settings = _db(args)
+    _print(qualify(db, settings, days=args.days, use_openalex=args.openalex))
+    return 0
+
+
+def cmd_relevance(args: argparse.Namespace) -> int:
+    from .relevance import recompute
+
+    db, settings = _db(args)
+    _print(recompute(db, settings, days=args.days, use_llm=not args.no_llm))
     return 0
 
 
@@ -148,11 +164,61 @@ def cmd_feishu(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_sources_platform(db, args) -> int:
+    """List every source in its platform group, or pin/release one source's group."""
+    from . import subscriptions
+    from .query import list_sources
+    from .snapshot import CATS, _platform
+
+    if args.set or args.clear:
+        failed = 0
+        for pair in args.set:
+            sid, _, cat = pair.partition("=")
+            try:
+                result = subscriptions.set_platform(db, sid.strip(), cat.strip() or None)
+            except subscriptions.SubscriptionError as exc:
+                print(f"失败：{exc}", file=sys.stderr)
+                failed = 1
+                continue
+            print(f"{result['source_id']}: {result['platform'] or '自动'}（生效 {result['effective']}）")
+        for sid in args.clear:
+            try:
+                result = subscriptions.set_platform(db, sid.strip(), None)
+            except subscriptions.SubscriptionError as exc:
+                print(f"失败：{exc}", file=sys.stderr)
+                failed = 1
+                continue
+            print(f"{result['source_id']}: 已清除覆盖（生效 {result['effective']}）")
+        return failed
+
+    grouped: dict[str, list[dict]] = {}
+    for source in list_sources(db):
+        grouped.setdefault(_platform(source), []).append(source)
+    for cat, label in CATS:
+        items = grouped.get(cat, [])
+        print(f"\n== {cat} · {label}（{len(items)}）")
+        for source in items:
+            override = str((source.get("config") or {}).get("platform") or "").strip()
+            mark = "set " if override else "auto"
+            print(f"  [{mark}] {source['source_id']:<32} {source['type']:<12} {source['url'][:64]}")
+    pinned = sum(
+        1
+        for group in grouped.values()
+        for source in group
+        if str((source.get("config") or {}).get("platform") or "").strip()
+    )
+    print(f"\n共 {sum(len(v) for v in grouped.values())} 个源，其中 {pinned} 个手动指定，其余自动推断。")
+    print("用法：sources platform --set arxiv-cs-ai=paper  |  sources platform --clear arxiv-cs-ai")
+    return 0
+
+
 def cmd_sources(args: argparse.Namespace) -> int:
     from .sources_admin import SourceAdminError, apply_sources, health_report, import_opml, load_rows
 
     db, _settings = _db(args)
     try:
+        if args.sources_command == "platform":
+            return _cmd_sources_platform(db, args)
         if args.sources_command == "apply":
             rows = load_rows(args.path)
             result = apply_sources(
@@ -258,8 +324,8 @@ def cmd_onboard(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="discovery-lite", description="Self-hostable AI industry intelligence site")
-    parser.add_argument("--version", action="version", version=f"discovery-lite {__version__}")
+    parser = argparse.ArgumentParser(prog="discovery-one", description="Self-hostable AI industry intelligence site")
+    parser.add_argument("--version", action="version", version=f"discovery-one {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     seed = sub.add_parser("seed", help="load demo sources, channels and synthetic signals")
@@ -272,6 +338,18 @@ def build_parser() -> argparse.ArgumentParser:
     collect = sub.add_parser("collect", help="fetch enabled sources (network)")
     collect.add_argument("--source", action="append", help="only these source ids (repeatable)")
     collect.set_defaults(func=cmd_collect)
+
+    papers = sub.add_parser("papers", help="qualify arXiv papers (venue + citations + lexicon)")
+    papers_sub = papers.add_subparsers(dest="papers_command", required=True)
+    papers_qualify = papers_sub.add_parser("qualify", help="score papers and write their relevance")
+    papers_qualify.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    papers_qualify.add_argument("--openalex", action="store_true", help="also look up citations/venue (slow, historical papers)")
+    papers_qualify.set_defaults(func=cmd_papers)
+
+    relevance = sub.add_parser("relevance", help="recompute AI relevance (lexicon + LLM gate)")
+    relevance.add_argument("--no-llm", action="store_true", help="lexicon only, skip the model check")
+    relevance.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    relevance.set_defaults(func=cmd_relevance)
 
     analyze = sub.add_parser("analyze", help="tag unanalysed signals")
     analyze.add_argument("--force", action="store_true", help="re-analyse all signals")
@@ -334,6 +412,17 @@ def build_parser() -> argparse.ArgumentParser:
     sources_health = sources_sub.add_parser("health", help="source-level collection health")
     sources_health.add_argument("--fail-only", action="store_true", help="only show sources with non-ok status")
     sources_health.set_defaults(func=cmd_sources)
+    sources_platform = sources_sub.add_parser(
+        "platform", help="list sources by platform group, or pin/release a source's group"
+    )
+    sources_platform.add_argument("--list", action="store_true", help="print every source grouped by platform (default)")
+    sources_platform.add_argument(
+        "--set", action="append", default=[], metavar="ID=PLATFORM", help="pin a source's group; repeatable"
+    )
+    sources_platform.add_argument(
+        "--clear", action="append", default=[], metavar="ID", help="drop the pin, back to the automatic guess"
+    )
+    sources_platform.set_defaults(func=cmd_sources)
 
     deliver = sub.add_parser("deliver", help="send the daily digest to webhook / email / Feishu")
     deliver.add_argument("--channel", action="append", choices=["feishu", "webhook", "email"], help="repeatable; default is every configured channel")

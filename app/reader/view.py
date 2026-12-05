@@ -1,0 +1,404 @@
+"""Build the reader payload (essay / paper / video / podcast / thread / hn / note)."""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from ..config import Settings
+from ..db import Database
+from ..snapshot import _cat_for, _logo, _mark, _tone
+from ..util import format_ms, load_json, now_ms, truncate
+from .extract import extract, summary_blocks
+from .platforms import body_policy, clean_summary
+
+VIEW_KINDS = {
+    "article": "essay",
+    "wechat": "essay",
+    "paper": "paper",
+    "video": "video",
+    "podcast": "podcast",
+    "x": "thread",
+    "hn": "hn",
+    "xhs": "note",
+}
+
+
+def _points(analysis: dict[str, Any], summary: str) -> list[str]:
+    points = analysis.get("ai_points") or analysis.get("points") or []
+    if isinstance(points, list) and points:
+        return [str(point)[:90] for point in points[:3]]
+    source = str(analysis.get("summary_zh") or summary or "")
+    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", source) if len(part.strip()) >= 10]
+    return [sentence[:90] for sentence in sentences[:3]] or ([truncate(source, 90)] if source else [])
+
+
+def _summary_only(blocks: list[dict[str, Any]], summary: str) -> bool:
+    """True when the "body" is just the feed summary split into paragraphs."""
+    text = " ".join(str(b.get("text") or "") for b in blocks if b.get("t") in ("p", "quote"))
+    text = " ".join(text.split())
+    ref = " ".join((summary or "").split())
+    if not text or not ref:
+        return False
+    return len(text) <= len(ref) * 1.25 and (ref.startswith(text[:80]) or text.startswith(ref[:80]))
+
+
+def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:
+    toc = []
+    for index, block in enumerate(block for block in blocks if block.get("t") == "h"):
+        toc.append(
+            {
+                "id": f"{prefix}-{index + 1}",
+                "num": f"{index + 1:02d}",
+                "label": truncate(str(block.get("text") or ""), 40),
+            }
+        )
+    return toc
+
+
+def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
+    out = []
+    heading = 0
+    for block in blocks:
+        zh = str(block.get("text_zh") or "")
+        if block.get("t") == "h":
+            heading += 1
+            out.append(
+                {
+                    "t": "h",
+                    "id": f"{prefix}-{heading}",
+                    "num": f"{heading:02d}",
+                    "title": block.get("text") or "",
+                    "title_zh": zh,
+                }
+            )
+        elif block.get("t") == "quote":
+            out.append({"t": "quote", "text": block.get("text") or "", "text_zh": zh})
+        elif block.get("t") == "img":
+            out.append(
+                {
+                    "t": "img",
+                    "src": str(block.get("src") or ""),
+                    "alt": str(block.get("alt") or ""),
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
+        else:
+            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
+    return out
+
+
+def _paper_blocks(blocks: list[dict[str, Any]], prefix: str = "") -> list[dict[str, Any]]:
+    out = []
+    previous = ""
+    heading = 0
+    for block in blocks:
+        zh = str(block.get("text_zh") or "")
+        if block.get("t") == "h":
+            title = str(block.get("text") or "")
+            if sum(ch.isalpha() for ch in title) < 5:
+                continue  # figure/axis dumps are not section headings
+            heading += 1
+            out.append({"t": "h", "id": f"{prefix}-{heading}", "num": f"{heading:02d}", "title": title, "title_zh": zh})
+        elif block.get("t") == "eq":
+            out.append({"t": "eq", "text": str(block.get("text") or "")[:400]})
+        elif block.get("t") == "table":
+            out.append(
+                {
+                    "t": "table",
+                    "head": [str(c) for c in (block.get("head") or [])],
+                    "rows": [[str(c) for c in row] for row in (block.get("rows") or [])],
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
+        elif block.get("t") == "img":
+            out.append(
+                {
+                    "t": "img",
+                    "src": str(block.get("src") or ""),
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
+        elif block.get("t") == "quote":
+            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
+        else:
+            text = str(block.get("text") or "")
+            # paper figure legends: short without sentence punctuation
+            if len(text) < 100 and not text.rstrip().endswith((".", "。", "!", "?", "”")):
+                continue
+            words = text.split()
+            alpha_words = sum(1 for w in words if sum(ch.isalpha() for ch in w) >= 3)
+            if len(words) >= 3 and alpha_words / len(words) < 0.35:
+                continue
+            # LaTeXML renders list items twice (li + p): keep one copy
+            stripped = text.lstrip("•·-—– ").strip()
+            before = previous.lstrip("•·-—– ").strip()
+            if before and (stripped == before or (len(before) > 40 and stripped.startswith(before[:120]))):
+                continue
+            previous = text
+            out.append({"t": "p", "text": text, "text_zh": zh})
+    return out
+
+
+def _body_text(blocks: list[dict[str, Any]]) -> str:
+    return "\n\n".join(str(block.get("text") or "") for block in blocks)
+
+
+def _handle(source: dict[str, Any], url: str) -> str:
+    match = re.search(r"(?:x|twitter)\.com/([A-Za-z0-9_]+)", url or "")
+    if match:
+        return f"@{match.group(1)}"
+    name = str(source.get("name") or "")
+    return name if name.startswith("@") else f"@{name.replace(' ', '')}"
+
+
+def build_view(
+    row: dict[str, Any],
+    blocks: list[dict[str, Any]],
+    *,
+    cat: str,
+    source: dict[str, Any],
+    settings: Settings,
+) -> dict[str, Any]:
+    analysis = load_json(row.get("analysis"), {})
+    if not isinstance(analysis, dict):
+        analysis = {}
+    title = row.get("title") or ""
+    summary = clean_summary(row.get("summary") or "")
+    title_zh = str(analysis.get("title_zh") or "")
+    name = str(source.get("name") or row.get("source_id") or "")
+    published = format_ms(int(row.get("published_at") or 0), settings.tz)
+    age_ms = max(0, now_ms() - int(row.get("published_at") or 0))
+    ago = f"{max(1, age_ms // 3600000)} 小时前"
+    chars = sum(len(str(block.get("text") or "")) for block in blocks)
+    minutes = max(1, round(chars / 500)) if chars else 3
+    raw_points = analysis.get("ai_points") or analysis.get("points") or []
+    strict_points = [str(point)[:90] for point in raw_points[:3]] if isinstance(raw_points, list) else []
+    ai = {"points": _points(analysis, summary)}
+    topics = [str(item.get("label") or item.get("id") or "") for item in load_json(row.get("topics"), []) if item]
+    kind = VIEW_KINDS.get(cat, "essay")
+
+    if kind == "paper":
+        paper_body = body_policy("paper", summary, _paper_blocks(blocks, row["signal_id"]))
+        paper_info = analysis.get("paper") if isinstance(analysis.get("paper"), dict) else {}
+        return {
+            "kind": "paper",
+            "logo": _logo(source),
+            "venue": name,
+            "title": title,
+            "titleZh": title_zh,
+            "authors": "",
+            "affil": "",
+            "abstract": summary,
+            "abstractZh": clean_summary(str(analysis.get("summary_zh") or "")),
+            "acceptedNote": str((paper_info or {}).get("accepted") or "")[:160],
+            "citations": int((paper_info or {}).get("citations") or 0),
+            "keywords": topics[:6],
+            # the abstract already is the summary: a summary-only "body" repeats it
+            "ai": {"points": strict_points},
+            "body": paper_body,
+            "toc": [
+                {"id": b["id"], "num": b["num"], "label": truncate(b["title"], 40)}
+                for b in paper_body
+                if b.get("t") == "h"
+            ],
+            "refs": [],
+        }
+    if kind == "video":
+        return {
+            "kind": "video",
+            "logo": _logo(source),
+            "channel": name,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": f"{published} · 视频",
+            "poster": "",
+            "duration": 0,
+            "desc": truncate(summary, 1400),
+            "ai": ai,
+            "analysis": [],
+            "toc": [],
+        }
+    if kind == "podcast":
+        return {
+            "kind": "podcast",
+            "logo": _logo(source),
+            "show": name,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": published,
+            "duration": 0,
+            "notes": truncate(summary, 2400),
+            "ai": ai,
+            "analysis": [],
+            "transcript": [],
+            "toc": [],
+        }
+    if kind == "thread":
+        return {
+            "kind": "thread",
+            "logo": _logo(source),
+            "name": name,
+            "handle": _handle(source, row.get("url") or ""),
+            "ago": ago,
+            "verified": False,
+            "tone": _tone(name),
+            "title": title,
+            "titleZh": title_zh,
+            "tweets": [
+                {
+                    "text": truncate(_body_text(blocks) or summary or title, 1600),
+                    "stats": {"replies": "", "reposts": "", "likes": "", "views": ""},
+                }
+            ],
+            "ai": ai,
+            "toc": [],
+        }
+    if kind == "hn":
+        return {
+            "kind": "hn",
+            "logo": _logo(source),
+            "by": name,
+            "when": published,
+            "points": "",
+            "comments": "",
+            "link": row.get("url") or "",
+            "ask": title,
+            "titleZh": title_zh,
+            "body": [str(block.get("text") or "") for block in blocks if block.get("t") == "p"],
+            "ai": ai,
+            "picks": [],
+            "toc": [],
+        }
+    if kind == "note":
+        return {
+            "kind": "note",
+            "logo": _logo(source),
+            "author": name,
+            "ago": ago,
+            "titleZh": title_zh,
+            "images": [],
+            "caption": truncate(_body_text(blocks) or summary, 2000),
+            "tags": topics[:8],
+            "likes": "",
+            "saves": "",
+            "ai": ai,
+            "toc": [],
+        }
+    summary_only = _summary_only(blocks, summary)
+    # the deck already carries the summary: only real AI points earn a 摘要 box
+    # (otherwise it would repeat the deck, untranslated)
+    return {
+        "kind": "essay",
+        "logo": _logo(source),
+        "kicker": f"{'公众号' if cat == 'wechat' else '网页'} · {name}",
+        "title": title,
+        "titleZh": title_zh,
+        "deck": truncate(str(analysis.get("summary_zh") or summary), 220),
+        "note": "该页面抓取受限，以下为摘要；点「原文」可读全文。" if summary_only else "",
+        "initials": _mark(name),
+        "author": name,
+        "meta": f"{ago} · 约 {minutes} 分钟",
+        "ai": {"points": strict_points},
+        "blocks": _essay_blocks(blocks, row["signal_id"]),
+        "toc": _toc(blocks, row["signal_id"]),
+        "filed": topics[:6] or [name],
+    }
+
+
+def _row_with_source(db: Database, signal_id: str) -> dict[str, Any] | None:
+    return db.query_one(
+        "SELECT s.*, src.name AS src_name, src.type AS src_type, src.config AS src_config "
+        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "WHERE s.signal_id = ?",
+        (signal_id,),
+    )
+
+
+def _source_of(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "source_id": row.get("source_id"),
+        "name": row.get("src_name") or "",
+        "type": row.get("src_type") or "",
+        "config": load_json(row.get("src_config"), {}),
+    }
+
+
+def ensure_view(
+    db: Database,
+    settings: Settings,
+    signal_id: str,
+    *,
+    force: bool = False,
+) -> dict[str, Any] | None:
+    row = _row_with_source(db, signal_id)
+    if not row:
+        return None
+    if not force and row.get("view_meta"):
+        cached = load_json(row.get("view_meta"), {})
+        if isinstance(cached, dict) and cached.get("kind"):
+            return cached
+
+    source = _source_of(row)
+    cat = _cat_for(source, row.get("content_type") or "article")
+    blocks = load_json(row.get("body"), [])
+    if not isinstance(blocks, list) or not blocks:
+        # videos, podcasts, posts and HN threads have no article page to pull:
+        # their own summary is the body
+        if settings.demo_mode or not row.get("url") or cat in {"video", "podcast", "x", "xhs", "hn"}:
+            blocks = summary_blocks(row.get("summary") or "")
+            status = "summary"
+        else:
+            got = extract(str(row.get("url") or ""), settings, signal_id=signal_id)
+            blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
+            status = "ok" if got else "summary"
+        db.update(
+            "signals",
+            {"signal_id": signal_id},
+            {
+                "body": json.dumps(blocks, ensure_ascii=False),
+                "extract_status": status,
+                "extracted_at": now_ms(),
+            },
+        )
+
+    # paper bodies stay in English (academic text); other kinds get translated
+    if not settings.demo_mode and cat != "paper":
+        from .translate import translate_blocks
+
+        if translate_blocks(blocks, settings):
+            db.update(
+                "signals",
+                {"signal_id": signal_id},
+                {"body": json.dumps(blocks, ensure_ascii=False)},
+            )
+
+    view = build_view(row, blocks, cat=cat, source=source, settings=settings)
+    db.update(
+        "signals",
+        {"signal_id": signal_id},
+        {"view_meta": json.dumps(view, ensure_ascii=False)},
+    )
+    return view
+
+
+def extract_pending(
+    db: Database,
+    settings: Settings,
+    *,
+    limit: int = 120,
+    days: int = 7,
+) -> dict[str, Any]:
+    since = now_ms() - days * 86400000
+    rows = db.query(
+        "SELECT signal_id FROM signals WHERE published_at >= ? "
+        "AND (extract_status IS NULL OR extract_status = '' OR extract_status = 'failed') "
+        "ORDER BY published_at DESC LIMIT ?",
+        (since, limit),
+    )
+    done = 0
+    for row in rows:
+        ensure_view(db, settings, row["signal_id"])
+        done += 1
+    return {"extracted": done, "demo": settings.demo_mode}

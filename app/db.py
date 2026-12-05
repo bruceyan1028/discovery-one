@@ -16,7 +16,21 @@ from urllib.parse import unquote, urlparse
 from .config import ROOT
 
 SCHEMA_PATH = ROOT / "sql" / "schema.sql"
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "3"
+
+# Columns added after the first release: fresh databases get them from
+# schema.sql, existing ones from these ALTERs.
+MIGRATIONS = (
+    ("signals", "score", "REAL"),
+    ("signals", "score_status", "VARCHAR(20)"),
+    ("signals", "scored_at", "BIGINT"),
+    ("signals", "prompt_version", "VARCHAR(64)"),
+    ("signals", "body", "TEXT"),
+    ("signals", "view_meta", "TEXT"),
+    ("signals", "extract_status", "VARCHAR(20)"),
+    ("signals", "extracted_at", "BIGINT"),
+    ("briefs", "payload", "TEXT"),
+)
 
 INDEXES = (
     "CREATE UNIQUE INDEX ux_signals_url_key ON signals (url_key)",
@@ -27,6 +41,9 @@ INDEXES = (
     "CREATE INDEX ix_channel_rules_channel ON channel_rules (channel_id)",
     "CREATE INDEX ix_briefs_kind_day ON briefs (kind, day)",
     "CREATE INDEX ix_job_runs_job ON job_runs (job, started_at)",
+    "CREATE INDEX ix_signal_scores_signal ON signal_scores (signal_id, prompt_version)",
+    "CREATE INDEX ix_clusters_last_seen ON clusters (last_seen)",
+    "CREATE INDEX ix_cluster_members_signal ON cluster_members (signal_id)",
 )
 
 
@@ -180,6 +197,19 @@ class Database:
                 else:
                     with conn.cursor() as cur:
                         cur.execute(sql)
+        for table, column, ddl in MIGRATIONS:
+            sql = f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"
+            try:
+                with self.connect() as conn:
+                    if self.backend == "sqlite":
+                        conn.execute(sql)
+                    else:
+                        with conn.cursor() as cur:
+                            cur.execute(sql)
+            except Exception as exc:  # column already there
+                text = str(exc).lower()
+                if "duplicate" not in text:
+                    raise
         for index_sql in INDEXES:
             sql = index_sql if self.backend == "sqlite" else _translate(index_sql)
             try:

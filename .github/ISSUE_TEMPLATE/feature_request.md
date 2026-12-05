@@ -13,7 +13,7 @@ What are you trying to do that is hard today?
 
 ## Scope check
 
-Discovery Lite is a **governance + onboarding layer**. Please confirm this is not asking for:
+Discovery One is a **governance + onboarding layer**. Please confirm this is not asking for:
 
 - a reader / discovery feed / forum,
 - accounts, comments or engagement tracking,

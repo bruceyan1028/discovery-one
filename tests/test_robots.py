@@ -8,7 +8,7 @@ Disallow: /private/
 Allow: /private/public/
 Disallow: /*.pdf$
 
-User-agent: DiscoveryLiteBot
+User-agent: DiscoveryOneBot
 Disallow: /
 
 User-agent: OtherBot
@@ -28,7 +28,7 @@ def test_wildcard_suffix_rule():
 
 
 def test_specific_agent_wins():
-    assert is_allowed(ROBOTS, "DiscoveryLiteBot/0.1 (+https://example.invalid)", "/news") is False
+    assert is_allowed(ROBOTS, "DiscoveryOneBot/0.1 (+https://example.invalid)", "/news") is False
     assert is_allowed(ROBOTS, "OtherBot/1.0", "/news") is True
 
 

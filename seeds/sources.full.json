@@ -9,7 +9,9 @@
     "notes": "生产源 · 其他 · 近30天 613 条 / 累计 613 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/tmtpost-com.svg"
     }
   },
   {
@@ -22,7 +24,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 272 条 / 累计 509 条。 公众号内容配置。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/leiphone.jpg"
     }
   },
   {
@@ -35,7 +39,8 @@
     "notes": "生产源 · 其他 · 近30天 267 条 / 累计 267 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/aijourn-com.png"
     }
   },
   {
@@ -48,7 +53,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 193 条 / 累计 288 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/arxiv-cs-ai.png",
+      "platform": "paper"
     }
   },
   {
@@ -61,7 +68,8 @@
     "notes": "生产源 · 其他 · 近30天 186 条 / 累计 186 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/pandaily-com.png"
     }
   },
   {
@@ -74,7 +82,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 156 条 / 累计 314 条。 公众号内容配置。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/zhidx.png"
     }
   },
   {
@@ -87,7 +97,8 @@
     "notes": "生产源 · 其他 · 近30天 97 条 / 累计 97 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/e27-co-index-wp-php-feed.ico"
     }
   },
   {
@@ -100,7 +111,8 @@
     "notes": "生产源 · 其他 · 近30天 88 条 / 累计 88 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/marktechpost-com-feed.png"
     }
   },
   {
@@ -113,7 +125,9 @@
     "notes": "生产源 · 创业融资并购 · 近30天 85 条 / 累计 156 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://techcrunch.com/category/artificial-intelligence/",
+      "logo": "logos/sources/techcrunch-ai.png"
     }
   },
   {
@@ -126,7 +140,8 @@
     "notes": "生产源 · 其他 · 近30天 79 条 / 累计 79 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/astanatimes-com-feed.ico"
     }
   },
   {
@@ -139,7 +154,9 @@
     "notes": "生产源 · 其他 · 近30天 70 条 / 累计 70 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/geekpark-net-rss.jpg"
     }
   },
   {
@@ -152,7 +169,8 @@
     "notes": "生产源 · 其他 · 近30天 68 条 / 累计 68 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/law-asia-china.ico"
     }
   },
   {
@@ -165,7 +183,8 @@
     "notes": "生产源 · 其他 · 近30天 62 条 / 累计 62 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/legaltechwatch-com.ico"
     }
   },
   {
@@ -191,7 +210,9 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 55 条 / 累计 99 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://openai.com/news/",
+      "logo": "logos/sources/openai-news.png"
     }
   },
   {
@@ -204,7 +225,8 @@
     "notes": "生产源 · 其他 · 近30天 44 条 / 累计 44 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/techsauce-co-feed.png"
     }
   },
   {
@@ -217,7 +239,8 @@
     "notes": "生产源 · 其他 · 近30天 37 条 / 累计 37 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/techcentral-co-za-feed.png"
     }
   },
   {
@@ -230,7 +253,8 @@
     "notes": "生产源 · 其他 · 近30天 36 条 / 累计 36 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/asean-org-feed.png"
     }
   },
   {
@@ -243,7 +267,8 @@
     "notes": "生产源 · 算力芯片云 · 近30天 31 条 / 累计 79 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/nvidia-blog.png"
     }
   },
   {
@@ -256,7 +281,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 30 条 / 累计 110 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper",
+      "logo": "logos/sources/jmlr.ico"
     }
   },
   {
@@ -269,7 +296,8 @@
     "notes": "生产源 · 其他 · 近30天 27 条 / 累计 27 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/gazeta-uz-en-rss.png"
     }
   },
   {
@@ -282,7 +310,8 @@
     "notes": "生产源 · 其他 · 近30天 21 条 / 累计 21 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/digitalpolicyalert-org-feed-xml.png"
     }
   },
   {
@@ -295,7 +324,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 21 条 / 累计 46 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/meta-newsroom-ai.ico"
     }
   },
   {
@@ -308,7 +338,8 @@
     "notes": "生产源 · 其他 · 近30天 21 条 / 累计 21 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/wamda-com-feed.png"
     }
   },
   {
@@ -321,7 +352,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 13 条 / 累计 32 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/nature-computational-science.png"
     }
   },
   {
@@ -334,7 +366,8 @@
     "notes": "生产源 · 算力芯片云 · 近30天 12 条 / 累计 19 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/ark-invest.svg"
     }
   },
   {
@@ -347,7 +380,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 11 条 / 累计 17 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper",
+      "logo": "logos/sources/arxiv-cs-cl.png"
     }
   },
   {
@@ -360,7 +395,9 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 10 条 / 累计 17 条。 原 feed 不可用，Lite 可用替代 URL 已记录。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://blog.google/technology/google-deepmind/",
+      "logo": "logos/sources/google-deepmind-blog.png"
     }
   },
   {
@@ -373,7 +410,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 9 条 / 累计 10 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/bens-bites.svg"
     }
   },
   {
@@ -386,7 +424,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 9 条 / 累计 9 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://research.google/blog/",
+      "logo": "logos/sources/google-research.svg"
     }
   },
   {
@@ -399,7 +439,8 @@
     "notes": "生产源 · 其他 · 近30天 8 条 / 累计 8 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/digitalnewsasia-com-rss-xml.svg"
     }
   },
   {
@@ -412,7 +453,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 7 条 / 累计 8 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://blog.google/innovation-and-ai/models-and-research/google-research/",
+      "logo": "logos/sources/google-research-blog-google.svg"
     }
   },
   {
@@ -425,7 +468,8 @@
     "notes": "生产源 · 其他 · 近30天 7 条 / 累计 7 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/nitda-gov-ng-feed.png"
     }
   },
   {
@@ -438,7 +482,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 7 条 / 累计 23 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/nature-machine-intelligence.png"
     }
   },
   {
@@ -452,7 +497,9 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.ximalaya.com/album/74194808"
+      "website": "https://www.ximalaya.com/album/74194808",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-ai-alchemy.jpg"
     }
   },
   {
@@ -465,7 +512,8 @@
     "notes": "生产源 · 其他 · 近30天 6 条 / 累计 6 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/itu-int-hub-feed.svg"
     }
   },
   {
@@ -478,7 +526,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 6 条 / 累计 28 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper",
+      "logo": "logos/sources/arxiv-cs-cv.png"
     }
   },
   {
@@ -492,7 +542,9 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.eye-on.ai/"
+      "website": "https://www.eye-on.ai/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-eye-on-ai.jpg"
     }
   },
   {
@@ -505,7 +557,8 @@
     "notes": "生产源 · 算力芯片云 · 近30天 5 条 / 累计 6 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/lambda-labs.svg"
     }
   },
   {
@@ -518,7 +571,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 5 条 / 累计 11 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "paper",
+      "logo": "logos/sources/arxiv-cs-lg.png"
     }
   },
   {
@@ -531,7 +586,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 4 条 / 累计 6 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://www.microsoft.com/en-us/research/blog/",
+      "logo": "logos/sources/microsoft-research.svg"
     }
   },
   {
@@ -545,7 +602,9 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.nopriors.com/"
+      "website": "https://www.nopriors.com/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-no-priors.jpg"
     }
   },
   {
@@ -559,7 +618,9 @@
     "config": {
       "content_type": "podcast",
       "max_items": 30,
-      "website": "https://www.sequoiacap.com/"
+      "website": "https://www.sequoiacap.com/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-training-data.png"
     }
   },
   {
@@ -572,7 +633,8 @@
     "notes": "生产源 · 创业融资并购 · 近30天 1 条 / 累计 1 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/reaction-wheel.ico"
     }
   },
   {
@@ -585,7 +647,8 @@
     "notes": "生产源 · 创业融资并购 · 近30天 0 条 / 累计 1 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/greylock-research.svg"
     }
   },
   {
@@ -598,7 +661,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/lab-mit-csail.ico"
     }
   },
   {
@@ -611,7 +675,9 @@
     "notes": "生产源 · 创业融资并购 · 近30天 0 条 / 累计 2 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "website": "https://www.sequoiacap.com/",
+      "logo": "logos/sources/sequoia-cap.png"
     }
   },
   {
@@ -624,7 +690,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/lab-stanford-crfm.png"
     }
   },
   {
@@ -637,7 +704,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 5 条 / 累计 17 条。 公众号内容配置。 原抓取方式为页面；Lite 可用公开 RSS 替代。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/qbitai.ico"
     }
   },
   {
@@ -651,7 +720,8 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "list_parser": "zhipu_research"
+      "list_parser": "zhipu_research",
+      "logo": "logos/sources/zhipu-ai.svg"
     }
   },
   {
@@ -664,7 +734,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 0 条 / 累计 0 条。 原 /research 页已不再暴露研究列表；Lite 用 Qwen 官方博客 RSS 替代。 robots.txt checked 2026-11-25.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/qwen-blog.png"
     }
   },
   {
@@ -677,7 +748,8 @@
     "notes": "生产源 · 其他 · 近30天 327 条 / 累计 327 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/techweb-com-cn.ico"
     }
   },
   {
@@ -690,7 +762,8 @@
     "notes": "生产源 · 其他 · 近30天 299 条 / 累计 299 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/legaldaily-com-cn.ico"
     }
   },
   {
@@ -704,7 +777,8 @@
     "config": {
       "content_type": "article",
       "max_items": 15,
-      "title_exclude_regex": "(awesome|roadmap|interview|cheat-?sheet|tutorial|handbook|course|free-?code-?camp)"
+      "title_exclude_regex": "(awesome|roadmap|interview|cheat-?sheet|tutorial|handbook|course|free-?code-?camp)",
+      "logo": "logos/sources/github-trending.svg"
     }
   },
   {
@@ -718,7 +792,9 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "^/article/"
+      "link_path_include": "^/article/",
+      "platform": "wechat",
+      "logo": "logos/sources/huxiu.png"
     }
   },
   {
@@ -731,7 +807,9 @@
     "notes": "生产源 · 其他 · 近30天 234 条 / 累计 234 条。 可能需要登录/付费。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/caixin-com.png"
     }
   },
   {
@@ -745,7 +823,9 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "^/articles/\\d"
+      "link_path_include": "^/articles/\\d",
+      "platform": "wechat",
+      "logo": "logos/sources/wallstreetcn.png"
     }
   },
   {
@@ -758,7 +838,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 110 条 / 累计 215 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 12
+      "max_items": 12,
+      "platform": "wechat",
+      "logo": "logos/sources/mittrchina.jpg"
     }
   },
   {
@@ -771,7 +853,8 @@
     "notes": "生产源 · 其他 · 近30天 29 条 / 累计 29 条。 可能需要登录/付费。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/pkulaw-com.ico"
     }
   },
   {
@@ -784,7 +867,8 @@
     "notes": "生产源 · 其他 · 近30天 27 条 / 累计 27 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/harvey-ai-blog.png"
     }
   },
   {
@@ -797,7 +881,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 27 条 / 累计 40 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "paper",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/papers-with-code-trending.svg"
     }
   },
   {
@@ -810,7 +895,8 @@
     "notes": "生产源 · 其他 · 近30天 16 条 / 累计 16 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/legora-com-newsroom.png"
     }
   },
   {
@@ -823,7 +909,8 @@
     "notes": "生产源 · 其他 · 近30天 10 条 / 累计 10 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/autoclaw-z-ai-blog.png"
     }
   },
   {
@@ -836,7 +923,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 10 条 / 累计 30 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/cohere-blog.png"
     }
   },
   {
@@ -849,7 +937,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 10 条 / 累计 15 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 8
+      "max_items": 8,
+      "logo": "logos/sources/modelscope-home.ico"
     }
   },
   {
@@ -863,7 +952,8 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "/gradient-updates/|/publications/|/data-insights/"
+      "link_path_include": "/gradient-updates/|/publications/|/data-insights/",
+      "logo": "logos/sources/epoch-compute.svg"
     }
   },
   {
@@ -879,7 +969,8 @@
       "max_items": 30,
       "link_path_include": [
         "^/news/"
-      ]
+      ],
+      "logo": "logos/sources/stanford-hai.ico"
     }
   },
   {
@@ -892,7 +983,8 @@
     "notes": "生产源 · 其他 · 近30天 4 条 / 累计 4 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/english-mst-gov-vn.png"
     }
   },
   {
@@ -905,7 +997,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 18 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/anthropic-news.png"
     }
   },
   {
@@ -931,7 +1024,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 2 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 8
+      "max_items": 8,
+      "logo": "logos/sources/bytedance-seed.ico"
     }
   },
   {
@@ -947,7 +1041,8 @@
       "max_items": 12,
       "link_path_include": [
         "^/blog/"
-      ]
+      ],
+      "logo": "logos/sources/uk-aisi.png"
     }
   },
   {
@@ -962,7 +1057,8 @@
       "content_type": "article",
       "max_items": 30,
       "link_path_include": "/articles/",
-      "link_path_exclude": "_next/static|/login"
+      "link_path_exclude": "_next/static|/login",
+      "logo": "logos/sources/artificial-analysis.ico"
     }
   },
   {
@@ -978,7 +1074,8 @@
       "max_items": 30,
       "link_path_include": [
         "^/essays"
-      ]
+      ],
+      "logo": "logos/sources/benedict-evans.svg"
     }
   },
   {
@@ -991,7 +1088,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/minimax-ai.png"
     }
   },
   {
@@ -1004,7 +1102,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "paper",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/papers-with-code-sota.svg"
     }
   },
   {
@@ -1017,7 +1116,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 0 条 / 累计 0 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/qq-news-ai-author.ico"
     }
   },
   {
@@ -1030,7 +1131,9 @@
     "notes": "生产源 · 中文媒体 · 近30天 0 条 / 累计 0 条。 公众号内容配置。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "platform": "wechat",
+      "logo": "logos/sources/36kr-ai.ico"
     }
   },
   {
@@ -1043,7 +1146,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "logo": "logos/sources/lab-caltech-cms.png"
     }
   },
   {
@@ -1060,7 +1164,8 @@
       "link_path_include": [
         "^/news-events/news/",
         "^/news-events/news-updates/"
-      ]
+      ],
+      "logo": "logos/sources/nist-caisi.svg"
     }
   },
   {
@@ -1073,7 +1178,9 @@
     "notes": "生产源 · 技术研究开源 · 近30天 2 条 / 累计 18 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
     "config": {
       "content_type": "paper",
-      "max_items": 20
+      "max_items": 20,
+      "platform": "paper",
+      "logo": "logos/sources/hf-papers-trending.ico"
     }
   },
   {
@@ -1089,7 +1196,8 @@
       "max_items": 20,
       "link_path_include": [
         "/blog/"
-      ]
+      ],
+      "logo": "logos/sources/harvey-ai-newsroom.png"
     }
   },
   {
@@ -1105,7 +1213,8 @@
       "max_items": 20,
       "link_path_include": [
         "/blogs/"
-      ]
+      ],
+      "logo": "logos/sources/luminance-com-resources.png"
     }
   },
   {
@@ -1118,7 +1227,8 @@
     "notes": "生产源 · 其他 · 近30天 63 条 / 累计 63 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-mylifcc.jpg"
     }
   },
   {
@@ -1131,7 +1241,8 @@
     "notes": "生产源 · 其他 · 近30天 58 条 / 累计 102 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-_forab.jpg"
     }
   },
   {
@@ -1144,7 +1255,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 53 条 / 累计 79 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCXZCJLdBC09xxGZ6gcdrc6A",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-openai.jpg"
     }
   },
   {
@@ -1157,7 +1269,8 @@
     "notes": "生产源 · 其他 · 近30天 40 条 / 累计 49 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-gdb.jpg"
     }
   },
   {
@@ -1170,7 +1283,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 35 条 / 累计 49 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCBa5G_ESCn8Yd4vw5U-gIcg",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-stanford-online.jpg"
     }
   },
   {
@@ -1183,7 +1297,8 @@
     "notes": "生产源 · 其他 · 近30天 27 条 / 累计 30 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-elonmusk.jpg"
     }
   },
   {
@@ -1196,7 +1311,8 @@
     "notes": "生产源 · 其他 · 近30天 26 条 / 累计 35 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-alexandr_wang.jpg"
     }
   },
   {
@@ -1209,7 +1325,8 @@
     "notes": "生产源 · 算力芯片云 · 近30天 21 条 / 累计 44 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCHuiy8bXnmK5nisYHUd1J5g",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-nvidia.jpg"
     }
   },
   {
@@ -1222,7 +1339,8 @@
     "notes": "生产源 · 其他 · 近30天 10 条 / 累计 14 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-officiallogank.jpg"
     }
   },
   {
@@ -1235,7 +1353,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 9 条 / 累计 12 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UC5-pBdfdA3KUo-vq72l-umA",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-mistral-ai.jpg"
     }
   },
   {
@@ -1248,7 +1367,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 9 条 / 累计 12 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCbfYPyITQ-7l4upoX8nvctg",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-two-minute-papers.jpg"
     }
   },
   {
@@ -1261,7 +1381,8 @@
     "notes": "生产源 · 其他 · 近30天 8 条 / 累计 15 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-steipete.png"
     }
   },
   {
@@ -1274,7 +1395,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 6 条 / 累计 6 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCP7jMXSY2xbc3KCAE0MHQ-A",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-google-deepmind.jpg"
     }
   },
   {
@@ -1287,7 +1409,8 @@
     "notes": "生产源 · 其他 · 近30天 3 条 / 累计 3 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-sama.jpg"
     }
   },
   {
@@ -1300,7 +1423,8 @@
     "notes": "生产源 · 其他 · 近30天 2 条 / 累计 3 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-karpathy.jpg"
     }
   },
   {
@@ -1313,7 +1437,8 @@
     "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 2 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCrDwWp7EBBv4NwvScIpBDOA",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-anthropic.jpg"
     }
   },
   {
@@ -1326,7 +1451,8 @@
     "notes": "生产源 · 其他 · 近30天 2 条 / 累计 4 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-_catwu.jpg"
     }
   },
   {
@@ -1339,7 +1465,8 @@
     "notes": "生产源 · 其他 · 近30天 2 条 / 累计 2 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-dawnsongtweets.jpg"
     }
   },
   {
@@ -1352,7 +1479,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 2 条 / 累计 2 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCcIXc5mJsHVYTZR1maL5l9w",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-deeplearning-ai.jpg"
     }
   },
   {
@@ -1365,7 +1493,8 @@
     "notes": "生产源 · 其他 · 近30天 1 条 / 累计 1 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-jensenhuang.jpg"
     }
   },
   {
@@ -1378,7 +1507,8 @@
     "notes": "生产源 · 其他 · 近30天 0 条 / 累计 0 条。 官方 X API v2；Bearer token 自备，生产集群可能需要网络出口。 官方 X API v2；需 X_BEARER_TOKEN。 官方 API；robots 不适用。",
     "config": {
       "max_items": 20,
-      "include_replies": false
+      "include_replies": false,
+      "logo": "logos/sources/x-darioamodei.jpg"
     }
   },
   {
@@ -1391,7 +1521,8 @@
     "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 官方 YouTube Data API 取元数据；字幕/转写仍用 yt-dlp/ASR；API key 自备。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
     "config": {
       "channel_id": "UCBpxspUNl1Th33XbugiHJzw",
-      "max_items": 20
+      "max_items": 20,
+      "logo": "logos/sources/youtube-mit-csail.jpg"
     }
   },
   {
@@ -1406,7 +1537,8 @@
       "content_type": "article",
       "max_items": 30,
       "max_bytes": 8388608,
-      "timeout": 30
+      "timeout": 30,
+      "logo": "logos/sources/techfundingnews-com.png"
     }
   },
   {
@@ -1422,7 +1554,9 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://www.cognitiverevolution.ai/"
+      "website": "https://www.cognitiverevolution.ai/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-cognitive-revolution.jpg"
     }
   },
   {
@@ -1452,7 +1586,8 @@
       "content_type": "article",
       "max_items": 30,
       "max_bytes": 8388608,
-      "timeout": 30
+      "timeout": 30,
+      "logo": "logos/sources/metr.png"
     }
   },
   {
@@ -1468,7 +1603,9 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://twimlai.com/"
+      "website": "https://twimlai.com/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-twiml.jpg"
     }
   },
   {
@@ -1484,7 +1621,9 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://practicalai.fm/"
+      "website": "https://practicalai.fm/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-practical-ai.jpg"
     }
   },
   {
@@ -1500,7 +1639,9 @@
       "max_items": 6,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://sv101.fireside.fm/"
+      "website": "https://sv101.fireside.fm/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-silicon-valley-101.jpg"
     }
   },
   {
@@ -1516,7 +1657,9 @@
       "max_items": 3,
       "max_bytes": 8388608,
       "timeout": 30,
-      "website": "https://lastweekin.ai/"
+      "website": "https://lastweekin.ai/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-last-week-in-ai.jpg"
     }
   }
 ]

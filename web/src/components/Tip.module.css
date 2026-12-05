@@ -1,0 +1,20 @@
+.tip {
+  position: absolute;
+  height: 32px;
+  line-height: 32px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--tip);
+  color: var(--tip-text);
+  box-shadow: 0 12px 24px -10px var(--tip-drop);
+  font-size: 13px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+.note {
+  color: var(--ink-tip);
+  font-weight: 400;
+  margin-left: 8px;
+}

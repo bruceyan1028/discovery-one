@@ -1,4 +1,4 @@
-"""Configuration for Discovery Lite.
+"""Configuration for Discovery One.
 
 All secrets come from environment variables or a local ``.env`` file. Nothing
 is hard-coded, and importing this module never performs network I/O.
@@ -111,6 +111,11 @@ class Settings:
     smtp_to: str = ""
     smtp_starttls: bool = True
     smtp_ssl: bool = False
+    scoring_enabled: bool = True
+    scoring_calls: int = 2
+    scoring_budget: int = 200
+    llm_fallback_model: str = ""
+    auto_admin_token: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -151,7 +156,7 @@ class Settings:
             fetch_max_redirects=_int("FETCH_MAX_REDIRECTS", 4),
             fetch_user_agent=_env(
                 "FETCH_USER_AGENT",
-                "DiscoveryLiteBot/0.1 (+https://example.invalid/discovery-lite)",
+                "DiscoveryOneBot/0.1 (+https://example.invalid/discovery-one)",
             ),
             fetch_allowed_ports=_ports("FETCH_ALLOWED_PORTS", "80,443"),
             webhook_url=_env("WEBHOOK_URL"),
@@ -164,7 +169,23 @@ class Settings:
             smtp_to=_env("SMTP_TO"),
             smtp_starttls=_bool("SMTP_STARTTLS", True),
             smtp_ssl=_bool("SMTP_SSL", False),
+            scoring_enabled=_bool("SCORING_ENABLED", True),
+            scoring_calls=_int("SCORING_CALLS", 2),
+            scoring_budget=_int("SCORING_BUDGET", 200),
+            llm_fallback_model=_env("LLM_FALLBACK_MODEL"),
+            auto_admin_token=_bool("ADMIN_TOKEN_AUTO", True),
         )
+
+    @property
+    def llm_models(self) -> list[str]:
+        """Primary models first (comma-separated LLM_MODEL), then the fallbacks."""
+        models: list[str] = []
+        for group in (self.llm_model, self.llm_fallback_model):
+            for name in (group or "").split(","):
+                name = name.strip()
+                if name and name not in models:
+                    models.append(name)
+        return models
 
     @property
     def llm_enabled(self) -> bool:
@@ -190,7 +211,11 @@ class Settings:
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     load_dotenv()
-    return Settings.from_env()
+    settings = Settings.from_env()
+    # keys saved in the 系统配置 panel overlay the environment
+    from .dependencies import apply
+
+    return apply(settings)
 
 
 def reset_settings_cache() -> None:

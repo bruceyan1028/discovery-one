@@ -21,7 +21,7 @@ from .errors import DeliveryError
 def build_payload(digest: dict[str, Any]) -> dict[str, Any]:
     markdown = render_markdown(digest)
     return {
-        "event": "discovery_lite.daily",
+        "event": "discovery_one.daily",
         "title": digest["title"],
         "generated_at": digest["generated_at"],
         "text": markdown,
@@ -30,7 +30,9 @@ def build_payload(digest: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def send_digest(settings: Settings, digest: dict[str, Any], *, dry_run: bool = False) -> dict[str, Any]:
+def send_digest(
+    settings: Settings, digest: dict[str, Any], *, dry_run: bool = False, token: str = ""
+) -> dict[str, Any]:
     if not settings.webhook_url:
         raise DeliveryError("WEBHOOK_URL is not configured")
     parsed = urlsplit(settings.webhook_url)
@@ -40,14 +42,17 @@ def send_digest(settings: Settings, digest: dict[str, Any], *, dry_run: bool = F
     if dry_run:
         return {"ok": True, "dry_run": True, "host": parsed.hostname, "payload": payload}
 
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "User-Agent": "DiscoveryOneBot/0.1",
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
         settings.webhook_url,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         method="POST",
-        headers={
-            "Content-Type": "application/json; charset=utf-8",
-            "User-Agent": "DiscoveryLiteBot/0.1",
-        },
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(request, timeout=settings.webhook_timeout) as response:

@@ -1,0 +1,753 @@
+/* 平台聚合链路: platforms on the left, fibre bundles into the 日报 / 频道 cards on the right; a platform's sources
+   open as a vertical nav on the left, and the chips compress to make room for it */
+
+.flow {
+  position: relative;
+  display: grid;
+  /* four tracks in both states (the drawer's track is 0 when shut), so the width change can animate */
+  grid-template-columns: 0px minmax(196px, 268px) minmax(0, 1fr) minmax(172px, 228px);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  background:
+    radial-gradient(110% 80% at 50% 40%, var(--sheen), transparent 72%),
+    linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  -webkit-backdrop-filter: blur(16px) saturate(1.12);
+  backdrop-filter: blur(16px) saturate(1.12);
+  box-shadow:
+    inset 0 0 0 1px var(--col-rim),
+    inset 0 1px 0 var(--col-light),
+    0 10px 22px -18px var(--glass-drop);
+  transition: grid-template-columns 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  --wire: rgba(17, 17, 17, 0.2);
+  --wire-hot: rgba(17, 17, 17, 0.55);
+  --dot: #111111;
+  --hit-bg: rgba(30, 138, 76, 0.16);
+  --hit-rim: rgba(30, 138, 76, 0.5);
+  --hit-row: rgba(30, 138, 76, 0.12);
+}
+:root[data-theme="dark"] .flow {
+  --wire: rgba(255, 255, 255, 0.18);
+  --wire-hot: rgba(255, 255, 255, 0.6);
+  --dot: #f4f4f6;
+  --hit-bg: rgba(64, 214, 140, 0.2);
+  --hit-rim: rgba(64, 214, 140, 0.55);
+  --hit-row: rgba(64, 214, 140, 0.14);
+}
+/* with the drawer open: it takes the first track and the chips give up their width to it */
+.flow[data-open="true"] {
+  grid-template-columns: 208px minmax(148px, 186px) minmax(0, 1fr) minmax(172px, 228px);
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+.bundle {
+  transition: opacity 0.2s ease;
+}
+.wire {
+  fill: none;
+  stroke: var(--wire);
+  stroke-width: 1;
+  stroke-linecap: round;
+  transition: stroke 0.18s ease;
+}
+.bundle[data-hot] .wire {
+  stroke: var(--wire-hot);
+}
+.dot {
+  fill: var(--dot);
+  opacity: 0.75;
+}
+.bundle[data-hot] .dot {
+  opacity: 1;
+}
+
+/* the drawer: the platform's feeds as a vertical nav; its column eases open and shut, the card fades with it */
+.side {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  align-self: stretch;
+  max-height: var(--map-h, 385px);
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--rule),
+    inset 0 1px 0 var(--col-light),
+    0 8px 18px -16px var(--glass-drop);
+  overflow: clip;
+  z-index: 1;
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease,
+    max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.flow[data-open="true"] .side {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+/* switching platforms: the card's content comes back in from a blur, row after row, like the sidebar's labels */
+.dSwap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  animation: swapIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+.dHead {
+  flex: none;
+  padding: 10px 10px 9px;
+  box-shadow: inset 0 -1px 0 var(--rule);
+}
+.headTop {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.headTop > svg {
+  flex: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 5px -3px rgba(0, 0, 0, 0.4);
+}
+.headTop h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12.5px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+  color: var(--reader-ink);
+}
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--reader-faint);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.close:hover {
+  background: var(--hover);
+  color: var(--reader-ink);
+}
+.close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.headMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+}
+.dCount {
+  font: 500 10.5px/1 var(--mono);
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dCount i {
+  font-style: normal;
+  color: var(--reader-faint);
+}
+/* the list scrolls inside the nav, so a platform with many feeds never grows the map */
+.dList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px 6px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+.sRow {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  border-radius: 9px;
+  transition: background 0.14s ease;
+  animation: rowIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+.sRow:hover {
+  background: var(--hover);
+}
+/* the row a live search points at */
+.sHit,
+.sHit:hover {
+  background: var(--hit-row);
+  box-shadow: inset 0 0 0 1px var(--hit-rim);
+}
+.sBody {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sMark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: 500 9.5px/1 var(--sans);
+  font-style: normal;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.16),
+    0 2px 4px -2px rgba(0, 0, 0, 0.28);
+}
+.sName {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 500 11.5px/1.3 var(--sans);
+  color: var(--reader-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live {
+  flex: none;
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 3px;
+  background: var(--presence);
+  box-shadow: 0 0 0 1.5px var(--cutout);
+}
+.sMeta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 9.5px/1.3 var(--mono);
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+}
+.sMeta b {
+  font-weight: 600;
+  font-size: 10.5px;
+  color: var(--reader-soft);
+}
+.srcOff .sBody {
+  opacity: 0.45;
+  transition: opacity 0.14s ease;
+}
+.srcOff:hover .sBody {
+  opacity: 1;
+}
+
+/* the platforms: one glass chip each, stacked in a single column so every strand leaves a clean right edge */
+.chips {
+  grid-column: 2;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  align-self: center;
+  min-width: 0;
+}
+/* the selection frame slides between rows when another platform is picked, as the sidebar's pill does */
+.sel {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--sel-bg);
+  box-shadow: inset 0 0 0 1.5px var(--pill-rim);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition:
+    transform 0.32s cubic-bezier(0.33, 1, 0.68, 1),
+    opacity 0.2s ease;
+}
+.flow[data-open="true"] .sel {
+  opacity: 1;
+}
+.chip {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--rule),
+    inset 0 1px 0 var(--col-light),
+    0 4px 10px -10px var(--glass-drop);
+  color: var(--reader-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.16s ease, background 0.16s ease;
+}
+.chip > svg {
+  flex: none;
+  border-radius: 6px;
+  box-shadow: 0 2px 5px -3px rgba(0, 0, 0, 0.4);
+}
+.chip:hover,
+.chip:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--pill-rim),
+    inset 0 1px 0 var(--col-light),
+    0 8px 16px -12px var(--glass-drop);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.chipOn,
+.chipOn:hover {
+  color: var(--reader-ink);
+}
+.chipOff {
+  opacity: 0.55;
+}
+.chipOff:hover {
+  opacity: 1;
+}
+/* a platform holding a search match glows green until the query is gone */
+.chipHit {
+  opacity: 1;
+  background:
+    linear-gradient(180deg, var(--hit-bg), var(--hit-bg)),
+    linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  box-shadow:
+    inset 0 0 0 1.5px var(--hit-rim),
+    inset 0 1px 0 var(--col-light),
+    0 8px 16px -12px var(--glass-drop);
+}
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12.5px/1 var(--sans);
+  color: var(--reader-ink);
+}
+.chipCount {
+  font: 400 9.5px/1 var(--mono);
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chipCount b {
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--reader-soft);
+}
+
+/* the aggregation targets: two tall glass cards, the numbers they collect in serif */
+.sinks {
+  grid-column: 4;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-self: stretch;
+  min-width: 0;
+}
+.sink {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 15px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--col-top), var(--col-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--rule),
+    inset 0 1px 0 var(--col-light),
+    0 8px 18px -16px var(--glass-drop);
+  text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.16s ease;
+}
+.sink:hover,
+.sink:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--pill-rim),
+    inset 0 1px 0 var(--col-light),
+    0 10px 20px -14px var(--glass-drop);
+}
+.sink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sinkKicker {
+  font: 600 9px/1 var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--reader-faint);
+  white-space: nowrap;
+}
+.sinkValue {
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--reader-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sinkValue i {
+  margin-left: 4px;
+  font-family: var(--sans);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--reader-faint);
+}
+.sinkTop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* the day's three lists, each with its own count */
+.sinkRows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.sinkRows > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 11px/1 var(--sans);
+  color: var(--reader-muted);
+}
+.sinkRows i {
+  font-style: normal;
+}
+.sinkRows b {
+  font: 600 11.5px/1 var(--mono);
+  color: var(--reader-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* the subscribed channels as small pills */
+.sinkChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sinkChips em {
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--key);
+  box-shadow: inset 0 0 0 1px var(--key-rim);
+  font: 500 10px/1 var(--sans);
+  font-style: normal;
+  color: var(--reader-soft);
+}
+.sinkNote {
+  font: 400 11px/1.4 var(--sans);
+  color: var(--reader-muted);
+}
+
+/* the switches: raised keys with an edge and a shadow; 接入 is solid, 断开 lifts off */
+.act,
+.pAll {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  font-family: var(--sans);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease,
+    background 0.12s ease,
+    color 0.12s ease;
+}
+.act {
+  min-width: 42px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 9.5px;
+}
+.pAll {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 10px;
+}
+.actOff,
+.pAll {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0) 55%),
+    var(--key);
+  color: var(--ink-row);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 0 0 1px var(--key-rim),
+    0 2px 0 rgba(17, 17, 17, 0.12),
+    0 5px 10px -4px rgba(17, 17, 17, 0.22);
+}
+.actAdd {
+  background: linear-gradient(180deg, #3a3a3f, #111111);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 2px 0 rgba(0, 0, 0, 0.34),
+    0 6px 12px -4px rgba(0, 0, 0, 0.42);
+}
+:root[data-theme="dark"] .actOff,
+:root[data-theme="dark"] .pAll {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%),
+    var(--key);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px var(--key-rim),
+    0 2px 0 rgba(0, 0, 0, 0.55),
+    0 6px 12px -4px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme="dark"] .actAdd {
+  background: linear-gradient(180deg, #ffffff, #d6d6da);
+  color: #111111;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 2px 0 rgba(0, 0, 0, 0.55),
+    0 6px 12px -4px rgba(0, 0, 0, 0.65);
+}
+.actOff:hover,
+.pAll:hover,
+.actOff:focus-visible,
+.pAll:focus-visible {
+  transform: translateY(-1px);
+  color: var(--ink-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px var(--key-rim),
+    0 3px 0 rgba(17, 17, 17, 0.12),
+    0 8px 14px -5px rgba(17, 17, 17, 0.26);
+}
+.actAdd:hover,
+.actAdd:focus-visible {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 3px 0 rgba(0, 0, 0, 0.34),
+    0 9px 16px -5px rgba(0, 0, 0, 0.5);
+}
+.act:active,
+.pAll:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 0 0 1px var(--key-rim),
+    0 0 0 rgba(0, 0, 0, 0),
+    0 2px 5px -2px rgba(0, 0, 0, 0.24);
+}
+.actAdd:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.4),
+    0 0 0 rgba(0, 0, 0, 0),
+    0 2px 5px -2px rgba(0, 0, 0, 0.3);
+}
+:root[data-theme="dark"] .actOff:hover,
+:root[data-theme="dark"] .pAll:hover,
+:root[data-theme="dark"] .actOff:focus-visible,
+:root[data-theme="dark"] .pAll:focus-visible {
+  transform: translateY(-1px);
+  color: var(--ink-hi);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px var(--key-rim),
+    0 3px 0 rgba(0, 0, 0, 0.55),
+    0 9px 16px -5px rgba(0, 0, 0, 0.65);
+}
+:root[data-theme="dark"] .actAdd:hover,
+:root[data-theme="dark"] .actAdd:focus-visible {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 3px 0 rgba(0, 0, 0, 0.55),
+    0 9px 16px -5px rgba(0, 0, 0, 0.7);
+}
+:root[data-theme="dark"] .act:active,
+:root[data-theme="dark"] .pAll:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px var(--key-rim),
+    0 0 0 rgba(0, 0, 0, 0),
+    0 2px 5px -2px rgba(0, 0, 0, 0.4);
+}
+:root[data-theme="dark"] .actAdd:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.16),
+    0 0 0 rgba(0, 0, 0, 0),
+    0 2px 5px -2px rgba(0, 0, 0, 0.4);
+}
+.act:focus-visible,
+.pAll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* a narrow board stacks the map: the nav sits above two columns of chips, then the two targets side by side */
+@container (max-width: 720px) {
+  .flow,
+  .flow[data-open="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .wires {
+    display: none;
+  }
+  .sel {
+    display: none;
+  }
+  .side,
+  .flow[data-open="true"] .side {
+    grid-column: 1;
+    max-height: 0;
+    opacity: 0;
+    transform: none;
+  }
+  .flow[data-open="true"] .side {
+    max-height: 260px;
+    opacity: 1;
+  }
+  .chips,
+  .flow[data-open="true"] .chips {
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-self: stretch;
+  }
+  .sinks,
+  .flow[data-open="true"] .sinks {
+    grid-column: 1;
+    flex-direction: row;
+  }
+}
+@container (max-width: 460px) {
+  .chips,
+  .flow[data-open="true"] .chips {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sinks,
+  .flow[data-open="true"] .sinks {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bundle,
+  .chip,
+  .sink,
+  .sRow,
+  .sel {
+    transition: none;
+  }
+  .flow,
+  .side {
+    transition: none;
+  }
+  .dSwap,
+  .sRow {
+    animation: none;
+  }
+}
+
+/* a source's real avatar replaces the letter tile; the letter stays as the fallback */
+.sMarkImg {
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.sMarkImg img {
+  border-radius: inherit;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 2px;
+  box-sizing: border-box;
+}
+
+/* the source row opens the source's own site; the toggle stays a separate button */
+.sLink {
+  display: contents;
+  color: inherit;
+  text-decoration: none;
+}
+.sLink:hover .sName {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

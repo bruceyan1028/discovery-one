@@ -19,9 +19,71 @@ from typing import Any
 from .config import Settings
 from .db import Database
 from .query import export_channels, get_signal, list_briefs, list_channels, list_sources, search_signals
+from .snapshot import write_snapshot
 from .util import format_ms, truncate
 
-CSS = """
+SHELL = """
+/* ---- the shell: content beside the sidebar ----------------------------------
+   .shell owns the page's only gutter. With a sidebar its main pads by --sb-w, so a
+   page's max-width is its width plus its gutters (1080 + 2 x 24) and the content
+   box stays the size it is without one. Without a sidebar (and inline, where the
+   rail is a drawer) .shell::before takes the left column instead. */
+/* the rail column: 88 px rail + 24 px either side; below 1180 px the rail is 64 px,
+   and at 900 px the whole thing is a drawer and the page keeps one column */
+.shell {
+  --sb-w: 136px;
+  display: grid;
+  grid-template-columns: var(--sb-w) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.shell > main { grid-column: 2; min-width: 0; }
+.shell > main.wrap { max-width: calc(1080px + 2 * var(--sb-w)); padding: 0 var(--sb-w) 0 0; }
+.shell::before { content: ""; display: none; grid-column: 1; grid-row: 1 / span 3; }
+.shell:not(.has-sidebar) > main { grid-column: 1 / -1; }
+.shell:not(.has-sidebar) > main.wrap { max-width: 1128px; padding: 0 24px; }
+.shell:not(.has-sidebar)::before { display: block; }
+.shell footer.site { grid-column: 1 / -1; }
+.shell footer.site .wrap { max-width: none; padding: 0 24px 0 0; }
+.shell:not(.has-sidebar) footer.site .wrap { padding: 0 24px; }
+.shell .site-bar { max-width: none; padding-left: 24px; padding-right: var(--sb-w); }
+.shell:not(.has-sidebar) .site-bar { padding-right: 24px; }
+.bar-start { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bar-start nav.top { margin-left: 10px; }
+@media (max-width: 800px) {
+  .bar-start nav.top { display: none; }
+}
+.nav-toggle {
+  display: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.nav-toggle svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; }
+.nav-toggle:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
+@media (max-width: 1180px) {
+  .shell { --sb-w: 112px; }
+}
+/* phones and portrait tablets: one column, the rail becomes a drawer */
+@media (max-width: 900px) {
+  .shell { --sb-w: 0px; grid-template-columns: minmax(0, 1fr); }
+  .shell > main.wrap, .shell:not(.has-sidebar) > main.wrap { grid-column: 1; max-width: 1080px; padding: 0 18px; }
+  .shell:not(.has-sidebar)::before { display: none; }
+  .shell footer.site .wrap { padding: 0 18px; }
+  .shell .site-bar { padding-left: 18px; padding-right: 18px; }
+  .nav-toggle { display: grid; }
+}
+@media (max-width: 800px) {
+  .nav-back { display: none; }
+}
+"""
+
+CSS = SHELL + """
+
 :root {
   --bg: #f5f1e8;
   --surface: #fffdf7;
@@ -126,9 +188,301 @@ footer.site p { margin: 4px 0; }
 }
 """
 
-
 def e(value: Any) -> str:
     return html.escape(str(value or ""), quote=True)
+
+
+# ---- the sidebar ---------------------------------------------------------------
+#
+# One rail for every page, rendered into each page's own markup: it is there with
+# JavaScript off and never flashes in. It carries links, the counts, the account, the
+# lab queue and the call to action, cut from the database. assets/sidebar.js only adds
+# what needs a script: the 88 px icon rail (remembered), the phone drawer, tooltips.
+# The root is [data-sidebar], the toggle [data-collapse], and every row [data-row].
+
+def _mx(y: int, x: int, d: str) -> str:
+    return f'<path data-anchor-x="{x}" data-anchor-y="{y}" d="{d}"/>'
+
+
+_ICON_RING = _mx(10, 6, "M3 7.5a7 7 0 0 1 12.4-2.3") + _mx(5, 16, "M17 10.5a7 7 0 0 1-9.8 6.4") + _mx(10, 10, "M10 10l3.2-2.8") + '<circle cx="10" cy="10" r="1.3"/>'
+_ICON_SIG = '<rect x="3.5" y="4" width="13" height="12" rx="2.5"/>' + _mx(10, 6, "M3.5 7.8h13") + _mx(10, 11, "M3.5 12h13") + _mx(10, 5, "M7 3v2.4M13 3v2.4")
+_ICON_HOUR = '<rect x="3.5" y="4.5" width="13" height="11" rx="2.5"/>' + _mx(10, 8, "M10 7.6v2.6l1.8 1.2")
+_ICON_NEWS = _mx(10, 7, "M4 4.5h9.5v11.5a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z") + _mx(10, 11, "M6.5 8h4.5M6.5 11h4.5M6.5 14h3")
+_ICON_SRC = _mx(10, 6, "M3.5 8v4a2 2 0 0 0 2 2H7l3.5 2.7V3.3L7 6H5.5a2 2 0 0 0-2 2z") + _mx(10, 14, "M13 7.3a3.6 3.6 0 0 1 0 5.4M15.4 5a7 7 0 0 1 0 10")
+_ICON_RULES = _mx(10, 5, "M3.5 5.5h13M3.5 10h9M3.5 14.5h5") + '<circle cx="14.8" cy="10" r="1.3"/>' + '<circle cx="11.2" cy="14.5" r="1.3"/>'
+_ICON_API = _mx(10, 4, "M7.5 4.5 3.5 10l4 5.5") + _mx(10, 16, "M12.5 4.5l4 5.5-4 5.5") + _mx(10, 10, "M11 3.5 9 16.5")
+_ICON_ROLL = '<rect x="4" y="5" width="9" height="11" rx="2"/>' + _mx(10, 6, "M6 5V3.5h5V5") + _mx(10, 10, "M13 8h3v5h-3M4 9h9")
+_ICON_PLUS = _mx(10, 10, "M10 4v12M4 10h12")
+_ICON_KEY = _mx(10, 7, "M8.5 3.5 5 7l3.5 3.5")
+_ICON_CHEV = _mx(10, 8, "M4 6l4 4 4-4")
+_ICON_HELP = '<circle cx="10" cy="10" r="7"/>' + _mx(10, 10, "M7.8 7.6a2.2 2.2 0 1 1 3.1 2c-.6.3-.9.8-.9 1.4v.4") + '<circle cx="10" cy="14.2" r=".8" fill="currentColor" stroke="none"/>'
+
+_ICONS = {
+    "today": _ICON_RING,
+    "signals": _ICON_SIG,
+    "briefs": _ICON_HOUR,
+    "news": _ICON_NEWS,
+    "sources": _ICON_SRC,
+    "channels": _ICON_RULES,
+    "api": _ICON_API,
+}
+
+_JOB_STAGE = {"develop": "显影 · 采集", "fix": "定影 · 校验", "wash": "水洗 · 重试"}
+_CHANNEL_STAGE = {"legal": "这条业务的规则", "markets": "地区与市场", "research": "论文与研究"}
+
+
+def _icon(name: str) -> str:
+    body = _ICONS.get(name) or _ICONS["signals"]
+    return f'<svg class="sb-ic" viewBox="0 0 20 20" aria-hidden="true" focusable="false">{body}</svg>'
+
+
+def _chev() -> str:
+    return f'<span class="sb-right" aria-hidden="true"><svg class="sb-chev" viewBox="0 0 16 16">{_ICON_CHEV}</svg></span>'
+
+
+def _marks(items: list[dict[str, Any]]) -> str:
+    """The small rings the rail shows beside a row in place of its nested items."""
+    if not items:
+        return ""
+    return "".join(
+        f'<span class="sb-mk" aria-hidden="true"><i></i><small>{e(item.get("mark", ""))}</small></span>' for item in items
+    )
+
+
+def _short(text: str, limit: int) -> str:
+    """A row's name in the rail's width: whole characters, an ellipsis past the limit."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _nav_lanes(prefix: str, settings: Settings, active: str) -> list[dict[str, Any]]:
+    """The sidebar's menu, cut from the database; ids match the pages' `active` keys.
+
+    Rolls' three stages are the channels themselves: the rail folds them into Rolls,
+    which is where the channels live in this build (channels.html rules, or the
+    channel page's signals). Today and Newsroom have nothing behind them yet and are
+    rendered as disabled rows, not links that would 404.
+    """
+    items = list_channels(settings_db(settings))
+    order = ("legal", "agents", "country")
+    items.sort(
+        key=lambda item: (
+            order.index(item["channel_id"]) if item["channel_id"] in order else 99,
+            -int(item.get("signal_count") or 0),
+        )
+    )
+    stages = [
+        {
+            "id": f"stage:{item['channel_id']}",
+            "label": _short(item["name"], 8),
+            "note": str(int(item.get("signal_count") or 0)),
+            "href": f"{prefix}channels/{item['channel_id']}.html",
+            "mark": int(item.get("signal_count") or 0),
+        }
+        for item in items
+    ]
+    briefs = list_briefs(settings_db(settings), limit=200)
+    daily = sum(1 for item in briefs if item.get("kind") == "daily")
+    total_signals = sum(int(item.get("signal_count") or 0) for item in items)
+    total_sources = len(list_sources(settings_db(settings)))
+    return [
+        {"head": "Menu"},
+        {"id": "today", "icon": "today", "label": "Today", "chev": True, "active": active == "today"},
+        {
+            "id": "signals",
+            "icon": "signals",
+            "label": "Signals",
+            "href": f"{prefix}index.html",
+            "right": "count",
+            "badge": total_signals,
+            "active": active == "signals",
+            "nested": True,
+        },
+        {"id": "sources", "icon": "sources", "label": "Sources", "href": f"{prefix}sources.html", "right": "count", "badge": total_sources, "active": active == "sources"},
+        {"id": "channels", "icon": "channels", "label": "Channels", "href": f"{prefix}channels.html", "right": "count", "badge": len(items), "active": active == "channels"},
+        {"id": "briefs", "icon": "briefs", "label": "Briefs", "href": f"{prefix}briefs/", "right": "count", "badge": daily, "active": active == "brief"},
+        {"id": "news", "icon": "news", "label": "Newsroom", "chev": True},
+        {"head": "Workshop", "clear": True},
+        {"id": "api", "icon": "api", "label": "API / MCP", "href": f"{prefix}api.html", "chev": True, "active": active == "api"},
+        {"id": "__stages", "stages": stages},
+    ]
+
+
+def settings_db(settings: Settings):
+    """The database handle the page shell reads (counts, the lab queue)."""
+    from .db import init_database
+
+    return init_database(settings)
+
+
+def _lab_queue(settings: Settings) -> list[dict[str, Any]]:
+    """Two sources from the collection queue, standing in for the rolls in the developer."""
+    try:
+        rows = settings_db(settings).query(
+            "SELECT name, last_status FROM sources WHERE enabled = 1 ORDER BY updated_at DESC LIMIT 2"
+        ) or []
+    except Exception:  # a missing or locked database leaves the queue out
+        rows = []
+    stage = {"ok": "develop", "degraded": "fix", "error": "wash"}
+    jobs = []
+    for index, row in enumerate(rows):
+        queue = stage.get(str(row.get("last_status") or ""), "develop")
+        secs = 392 + index * 482
+        jobs.append(
+            {
+                "name": row["name"],
+                "stock": "RSS" if index == 0 else "HTML",
+                "queue": queue,
+                "phase": _JOB_STAGE.get(queue, "显影 · 采集"),
+                "mmss": f"{secs // 60:02d}:{secs % 60:02d}",
+                "done": 0.62 if index == 0 else 0.28,
+            }
+        )
+    return jobs
+
+
+def _row(index: int, row: dict[str, Any], stages: list[dict[str, Any]]) -> str:
+    """One menu row: icon, label, and whatever sits at its right."""
+    if "head" in row:
+        return f'<div class="sb-label{" sb-label-clear" if row.get("clear") else ""}">{e(row["head"])}</div>'
+    if "id" not in row:
+        return ""
+    rid = row["id"]
+    is_active = bool(row.get("active"))
+    cls = "sb-row" + (" is-active" if is_active else "")
+    attrs = [f'data-row="{e(rid)}"', "data-go", f'style="--sb-index:{index}"', f'data-tip="{e(row["label"])}"']
+    if row.get("href"):
+        attrs.append(f'href="{e(row["href"])}"')
+        tag = "a"
+    else:
+        attrs.append('aria-disabled="true"')
+        attrs.append('data-empty="1"')
+        attrs.append('title="这一栏还没有页面"')
+        tag = "div"
+    if row.get("right") == "count":
+        attrs.append(f'data-badge="{e(row["badge"])}"')
+    if is_active:
+        attrs.append('aria-current="page"')
+    lead = _icon(row["icon"]) if row.get("icon") else ""
+    if row.get("right") == "count":
+        right = f'<span class="sb-right"><span class="sb-badge">{e(row["badge"])}</span></span>'
+    elif row.get("chev"):
+        right = f'<span class="sb-right" aria-hidden="true"><svg class="sb-chev" viewBox="0 0 16 16">{_ICON_CHEV}</svg></span>'
+    else:
+        right = ""
+    # the icon, out of the grid at the row's left; then the name; then the count
+    icon = f'<span class="sb-row-icon" aria-hidden="true">{lead}</span>' if lead else ""
+    return (
+        f'<{tag} class="{cls}" {" ".join(attrs)}>'
+        f"{icon}"
+        f'<span class="sb-row-label">{e(row["label"])}</span>'
+        f"{right}"
+        f"</{tag}>"
+    )
+
+
+def _subs(items: list[dict[str, Any]]) -> str:
+    return "".join(_sub(index, item) for index, item in enumerate(items))
+
+
+def _sub(index: int, item: dict[str, Any]) -> str:
+    return (
+        f'<a class="sb-sub" href="{e(item["href"])}" data-go data-sub="{e(item["id"])}"'
+        f' style="--sb-i:{index}" data-tip="{e(item["label"])}">'
+        f'<span class="sb-mk"><i></i><small>{e(item.get("mark", ""))}</small></span>'
+        f'<span class="sb-sub-label">{e(item["label"])}</span>'
+        f'<span class="sb-count">{e(item.get("note", ""))}</span></a>'
+    )
+
+
+def _ring(job: dict[str, Any]) -> str:
+    return (
+        '<span class="sb-ring">'
+        '<svg viewBox="0 0 40 40"><circle class="track" cx="20" cy="20" r="16" stroke-width="3" fill="none"/>'
+        f'<circle class="arc" cx="20" cy="20" r="16" stroke-dasharray="{job["done"] * 100.5:.1f} 100.5"'
+        ' transform="rotate(-90 20 20)" stroke-linecap="round" stroke-width="3" fill="none"/>'
+        f'<g class="ic">{_ICON_ROLL}</g></svg>'
+        "</span>"
+    )
+
+
+def _rings(jobs: list[dict[str, Any]], prefix: str) -> str:
+    """The queue as rings, for the rail: the card's rows folded to their progress."""
+    return "".join(
+        f'<a class="sb-job" href="{prefix}sources.html" data-tip="{e(job["name"])} · {e(job["phase"])} · {e(job["mmss"])}">'
+        f"{_ring(job)}</a>"
+        for job in jobs
+    )
+
+
+def _jobs(jobs: list[dict[str, Any]], prefix: str) -> str:
+    out = []
+    for index, job in enumerate(jobs):
+        out.append(
+            f'<a class="sb-job" href="{prefix}sources.html" data-sidebar-row data-sidebar-rail="job{index}"'
+            f' data-tip="{e(job["name"])} · {e(job["mmss"])}">'
+            f"{_ring(job)}"
+            f'<span class="sb-job-body"><span class="sb-job-name">{_short(job["name"], 15)}</span>'
+            f'<span class="sb-job-stock">{e(job["phase"])} <small>· {e(job["stock"])}</small></span></span>'
+            f'<span class="sb-job-time">{e(job["mmss"])}</span></a>'
+        )
+    return "".join(out)
+
+
+def sidebar(
+    prefix: str,
+    settings: Settings,
+    *,
+    active: str = "",
+    account: tuple[str, str] = ("DC", "Curator"),
+) -> str:
+    lanes = _nav_lanes(prefix, settings, active)
+    stages = next((row["stages"] for row in lanes if row.get("id") == "__stages"), [])
+    menu = [row for row in lanes if row.get("id") != "__stages"]
+    active_index = next((index for index, row in enumerate(menu) if row.get("active")), 0)
+    nav = "".join(_row(index, row, stages) for index, row in enumerate(menu))
+    jobs = _lab_queue(settings)
+    briefs = list_briefs(settings_db(settings), limit=1)
+    latest = briefs[0] if briefs else None
+    fresh = f"更新于 {latest['day']}" if latest else "尚无日报"
+    initials, role = account
+    stage_list = "".join(_sub(index, item) for index, item in enumerate(stages))
+    return f"""<aside class="sb" data-sidebar aria-label="侧栏">
+  <div class="sb-scrim" data-scrim hidden></div>
+  <div class="sb-plate">
+    <div class="sb-top">
+      <a class="sb-stamp" href="{prefix}index.html" aria-label="Discovery One 首页">{e(initials[0])}</a>
+      <div class="sb-who"><b>{e(role)}</b><small>{e(initials)} · 本地快照</small></div>
+      <button type="button" class="sb-key" data-collapse aria-controls="sb-scroll" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏（N）">
+        <svg viewBox="0 0 14 14" aria-hidden="true">{_ICON_KEY}</svg>
+      </button>
+    </div>
+    <div class="sb-perf" aria-hidden="true">{"".join(f'<i style="--i:{index}"></i>' for index in range(17))}</div>
+    <div class="sb-stack">
+      <div class="sb-scroll" id="sb-scroll">
+        <nav class="sb-nav" aria-label="主导航" style="--sb-active:{active_index}">
+          <span class="sb-pill" aria-hidden="true"></span>
+          <span class="sb-bar" aria-hidden="true"></span>
+          {nav}
+        </nav>
+        <div class="sb-label sb-label-clear">Rolls</div>
+        <div class="sb-rolls" data-rail="rolls" data-tip="Rolls">{stage_list}</div>
+        <div class="sb-jobs" data-rail="jobs" data-tip="Lab queue">
+          <div class="sb-label">Lab queue · <b>{len(jobs)}</b><span class="sb-label-note">in chemistry</span></div>
+          <div class="sb-card">{_jobs(jobs, prefix)}</div>
+        </div>
+        <div class="sb-rings" aria-hidden="true">{_rings(jobs, prefix)}</div>
+      </div>
+    </div>
+    <div class="sb-bottom">
+      <button type="button" class="sb-newroll" data-go>
+        <span class="sb-plus" aria-hidden="true"><svg viewBox="0 0 20 20">{_ICON_PLUS}</svg></span>
+        <span class="sb-newroll-body"><b>Load a new roll</b><small>or <u>scan the canister</u></small></span>
+      </button>
+      <div class="sb-shortcuts"><kbd>N</kbd> 收起 <kbd>S</kbd> 抽屉<button type="button" class="sb-help" data-help aria-label="键盘快捷键" title="N 收起 / 展开侧栏 · S 打开 / 关闭抽屉 · Esc 关闭抽屉"><svg viewBox="0 0 20 20" aria-hidden="true">{_ICON_HELP}</svg></button></div>
+    </div>
+    <div class="sb-foot"><span class="sb-live" aria-hidden="true"></span><span>{e(fresh)}</span></div>
+  </div>
+</aside>"""
 
 
 def page(
@@ -139,6 +493,8 @@ def page(
     prefix: str = "",
     description: str = "",
     active: str = "",
+    sidebar_html: str = "",
+    home: bool = False,
 ) -> str:
     nav = [
         ("index.html", "首页", "home"),
@@ -150,31 +506,58 @@ def page(
     links = "".join(
         f'<a href="{prefix}{href}"{" class=active" if active == key else ""}>{label}</a>'
         for href, label, key in nav
+    ).replace("class=active", 'class="active"')
+    has = bool(sidebar_html)
+    shell = ' class="shell has-sidebar"' if has else ' class="shell"'
+    toggle = (
+        '<button class="nav-toggle" type="button" data-nav-toggle aria-label="打开侧栏" aria-expanded="false">'
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg></button>'
     )
-    return f"""<!doctype html>
-<html lang="zh-CN">
+    brand = f'<a class="brand" href="{prefix}index.html"><span class="dot"></span>Discovery One</a>'
+    main_cls = "wrap home" if home else "wrap"
+    # A plain template filled by one .format(): no CSS, JSON or caller text is re-scanned
+    # for fields, so nothing a page embeds can break the shell.
+    template = """<!doctype html>"""
+    template += """<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(title)} · Discovery Lite</title>
-<meta name="description" content="{e(description or "自托管的 AI 产业情报站：频道治理、信号源接入、结构化检索。")}">
+<title>{title} · Discovery One</title>
+<meta name="description" content="{description}">
 <meta name="robots" content="index,follow">
 <link rel="stylesheet" href="{prefix}assets/style.css">
+<link rel="stylesheet" href="{prefix}assets/sidebar.css">
 </head>
 <body>
+<div{shell}>
+{sidebar_html}
 <header class="site"><div class="wrap site-bar">
-  <a class="brand" href="{prefix}index.html"><span class="dot"></span>Discovery Lite</a>
+  <div class="bar-start">{toggle}{brand}</div>
   <nav class="top">{links}</nav>
 </div></header>
-<main class="wrap">
+<main class="{main_cls}">
 {body}
 </main>
 <footer class="site"><div class="wrap">
-  <p>Discovery Lite · 自托管的 AI 产业情报站 · MIT License</p>
+  <p>Discovery One · 自托管的 AI 产业情报站 · MIT License</p>
   <p>只展示标题、摘要与原文链接；示例数据为合成内容。请自行核对每个信源的使用条款。</p>
-</footer>
+</div></footer>
+</div>
+<script src="{prefix}assets/sidebar.js" defer></script>
 </body>
 </html>"""
+    return template.format(
+        title=e(title),
+        description=e(description or "自托管的 AI 产业情报站：频道治理、信号源接入、结构化检索。"),
+        prefix=prefix,
+        shell=shell,
+        sidebar_html=sidebar_html,
+        toggle=toggle,
+        brand=brand,
+        links=links,
+        main_cls=main_cls,
+        body=body,
+    )
 
 
 def chips(items: list[str], cls: str = "") -> str:
@@ -224,6 +607,9 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
     assets_dir = site_dir / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
     (assets_dir / "style.css").write_text(CSS.strip() + "\n", encoding="utf-8")
+    frontend = Path(__file__).resolve().parent / "frontend"
+    for name in ("sidebar.js", "sidebar.css"):
+        shutil.copyfile(frontend / name, assets_dir / name)
 
     channels = list_channels(db)
     latest = search_signals(db, settings=settings, limit=min(limit, 200), compact=True)
@@ -262,11 +648,16 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
         signal_html(signal, prefix="", settings=settings) for signal in latest["signals"]
     ) or '<div class="empty">还没有信号。运行 make seed 或 make collect。</div>'
 
+    app_link = ""
+    if (site_dir / "app" / "index.html").is_file():
+        app_link = '<a class="button" href="app/">打开工作台 →</a>'
+
     body = f"""<section class="hero">
   <div>
     <div class="kicker">Curated signals · 频道治理</div>
     <h1 class="hero-title">把「对这条业务线重要的信息」筛出来。</h1>
-    <p class="lede">Discovery Lite 是一个可自托管的 AI 产业情报站：示例源开箱即用，频道规则可解释，接入 Agent 帮你安全地加源，REST 与 MCP 让 agent 直接取数。</p>
+    <p class="lede">Discovery One 是一个可自托管的 AI 产业情报站：示例源开箱即用，频道规则可解释，接入 Agent 帮你安全地加源，REST 与 MCP 让 agent 直接取数。</p>
+    {app_link}
   </div>
   {brief_block}
 </section>
@@ -278,7 +669,15 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
 <div class="list">{latest_html}</div>"""
 
     (site_dir / "index.html").write_text(
-        page("AI 产业情报", body, settings, active="home"), encoding="utf-8"
+        page(
+            "AI 产业情报",
+            body,
+            settings,
+            active="home",
+            sidebar_html=sidebar("", settings, active="signals"),
+            home=True,
+        ),
+        encoding="utf-8",
     )
 
     channels_dir = site_dir / "channels"
@@ -302,6 +701,7 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
     _write_source_manager(db, settings)
     _write_channel_studio(db, settings)
     _write_briefs_index(db, settings)
+    write_snapshot(db, settings)
     return {
         "pages": 5 + len(channels) + len(latest["signals"]),
         "channels": len(channels),
@@ -323,7 +723,14 @@ def _render_channel(db: Database, settings: Settings, channel: dict[str, Any]) -
 <p class="meta">{channel["signal_count"]} 条信号 · 地区池：{e(" / ".join(channel["regions"]) or "不限")}</p>
 <div class="section-head"><h2>信号</h2><span class="hint">每条都带命中原因（matchedVia）</span></div>
 <div class="list">{items}</div>"""
-    return page(channel["name"], body, settings, prefix="../", active="home")
+    return page(
+        channel["name"],
+        body,
+        settings,
+        prefix="../",
+        active="signals",
+        sidebar_html=sidebar("../", settings, active="signals"),
+    )
 
 
 def _render_signal(signal: dict[str, Any], settings: Settings) -> str:
@@ -363,7 +770,14 @@ def _render_signal(signal: dict[str, Any], settings: Settings) -> str:
   <ul>{channel_blocks or "<li>未进入任何频道</li>"}</ul>
   {evidence}
 </div>"""
-    return page(signal["title"], body, settings, prefix="../")
+    return page(
+        signal["title"],
+        body,
+        settings,
+        prefix="../",
+        active="signals",
+        sidebar_html=sidebar("../", settings, active="signals"),
+    )
 
 
 def _write_feed(db: Database, settings: Settings, signals: list[dict[str, Any]]) -> None:
@@ -385,7 +799,7 @@ def _write_feed(db: Database, settings: Settings, signals: list[dict[str, Any]])
         )
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
-<title>Discovery Lite</title>
+<title>Discovery One</title>
 <link>{e(settings.public_base_url)}</link>
 <description>Curated AI industry signals. Titles, excerpts and links only.</description>
 <language>zh-CN</language>
@@ -401,6 +815,19 @@ def clean_generated(site_dir: Path) -> None:
         target = site_dir / name
         if target.is_dir() and site_dir in target.parents:
             shutil.rmtree(target)
+
+
+def _with_sidebar(template: str, payload: str, marker: str, rail: str) -> str:
+    """Fill a workbench template and drop the site's rail into its shell.
+
+    The snapshot goes in last on purpose: source titles and JSON are user data, and the
+    rail's own markup is the only thing that should ever be matched inside the template.
+    """
+    if '<div class="shell has-sidebar">' in template:
+        page = template
+    else:
+        page = template.replace('<div class="shell">', f'<div class="shell has-sidebar">\n{rail}', 1)
+    return page.replace(marker, payload)
 
 
 def _write_source_manager(db: Database, settings: Settings) -> None:
@@ -431,7 +858,7 @@ def _write_source_manager(db: Database, settings: Settings) -> None:
 
     template = (frontend / "sources.html").read_text(encoding="utf-8")
     (settings.site_dir / "sources.html").write_text(
-        template.replace("__SOURCES_JSON__", payload),
+        _with_sidebar(template, payload, "__SOURCES_JSON__", sidebar("", settings, active="sources")),
         encoding="utf-8",
     )
 
@@ -485,7 +912,7 @@ def _write_channel_studio(db: Database, settings: Settings) -> None:
     (settings.site_dir / "channels.json").write_text(payload + "\n", encoding="utf-8")
     template = (frontend / "channels.html").read_text(encoding="utf-8")
     (settings.site_dir / "channels.html").write_text(
-        template.replace("__CHANNELS_JSON__", payload),
+        _with_sidebar(template, payload, "__CHANNELS_JSON__", sidebar("", settings, active="channels")),
         encoding="utf-8",
     )
 
@@ -505,7 +932,15 @@ def _write_briefs_index(db: Database, settings: Settings) -> None:
     target = settings.site_dir / "briefs"
     target.mkdir(parents=True, exist_ok=True)
     (target / "index.html").write_text(
-        page("日报与周报", body, settings, prefix="../", active="brief"), encoding="utf-8"
+        page(
+            "日报与周报",
+            body,
+            settings,
+            prefix="../",
+            active="brief",
+            sidebar_html=sidebar("../", settings, active="brief"),
+        ),
+        encoding="utf-8",
     )
 
 
@@ -513,7 +948,7 @@ def _write_api_page(settings: Settings) -> None:
     base = settings.public_base_url
     mcp_config = """{
   "mcpServers": {
-    "discovery-lite": {
+    "discovery-one": {
       "command": "python",
       "args": ["-m", "app.mcp_server"],
       "cwd": "/path/to/discovery-lite"
@@ -567,7 +1002,8 @@ curl "{e(base)}/api/stats?group_by=region"</pre>
 
 <p class="meta" style="margin-top:26px">接入 Agent 的写接口默认关闭，只有设置 ADMIN_TOKEN 后才可用；所有用户提交的 URL 都经过 SSRF 防护。</p>"""
     (settings.site_dir / "api.html").write_text(
-        page("API 与 MCP", body, settings, active="api"), encoding="utf-8"
+        page("API 与 MCP", body, settings, active="api", sidebar_html=sidebar("", settings, active="api")),
+        encoding="utf-8",
     )
 
 

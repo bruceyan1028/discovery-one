@@ -1,0 +1,38 @@
+/* The window: the room fills it, the sidebar and the reader are two cards with the same margins */
+.app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 20px;
+  padding: 24px;
+}
+
+/* a short window gives the sidebar and the reader more room */
+@media (max-height: 820px) {
+  .app {
+    padding: 16px;
+  }
+}
+
+/* a phone keeps the rail and the reading column with tighter margins */
+@media (max-width: 760px) {
+  .app {
+    gap: 12px;
+    padding: 12px;
+  }
+}
+
+/* the reading column before anything is opened: the empty frame of the reader, nothing inside */
+.emptyReader {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border-radius: var(--radius);
+  background: var(--reader);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    0 1px 2px rgba(20, 20, 30, 0.05),
+    0 28px 64px -24px var(--glass-drop);
+  container-type: inline-size;
+}
