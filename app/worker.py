@@ -23,6 +23,7 @@ from .pipeline.collect import collect_all
 from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
 from .reader.view import extract_pending
+from .relevance import recompute as recompute_relevance
 from .schedule import next_run
 from .scoring.score import score_pending
 from .site import build_site
@@ -72,6 +73,8 @@ def run_pipeline(
             log.info("collection skipped (demo mode or --no-collect)")
 
         stats["analyze"] = analyze_pending(db, settings)
+        # the last two days pass the relevance gate so mixed feeds stay clean
+        stats["relevance"] = recompute_relevance(db, settings, days=2)
         stats["scoring"] = score_pending(db, settings)
         stats["reader"] = extract_pending(db, settings)
         stats["channels"] = recompute_channels(db)
