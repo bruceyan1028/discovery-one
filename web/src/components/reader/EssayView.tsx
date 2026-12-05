@@ -67,6 +67,15 @@ export function EssayView({ v, lang }: { v: Essay; lang: ReaderLang }) {
               </blockquote>
             );
           }
+          if (b.t === "img") {
+            if (!/^https?:\/\//i.test(b.src)) return null;
+            return (
+              <figure key={`i${i}`} className={r.docFigure}>
+                <img src={b.src} alt={b.alt ?? ""} referrerPolicy="no-referrer" />
+                {b.caption && <figcaption>{b.caption}</figcaption>}
+              </figure>
+            );
+          }
           return (
             <figure key={`f${i}`} className={r.sheet}>
               <div className={r.film}>

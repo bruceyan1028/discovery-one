@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **正文图片（2026-12-05）**：抽取器保留正文图片块（figure/懒加载 data-src/独立图片，跳过 icon/像素/data URI，单篇上限 12），essay 阅读视图以圆角 figure 懒加载渲染并带 no-referrer；不引入视觉模型，成本只有带宽。参考 Folo：`packages/readability` 抽取 + ProxiedImage/统一 referer 代理（v0.3.8）+ blurhash 占位；本项目当前直链不代理，后续如需反盗链再加本地 /api/media 缓存代理。列表时间戳加 margin-left:auto 兜底右对齐。
 - **正文质量（2026-12-05）**：抽取器丢弃页面家具——class/id 命中 related/recommend/sidebar/footer 等容器、链接占比 >50% 的块、版权与引导语（未经授权转载/扫码关注等）；文章/公众号正文按新规则重抽重译并重建视图。前端兜底视图不再编造内容：无正文时只显示真实 deck/摘要，移除「背景/判断」等合成段落与合成分析/转录/点赞数；摘要为空时整块隐藏。AI 摘要单条上限 90 字并优先用中文摘要。
 - **全量正文与阅读列空态（2026-12-05）**：562 条缺失正文全部补齐（文章类 8 路并发抓取、Jina 兜底限时；视频/播客/线程以自身摘要成块），统一机译（488 篇有译文）并重建 575 个视图；快照含 420 个真实视图（video 50 / podcast 11 / thread 102 / essay 137 / paper 120），均带源 logo。管线侧：非文章类不再抓页面、每日抽取上限 40→120。词云布局自动放大字号（全部词可放下的前提下放大到铺满），短译名不再缩成中间一小团。阅读列未选中真实条目时保持空白（移除「慢光」默认演示与各导航的自动选中）。
 - **正文翻译与阅读器 logo（2026-12-05）**：翻译放在正文提取环节（生产时）——按段调用模型（候选遍历、中文段跳过），`text_zh` 与正文块一起入库，阅读时零点击；阅读器顶栏提供「对照 / 译文 / 原文」切换（默认对照 = 中文段 + 下方原文），选择按浏览器记忆。词云术语同样机译并落 `data/keyword_zh.json` 缓存（一次一个词）。阅读器 byline、线程/视频作者头像、设置页 Anthropic/OpenAI/Gemini/DeepSeek 提供商图标全部换成真实 logo 的白色圆角方框；arXiv cs.AI 归入论文（库与种子同步）。

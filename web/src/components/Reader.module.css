@@ -701,3 +701,25 @@
   padding: 3px;
   box-sizing: border-box;
 }
+
+/* a content image from the original page, kept as a rounded figure */
+.docFigure {
+  margin: 26px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.docFigure img {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: var(--figure);
+}
+
+.docFigure figcaption {
+  font: 400 11px/1.5 var(--sans);
+  color: var(--reader-faint);
+  text-align: center;
+}

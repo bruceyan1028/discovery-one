@@ -389,6 +389,7 @@
 }
 .ago {
   flex: none;
+  margin-left: auto;
   font-weight: 400;
   color: var(--reader-faint);
   font-variant-numeric: tabular-nums;

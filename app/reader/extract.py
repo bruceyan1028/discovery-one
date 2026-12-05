@@ -6,6 +6,7 @@ import re
 import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 
@@ -43,7 +44,30 @@ def _link_ratio(el: Any) -> float:
     return linked / total
 
 
-def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS) -> list[dict[str, Any]]:
+_IMG_SKIP = re.compile(r"(avatar|logo|emoji|sprite|icon|pixel|1x1|spacer)", re.IGNORECASE)
+
+
+def _image_block(img: Any, base: str) -> dict[str, Any] | None:
+    src = str(img.get("data-src") or img.get("data-original") or img.get("src") or "").strip()
+    if not src or src.startswith("data:"):
+        return None
+    src = urljoin(base, src) if base else src
+    if not src.lower().startswith(("http://", "https://")):
+        return None
+    if _IMG_SKIP.search(src):
+        return None
+    for attr in ("width", "height"):
+        value = str(img.get(attr) or "").strip().rstrip("px")
+        if value.isdigit() and int(value) < 40:
+            return None
+    return {
+        "t": "img",
+        "src": src[:1500],
+        "alt": _clean(img.get("alt") or "")[:200],
+    }
+
+
+def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
         tag.decompose()
@@ -56,10 +80,30 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS) -> list[dict[str, Any]
             el.decompose()
     root = soup.find("article") or soup.find("main") or soup.body or soup
     blocks: list[dict[str, Any]] = []
-    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li"]):
+    images = 0
+    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li", "figure", "img"]):
+        if el.name == "img" and el.find_parent(["p", "figure", "li"]) is not None:
+            continue  # already represented by its container
+        if el.name == "figure":
+            img = el.find("img")
+            if img is not None and images < 12:
+                block = _image_block(img, base)
+                if block:
+                    caption = el.find("figcaption")
+                    if caption is not None:
+                        block["caption"] = _clean(caption.get_text(" ", strip=True))[:300]
+                    blocks.append(block)
+                    images += 1
+            continue
         text = _clean(el.get_text(" ", strip=True))
         heading = el.name in ("h1", "h2", "h3")
         if len(text) < (2 if heading else 20):
+            img = el.find("img") if el.name in ("p", "li", "img") else None
+            if img is not None and images < 12:
+                block = _image_block(img, base)
+                if block:
+                    blocks.append(block)
+                    images += 1
             continue
         # a block that is mostly anchor text is a link list, not prose
         if not heading and _link_ratio(el) > 0.5:
@@ -135,9 +179,9 @@ def fetch_html(url: str, settings: Settings) -> str | None:
 def extract(url: str, settings: Settings) -> dict[str, Any] | None:
     """Return {blocks, via} for a public article URL, or None."""
     html = fetch_html(url, settings)
-    blocks = html_to_blocks(html) if html else []
+    blocks = html_to_blocks(html, base=url) if html else []
     via = "html"
-    if sum(len(block["text"]) for block in blocks) < 300:
+    if sum(len(block.get("text") or "") for block in blocks) < 300:
         fallback = jina_blocks(url, settings)
         if fallback:
             blocks, via = fallback, "jina"
@@ -146,5 +190,5 @@ def extract(url: str, settings: Settings) -> dict[str, Any] | None:
     return {
         "blocks": blocks,
         "via": via,
-        "chars": sum(len(block["text"]) for block in blocks),
+        "chars": sum(len(block.get("text") or "") for block in blocks),
     }

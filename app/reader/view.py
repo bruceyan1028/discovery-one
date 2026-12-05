@@ -64,6 +64,15 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
             )
         elif block.get("t") == "quote":
             out.append({"t": "quote", "text": block.get("text") or "", "text_zh": zh})
+        elif block.get("t") == "img":
+            out.append(
+                {
+                    "t": "img",
+                    "src": str(block.get("src") or ""),
+                    "alt": str(block.get("alt") or ""),
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
         else:
             out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
     return out

@@ -158,3 +158,20 @@ def test_html_to_blocks_drops_related_lists_and_footers():
     assert any("真实正文内容" in t for t in texts)
     assert all("相关文章" not in t and "推荐阅读" not in t for t in texts)
     assert all("未经授权" not in t for t in texts)
+
+
+def test_html_to_blocks_keeps_content_images():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<article><h2>标题</h2>"
+        "<p>真实正文内容足够长的一段文字，用于确认抽取结果保留。</p>"
+        '<figure><img data-src="/img/fig1.jpg" alt="示意图"><figcaption>图一：结构示意</figcaption></figure>'
+        '<p><img src="https://cdn.example.com/icon-menu.png"></p>'
+        "</article>"
+    )
+    blocks = html_to_blocks(html, base="https://example.com/post/1")
+    imgs = [b for b in blocks if b["t"] == "img"]
+    assert imgs == [
+        {"t": "img", "src": "https://example.com/img/fig1.jpg", "alt": "示意图", "caption": "图一：结构示意"}
+    ]

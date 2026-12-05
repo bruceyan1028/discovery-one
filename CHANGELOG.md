@@ -19,6 +19,16 @@ All notable changes are documented here. Format follows
   model, key, save + test). Values save to `data/dependencies.json` (0600)
   and overlay `.env` immediately; secrets are masked and an empty save keeps
   the stored one. `GET/POST /api/settings/dependencies` back it.
+- Article bodies keep their content images: the extractor emits `img` blocks
+  (figure images with captions, lazy `data-src` images, standalone pictures;
+  icons, tracking pixels and data URIs are skipped, up to 12 per article) and
+  the essay reader renders them lazily with `referrerPolicy="no-referrer"` on
+  rounded figures. No vision model is involved — images cost bandwidth only;
+  this follows Folo's approach (its `packages/readability` for extraction and
+  a ProxiedImage/referer handler for hotlink-protected hosts, plus blurhash
+  placeholders), while this build keeps direct hotlinks with no proxy.
+- The article row's timestamp is pinned to the far right (`margin-left: auto`
+  as a safety net beside the existing space-between).
 - Extraction no longer swallows page furniture: containers whose class/id mark
   them as related/recommend/sidebar/footer modules, link-dense blocks and
   copyright or CTA lines are dropped, and the 文章/公众号 bodies were

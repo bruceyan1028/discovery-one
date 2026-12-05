@@ -9,6 +9,7 @@ export type Block =
   | { t: "p"; text: string; text_zh?: string }
   | { t: "h"; id: string; num: string; title: string; title_zh?: string }
   | { t: "quote"; text: string; text_zh?: string }
+  | { t: "img"; src: string; alt?: string; caption?: string }
   | { t: "sheet"; frames: { n: number; bg: string }[]; caption: string };
 
 export type Essay = {
