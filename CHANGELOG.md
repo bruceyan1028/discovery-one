@@ -19,6 +19,18 @@ All notable changes are documented here. Format follows
   model, key, save + test). Values save to `data/dependencies.json` (0600)
   and overlay `.env` immediately; secrets are masked and an empty save keeps
   the stored one. `GET/POST /api/settings/dependencies` back it.
+- The reader's 原文 jump lives on the source itself: the source mark and name
+  in the reading bar, and the essay byline's avatar + author, open the original
+  page in a new tab; the separate 原文 button is gone.
+- The essay reader stops repeating itself: the deck uses the Chinese summary
+  (`analysis.summary_zh`, backfilled for every stored signal), a subtitle is
+  only shown when the translation actually differs from the title, and the AI
+  summary box appears only when real AI points exist — so a summary-only page
+  no longer shows the same text twice. Pages that only expose a feed summary
+  (e.g. Cloudflare-protected MarkTechPost) carry a small note saying the body
+  is the summary and the original link has the rest.
+- Switching a platform tab or a channel clears the reader instead of opening
+  the first item (and no longer falls back to the demo essay).
 - Article bodies keep their content images: the extractor emits `img` blocks
   (figure images with captions, lazy `data-src` images, standalone pictures;
   icons, tracking pixels and data URIs are skipped, up to 12 per article) and

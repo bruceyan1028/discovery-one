@@ -150,21 +150,29 @@ function ReaderBody({
                 {back.label}
               </button>
             )}
-            <span className={s.srcTile} title={source}>
-              {logo ? <img src={logo} alt="" /> : <i />}
-            </span>
+            {href ? (
+              <a
+                className={s.srcJump}
+                href={href}
+                target="_blank"
+                rel="noreferrer noopener"
+                title={`打开 ${source || "原文"} 原文`}
+              >
+                <span className={s.srcTile}>
+                  {logo ? <img src={logo} alt="" /> : <i />}
+                </span>
+                {source && <span className={s.srcName}>{source}</span>}
+              </a>
+            ) : (
+              <span className={s.srcJump}>
+                <span className={s.srcTile}>{logo ? <img src={logo} alt="" /> : <i />}</span>
+                {source && <span className={s.srcName}>{source}</span>}
+              </span>
+            )}
             <span className={s.brand}>
               <i />
               {KIND_LABEL[v.kind]}
             </span>
-            {href && (
-              <a className={s.orig} href={href} target="_blank" rel="noreferrer noopener">
-                原文
-                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d="M5.5 3.5h7v7M12 4 4 12" />
-                </svg>
-              </a>
-            )}
             {v.toc.length > 0 && (
               <button
                 type="button"
@@ -243,7 +251,7 @@ function ReaderBody({
           )}
 
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
-            {v.kind === "essay" && <EssayView v={v} lang={lang} />}
+            {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} />}
             {v.kind === "paper" && <PaperView v={v} lang={lang} />}
             {v.kind === "video" && <VideoView v={v} id={aid} />}
             {v.kind === "podcast" && <PodcastView v={v} id={aid} />}

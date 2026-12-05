@@ -4,7 +4,7 @@ import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
 
 /** The default reading view: 文章 and 公众号 share it — kicker, title, byline, AI summary, then the essay */
-export function EssayView({ v, lang }: { v: Essay; lang: ReaderLang }) {
+export function EssayView({ v, lang, href }: { v: Essay; lang: ReaderLang; href?: string | null }) {
   // the first paragraph takes the drop cap
   const firstP = v.blocks.findIndex((b) => b.t === "p");
   // published time and reading time are separate figures, never one string
@@ -16,19 +16,37 @@ export function EssayView({ v, lang }: { v: Essay; lang: ReaderLang }) {
     <>
       <div className={r.kicker}>{v.kicker}</div>
       <h1 className={r.title}>{v.titleZh || v.title}</h1>
-      {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
+      {v.titleZh && v.titleZh !== v.title && <p className={r.subtitle}>{v.title}</p>}
       <p className={r.deck}>{v.deck}</p>
+      {v.note && <p className={r.deckNote}>{v.note}</p>}
       <div className={r.byline}>
-        <span className={v.logo ? `${r.avatar} ${r.avatarLogo}` : r.avatar}>
-          {v.logo ? <img src={v.logo} alt="" /> : v.initials}
-        </span>
-        <div>
-          <div className={r.byName}>{v.author}</div>
-          <div className={r.byMetaLine}>
-            <span className={r.byMeta}>{rest}</span>
-            {readLabel && <span className={r.readTime}>{readLabel}</span>}
-          </div>
-        </div>
+        {(() => {
+          const avatar = (
+            <span className={v.logo ? `${r.avatar} ${r.avatarLogo}` : r.avatar}>
+              {v.logo ? <img src={v.logo} alt="" /> : v.initials}
+            </span>
+          );
+          const text = (
+            <div>
+              <div className={r.byName}>{v.author}</div>
+              <div className={r.byMetaLine}>
+                <span className={r.byMeta}>{rest}</span>
+                {readLabel && <span className={r.readTime}>{readLabel}</span>}
+              </div>
+            </div>
+          );
+          return href ? (
+            <a className={r.bylineLink} href={href} target="_blank" rel="noreferrer noopener" title={`打开 ${v.author} 原文`}>
+              {avatar}
+              {text}
+            </a>
+          ) : (
+            <>
+              {avatar}
+              {text}
+            </>
+          );
+        })()}
       </div>
       <div className={r.rule} />
 
