@@ -711,9 +711,12 @@
 }
 
 .docFigure img {
-  width: 100%;
-  max-width: 100%;
+  display: block;
+  width: auto;
+  max-width: min(100%, 640px);
+  max-height: min(480px, 52vh);
   height: auto;
+  margin: 0 auto;
   border-radius: 12px;
   background: var(--figure);
 }

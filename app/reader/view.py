@@ -91,6 +91,7 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
 
 def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
+    previous = ""
     for block in blocks:
         zh = str(block.get("text_zh") or "")
         if block.get("t") == "h":
@@ -128,6 +129,12 @@ def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             alpha_words = sum(1 for w in words if sum(ch.isalpha() for ch in w) >= 3)
             if len(words) >= 3 and alpha_words / len(words) < 0.35:
                 continue
+            # LaTeXML renders list items twice (li + p): keep one copy
+            stripped = text.lstrip("•·-—– ").strip()
+            before = previous.lstrip("•·-—– ").strip()
+            if before and (stripped == before or (len(before) > 40 and stripped.startswith(before[:120]))):
+                continue
+            previous = text
             out.append({"t": "p", "text": text, "text_zh": zh})
     return out
 
@@ -180,6 +187,7 @@ def build_view(
             "authors": "",
             "affil": "",
             "abstract": summary,
+            "abstractZh": clean_summary(str(analysis.get("summary_zh") or "")),
             "keywords": topics[:6],
             # the abstract already is the summary: a summary-only "body" repeats it
             "ai": {"points": strict_points},

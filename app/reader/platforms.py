@@ -12,7 +12,7 @@ import re
 from typing import Any
 
 _TAG = re.compile(r"<[^>]+>")
-_ARXIV = re.compile(r"^\s*arXiv:\S+\s*(?:Announce\s+Type:\s*\S+)?\s*(?:Abstract:)?\s*", re.IGNORECASE)
+_ARXIV = re.compile(r"^\s*arXiv:\S+\s*(?:Announce\s+Type[:：]\s*\S+|公告类型[:：]\s*\S+)?\s*(?:Abstract|摘要)?[:：]?\s*", re.IGNORECASE)
 _APPEARED = re.compile(r"\s*The post .{0,200}? appeared first on .{0,80}?\.?\s*$", re.IGNORECASE)
 _CONTINUE = re.compile(r"\s*(?:Continue reading|Read more|Read the full story)(?:\s+on|\s+at|:)?\s*.{0,120}$", re.IGNORECASE)
 _BYLINE = re.compile(r"^\s*(?:作者|编辑)\s*[丨|｜:：].{0,60}$", re.MULTILINE)

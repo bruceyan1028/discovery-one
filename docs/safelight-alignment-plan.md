@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **摘要双语与插图尺寸（2026-12-05）**：论文 ABSTRACT 以中文译文为主、英文原文小字跟随（中英两种 arXiv 前缀均已清洗）；LaTeXML 的 li+p 重复段在视图构建时去重；图表按文档顺序穿插，图片尺寸收敛为 min(100%,560px)×min(420px,48vh)（essay 640/480），随视口与字号自适应。
 - **公式排版（2026-12-05）**：前端接入 KaTeX——`eq` 块按显示公式渲染（LaTeXML 合并单元格按 `$…$` 拆分逐条显示），论文段落与表格单元格里的行内 `$…$` 就地排版，无法解析的片段回退为原始 LaTeX。RoBlock 实测 10 条显示公式 + 94 处行内公式完成排版。
 - **论文结构化解析（2026-12-05）**：优先 arXiv LaTeXML HTML——标题层级、MathML 注解还原 LaTeX 公式（`eq` 块）、结构化表格、论文自带 PNG 插图；单次遍历按类型限额（h24/p40/eq14/table8/img12）避免公式挤占正文；PDF（pdfplumber+pypdfium2 矢量图裁剪）为兜底，abs 页最后。120 篇论文全部按 HTML 重建（RoBlock：24 标题/40 段/14 公式/8 表/11 图）。公式当前以 LaTeX 源码展示，后续可接 KaTeX 渲染或 Docling(MIT)/MinerU(Apache) 重模型后端。
 - **论文 PDF 正文与列表对齐规则（2026-12-05）**：`app/reader/pdf.py` 将 arXiv abs 链接改写为 PDF（40MB 预算），pypdf 抽文本并做章节标题识别，丢弃重复页眉与数字为主的图表残留（≤40 块）；论文正文不再是摘要复制，正文保持英文（论文视图跳过正文翻译）。全量论文已回填并重建视图。列表行规则写入 `web/README.md`：元信息行两轨（左来源、右更新时间），`.meta` 改为 `minmax(0,1fr) auto` 网格 + 时间列 auto，未来不得自绘时间位置。

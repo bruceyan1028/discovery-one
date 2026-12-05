@@ -165,7 +165,13 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
         else:
             kind = "p"
         if room(kind):
-            push(kind, {"t": kind, "text": truncate(text, 2000)})
+            stripped = text.lstrip("•·-—– ").strip()
+            previous = next((b for b in reversed(blocks) if b.get("t") in ("p", "h", "quote")), None)
+            if previous is not None and kind == "p":
+                before = str(previous.get("text") or "").lstrip("•·-—– ").strip()
+                if before and (stripped == before or stripped.startswith(before[:120]) and len(before) > 40):
+                    continue
+            push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
     return _trim_trailing_images(blocks)
 
 

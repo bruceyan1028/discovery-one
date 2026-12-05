@@ -48,6 +48,8 @@ export type Paper = {
   authors: string;
   affil?: string;
   abstract: string;
+  /** the Chinese abstract (translated summary) when known */
+  abstractZh?: string;
   keywords?: string[];
   ai: Ai;
   body: PaperBlock[];

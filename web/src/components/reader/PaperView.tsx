@@ -104,7 +104,18 @@ export function PaperView({ v, lang }: { v: Paper; lang: ReaderLang }) {
 
       <div className={s.abstract}>
         <span>Abstract</span>
-        <p>{v.abstract}</p>
+        {v.abstractZh ? (
+          <>
+            <p>{v.abstractZh}</p>
+            {v.abstractZh !== v.abstract && (
+              <p className={s.abstractEn}>
+                <RichText text={v.abstract} />
+              </p>
+            )}
+          </>
+        ) : (
+          <p>{v.abstract}</p>
+        )}
         {v.keywords && (
           <div className={s.kw}>
             <b>Keywords</b>

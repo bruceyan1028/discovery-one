@@ -1207,9 +1207,12 @@
 
 /* a figure cropped out of the paper's PDF */
 .pImg {
-  width: 100%;
-  max-width: 100%;
+  display: block;
+  width: auto;
+  max-width: min(100%, 560px);
+  max-height: min(420px, 48vh);
   height: auto;
+  margin: 0 auto;
   border-radius: 10px;
   background: var(--figure);
 }
@@ -1236,4 +1239,10 @@
   font: 400 12px/1.7 var(--mono);
   color: var(--reader-faint);
   white-space: pre-wrap;
+}
+
+/* the English abstract stays as a reference under the Chinese one */
+.abstractEn {
+  font-size: 0.86em;
+  color: var(--reader-faint);
 }

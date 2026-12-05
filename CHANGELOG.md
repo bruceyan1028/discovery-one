@@ -22,6 +22,15 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- Paper abstracts are bilingual now: the Chinese summary (translated at
+  tagging time, arXiv announce prefixes stripped in both languages) leads the
+  ABSTRACT section with the English original muted underneath. LaTeXML's
+  duplicated list items (li + p copies) are dropped at view build, so bullets
+  no longer repeat.
+- Figures and tables sit at their document position in the paper body, and
+  images are size-capped and centred: min(100%, 560px) × min(420px, 48vh) in
+  papers (essays min(100%, 640px) × min(480px, 52vh)), so they scale down with
+  the viewport and never dwarf the text.
 - Equations are typeset with KaTeX: `eq` blocks render as display math (a cell
   that LaTeXML joined from several equations is split into lines), inline
   `$…$` math in paper paragraphs and table cells renders in place, and a
