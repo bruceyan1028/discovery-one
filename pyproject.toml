@@ -23,6 +23,7 @@ dependencies = [
   "feedparser>=6.0,<7",
   "beautifulsoup4>=4.12,<5",
   "python-dateutil>=2.9,<3",
+  "pypdf>=5,<7",
   "pymysql>=1.1,<2",
   "cryptography>=43,<47",
   "tzdata>=2024.1",

@@ -207,6 +207,17 @@ def fetch_html(url: str, settings: Settings) -> str | None:
 
 def extract(url: str, settings: Settings) -> dict[str, Any] | None:
     """Return {blocks, via} for a public article URL, or None."""
+    from .pdf import extract_pdf_blocks
+
+    # arXiv papers: the abs page is metadata only — read the PDF itself
+    pdf_blocks = extract_pdf_blocks(url, settings)
+    if pdf_blocks:
+        return {
+            "blocks": pdf_blocks,
+            "via": "pdf",
+            "chars": sum(len(block.get("text") or "") for block in pdf_blocks),
+        }
+
     html = fetch_html(url, settings)
     blocks = html_to_blocks(html, base=url) if html else []
     via = "html"

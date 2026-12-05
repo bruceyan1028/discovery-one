@@ -213,3 +213,11 @@ def test_paper_body_that_repeats_the_abstract_is_dropped():
     blocks = [{"t": "p", "text": abstract}]
     assert body_policy("paper", abstract, blocks) == []
     assert body_policy("paper", abstract, [{"t": "p", "text": "A genuinely different section about experiments."}])
+
+
+def test_arxiv_pdf_url_rewrites_abs_and_pdf_links():
+    from app.reader.pdf import arxiv_pdf_url
+
+    assert arxiv_pdf_url("https://arxiv.org/abs/2612.04890") == "https://arxiv.org/pdf/2612.04890.pdf"
+    assert arxiv_pdf_url("https://www.arxiv.org/pdf/2612.04890v2.pdf") == "https://arxiv.org/pdf/2612.04890.pdf"
+    assert arxiv_pdf_url("https://example.com/abs/1") is None

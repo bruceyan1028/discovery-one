@@ -371,10 +371,13 @@
   flex-direction: column;
   gap: 4px;
 }
+/* RULE: every list row's meta line is two tracks — source left, time right.
+   The time track is `auto` and hugs the right edge of the row's content box;
+   new list rows must reuse this class rather than drawing their own time. */
 .meta {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  justify-content: space-between;
   gap: 10px;
   font-size: 12px;
   font-weight: 500;
@@ -382,6 +385,9 @@
 }
 /* the source on the left, the time on the far right of the row */
 .source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

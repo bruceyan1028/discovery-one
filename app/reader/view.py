@@ -94,11 +94,22 @@ def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for block in blocks:
         zh = str(block.get("text_zh") or "")
         if block.get("t") == "h":
-            out.append({"t": "h", "title": block.get("text") or "", "title_zh": zh})
+            title = str(block.get("text") or "")
+            if sum(ch.isalpha() for ch in title) < 5:
+                continue  # figure/axis dumps are not section headings
+            out.append({"t": "h", "title": title, "title_zh": zh})
         elif block.get("t") == "quote":
             out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
         else:
-            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
+            text = str(block.get("text") or "")
+            # paper figure legends: short without sentence punctuation
+            if len(text) < 100 and not text.rstrip().endswith((".", "。", "!", "?", "”")):
+                continue
+            words = text.split()
+            alpha_words = sum(1 for w in words if sum(ch.isalpha() for ch in w) >= 3)
+            if len(words) >= 3 and alpha_words / len(words) < 0.35:
+                continue
+            out.append({"t": "p", "text": text, "text_zh": zh})
     return out
 
 
@@ -315,7 +326,8 @@ def ensure_view(
             },
         )
 
-    if not settings.demo_mode:
+    # paper bodies stay in English (academic text); other kinds get translated
+    if not settings.demo_mode and cat != "paper":
         from .translate import translate_blocks
 
         if translate_blocks(blocks, settings):

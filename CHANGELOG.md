@@ -22,6 +22,17 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- Papers read their own PDFs: arXiv abs links are rewritten to the PDF
+  (app/reader/pdf.py, 40 MB budget), sections come from heading detection, and
+  repeated page headers plus digit-heavy figure dumps are dropped (≤40 blocks).
+  Paper bodies are no longer just the abstract and stay in English (paper
+  views skip body translation); the abstract itself stays as the cleaned feed
+  text. Backfilled every arXiv paper and rebuilt the paper views.
+- List-row rule written down and enforced structurally: `web/README.md` records
+  that a row's meta line is two tracks (source left, time far right) and that
+  new rows must reuse `ArticleList`'s `.meta`; the class now uses a
+  `minmax(0,1fr) auto` grid with the time track auto-sized, so the offset the
+  user kept seeing cannot come back.
 - Per-platform text rules live in one place (`app/reader/platforms.py`) and
   run on the path every new item takes: feed chrome is stripped from summaries
   (arXiv `arXiv:… Announce Type: … Abstract:` prefixes, HTML, "The post …
