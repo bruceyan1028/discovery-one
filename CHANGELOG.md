@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The 系统配置 page now lists only the dependencies; the model API lives
+  solely in 模型与链路 (its duplicate server-model card in 系统配置 is gone).
+  When the page is served without the API, the panel still shows the full
+  field checklist read-only with a 未连接本地 API hint and a retry button, so
+  Jina / X / YouTube / 行情 are visible before the server is running.
 - The settings page is split into three tabs — 系统配置 / 模型与链路 /
   用量与偏好 — instead of one long scroll. 系统配置 lists every dependency the
   pipeline needs: Jina base + key, X API base + bearer token, YouTube API key,

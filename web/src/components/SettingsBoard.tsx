@@ -297,7 +297,7 @@ export function SettingsBoard() {
           <div className={s.blockHead}>
             <i />
             系统配置
-            <span className={s.hint}>首次配置时把这批依赖与模型 API 填齐；保存即生效</span>
+            <span className={s.hint}>首次配置：补齐采集依赖（Jina / X / YouTube）与行情接口；模型 API 在「模型与链路」页</span>
           </div>
           <SystemConfig />
         </section>
