@@ -772,3 +772,124 @@ a.srcJump:hover .srcName {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* the collapsible full-text navigation: pinned to the reading column's
+   top-left, floating over the page so it never reflows the article */
+.tocNav {
+  position: sticky;
+  top: 64px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  height: 0;
+  margin-left: 18px;
+}
+
+.tocPill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--reader-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 4px 14px -8px var(--glass-drop);
+  font: 500 11px/1 var(--sans);
+  color: var(--reader-muted);
+  cursor: pointer;
+}
+
+.tocPill:hover,
+.tocPillOn {
+  color: var(--reader-ink);
+}
+
+.tocPanel {
+  pointer-events: auto;
+  width: min(260px, 70vw);
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: var(--reader-glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  box-shadow: inset 0 0 0 1px var(--glass-rim), 0 18px 40px -22px var(--glass-drop);
+}
+
+.tocPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font: 600 10px/1 var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--reader-faint);
+}
+
+.tocClose {
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--reader-faint);
+  cursor: pointer;
+}
+
+.tocClose:hover {
+  color: var(--reader-ink);
+}
+
+.tocList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tocItem {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  font: 400 11px/1.5 var(--sans);
+  color: var(--reader-muted);
+  cursor: pointer;
+}
+
+.tocItem em {
+  font: 400 9.5px/1.5 var(--mono);
+  font-style: normal;
+  color: var(--reader-faint);
+}
+
+.tocItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tocItem:hover {
+  background: var(--hover);
+  color: var(--reader-ink);
+}
+
+.tocItemOn,
+.tocItemOn:hover {
+  background: var(--figure);
+  color: var(--reader-ink);
+}

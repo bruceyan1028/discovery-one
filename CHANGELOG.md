@@ -19,6 +19,13 @@ All notable changes are documented here. Format follows
   model, key, save + test). Values save to `data/dependencies.json` (0600)
   and overlay `.env` immediately; secrets are masked and an empty save keeps
   the stored one. `GET/POST /api/settings/dependencies` back it.
+- A general reading-view navigation rule: every reading view with sections
+  shows a collapsible 全文导航 at the top-left of the reading column — a small
+  "目录" pill that expands into a floating panel of chapters (numbers + labels,
+  active chapter highlighted), jumping on click and collapsing afterwards; the
+  open state is remembered for the session. Driven by each view's `toc`
+  payload, so papers (now with anchor ids on their headings), essays and any
+  future kind share it; views without sections show nothing.
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.

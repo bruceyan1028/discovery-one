@@ -89,16 +89,18 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
     return out
 
 
-def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _paper_blocks(blocks: list[dict[str, Any]], prefix: str = "") -> list[dict[str, Any]]:
     out = []
     previous = ""
+    heading = 0
     for block in blocks:
         zh = str(block.get("text_zh") or "")
         if block.get("t") == "h":
             title = str(block.get("text") or "")
             if sum(ch.isalpha() for ch in title) < 5:
                 continue  # figure/axis dumps are not section headings
-            out.append({"t": "h", "title": title, "title_zh": zh})
+            heading += 1
+            out.append({"t": "h", "id": f"{prefix}-{heading}", "num": f"{heading:02d}", "title": title, "title_zh": zh})
         elif block.get("t") == "eq":
             out.append({"t": "eq", "text": str(block.get("text") or "")[:400]})
         elif block.get("t") == "table":
@@ -178,6 +180,7 @@ def build_view(
     kind = VIEW_KINDS.get(cat, "essay")
 
     if kind == "paper":
+        paper_body = body_policy("paper", summary, _paper_blocks(blocks, row["signal_id"]))
         return {
             "kind": "paper",
             "logo": _logo(source),
@@ -191,8 +194,12 @@ def build_view(
             "keywords": topics[:6],
             # the abstract already is the summary: a summary-only "body" repeats it
             "ai": {"points": strict_points},
-            "body": body_policy("paper", summary, _paper_blocks(blocks)),
-            "toc": _toc(blocks, row["signal_id"]),
+            "body": paper_body,
+            "toc": [
+                {"id": b["id"], "num": b["num"], "label": truncate(b["title"], 40)}
+                for b in paper_body
+                if b.get("t") == "h"
+            ],
             "refs": [],
         }
     if kind == "video":

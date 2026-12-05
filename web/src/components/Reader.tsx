@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { findArticle, originalHref } from "../library";
 import { buildView, type View } from "../readerContent";
 import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
@@ -125,10 +125,6 @@ function ReaderBody({
   }, [scale]);
 
   const step = (d: number) => setScale((x) => Math.min(1.3, Math.max(0.85, Math.round((x + d) * 100) / 100)));
-  const go = (id: string) => (e: MouseEvent) => {
-    e.preventDefault();
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
 
   const showToc = tocOpen && v.toc.length > 0;
   const toggleToc = () => {
@@ -173,21 +169,6 @@ function ReaderBody({
               <i />
               {KIND_LABEL[v.kind]}
             </span>
-            {v.toc.length > 0 && (
-              <button
-                type="button"
-                className={tocOpen ? `${s.tocBtn} ${s.tocBtnOn}` : s.tocBtn}
-                aria-pressed={tocOpen}
-                aria-label="文章目录"
-                title="文章目录"
-                onClick={toggleToc}
-              >
-                <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-                  <path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9M3.8 5.5h.01M3.8 10h.01M3.8 14.5h.01" />
-                </svg>
-                <span className={s.tocBtnLabel}>目录</span>
-              </button>
-            )}
           </span>
           <span className={s.tools}>
             <span className={s.pct} ref={pct}>
@@ -229,26 +210,53 @@ function ReaderBody({
           </span>
         </header>
 
-        <div className={showToc ? `${s.paper} ${s.withToc}` : s.paper}>
-          {showToc && (
-            <nav className={s.toc} aria-label="In this piece">
-              <span className={s.tocHead}>In this piece</span>
-              <ol>
-                {v.toc.map((t) => (
-                  <li key={t.id}>
-                    <a
-                      href={`#${t.id}`}
-                      className={t.id === active ? `${s.tocLink} ${s.tocOn}` : s.tocLink}
-                      aria-current={t.id === active ? "true" : undefined}
-                      onClick={go(t.id)}
-                    >
-                      {t.num} {t.label}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            </nav>
-          )}
+        {v.toc.length > 0 && (
+          <nav className={s.tocNav} aria-label="全文导航">
+            <button
+              type="button"
+              className={tocOpen ? `${s.tocPill} ${s.tocPillOn}` : s.tocPill}
+              aria-expanded={tocOpen}
+              aria-controls="reader-toc"
+              onClick={toggleToc}
+            >
+              <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden>
+                <path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9M3.8 5.5h.01M3.8 10h.01M3.8 14.5h.01" />
+              </svg>
+              目录
+            </button>
+            {showToc && (
+              <div className={s.tocPanel} id="reader-toc">
+                <header className={s.tocPanelHead}>
+                  <span>全文导航</span>
+                  <button type="button" className={s.tocClose} aria-label="收起目录" onClick={toggleToc}>
+                    ×
+                  </button>
+                </header>
+                <ol className={s.tocList}>
+                  {v.toc.map((t) => (
+                    <li key={t.id}>
+                      <button
+                        type="button"
+                        className={t.id === active ? `${s.tocItem} ${s.tocItemOn}` : s.tocItem}
+                        aria-current={t.id === active ? "true" : undefined}
+                        onClick={() => {
+                          document.getElementById(t.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          tocMem = false;
+                          setTocOpen(false);
+                        }}
+                      >
+                        <em>{t.num}</em>
+                        <span>{t.label}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </nav>
+        )}
+
+        <div className={s.paper}>
 
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
             {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} />}
@@ -260,7 +268,6 @@ function ReaderBody({
             {v.kind === "note" && <NoteView v={v} />}
           </article>
 
-          {showToc && <div className={s.gutter} aria-hidden />}
         </div>
       </div>
     </section>

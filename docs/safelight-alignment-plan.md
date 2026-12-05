@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **全文导航规则（2026-12-05）**：阅读视图左上角统一提供可收缩「目录」（pill → 浮动章节面板，当前章节高亮、点击跳转后收起、会话内记忆开合），由视图 payload 的 `toc` 驱动；论文标题补上锚点 id，`toc` 由渲染块生成，任何新视图提供 `toc` 即自动获得导航。
 - **摘要双语与插图尺寸（2026-12-05）**：论文 ABSTRACT 以中文译文为主、英文原文小字跟随（中英两种 arXiv 前缀均已清洗）；LaTeXML 的 li+p 重复段在视图构建时去重；图表按文档顺序穿插，图片尺寸收敛为 min(100%,560px)×min(420px,48vh)（essay 640/480），随视口与字号自适应。
 - **公式排版（2026-12-05）**：前端接入 KaTeX——`eq` 块按显示公式渲染（LaTeXML 合并单元格按 `$…$` 拆分逐条显示），论文段落与表格单元格里的行内 `$…$` 就地排版，无法解析的片段回退为原始 LaTeX。RoBlock 实测 10 条显示公式 + 94 处行内公式完成排版。
 - **论文结构化解析（2026-12-05）**：优先 arXiv LaTeXML HTML——标题层级、MathML 注解还原 LaTeX 公式（`eq` 块）、结构化表格、论文自带 PNG 插图；单次遍历按类型限额（h24/p40/eq14/table8/img12）避免公式挤占正文；PDF（pdfplumber+pypdfium2 矢量图裁剪）为兜底，abs 页最后。120 篇论文全部按 HTML 重建（RoBlock：24 标题/40 段/14 公式/8 表/11 图）。公式当前以 LaTeX 源码展示，后续可接 KaTeX 渲染或 Docling(MIT)/MinerU(Apache) 重模型后端。
