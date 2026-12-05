@@ -1,5 +1,6 @@
 import type { Paper, PaperBlock } from "../../readerContent";
 import type { ReaderLang } from "../../lib/readerLang";
+import { MathBlock, RichText } from "./MathTex";
 import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
 import s from "./ReaderViews.module.css";
@@ -10,16 +11,18 @@ function Block({ b, lang }: { b: PaperBlock; lang: ReaderLang }) {
     case "p":
       return (
         <p className={s.pp}>
-          {lang === "orig" || !b.text_zh
-            ? b.text
-            : lang === "zh"
-              ? b.text_zh
-              : (
-                  <>
-                    {b.text_zh}
-                    <span className={r.zhSource}>{b.text}</span>
-                  </>
-                )}
+          {lang === "orig" || !b.text_zh ? (
+            <RichText text={b.text} />
+          ) : lang === "zh" ? (
+            b.text_zh
+          ) : (
+            <>
+              {b.text_zh}
+              <span className={r.zhSource}>
+                <RichText text={b.text} />
+              </span>
+            </>
+          )}
         </p>
       );
     case "h":
@@ -42,12 +45,7 @@ function Block({ b, lang }: { b: PaperBlock; lang: ReaderLang }) {
         </figure>
       );
     case "eq":
-      return (
-        <div className={s.eq}>
-          <span>{b.text}</span>
-          {b.num && <em>({b.num})</em>}
-        </div>
-      );
+      return <MathBlock tex={b.text} />;
     case "fig":
       return (
         <figure className={s.pFig}>
@@ -63,7 +61,7 @@ function Block({ b, lang }: { b: PaperBlock; lang: ReaderLang }) {
               <thead>
                 <tr>
                   {b.head.map((h) => (
-                    <th key={h}>{h}</th>
+                    <th key={h}><RichText text={h} /></th>
                   ))}
                 </tr>
               </thead>

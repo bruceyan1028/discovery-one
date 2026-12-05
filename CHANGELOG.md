@@ -22,6 +22,11 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- Equations are typeset with KaTeX: `eq` blocks render as display math (a cell
+  that LaTeXML joined from several equations is split into lines), inline
+  `$…$` math in paper paragraphs and table cells renders in place, and a
+  segment that cannot be typeset falls back to its raw LaTeX. Verified on
+  RoBlock: 10 display equations and 94 inline formulas typeset in the reader.
 - Papers now read arXiv's LaTeXML HTML first (arxiv.org/html/<id>): sections
   keep their heading levels, display math becomes `eq` blocks carrying the
   original LaTeX (from the MathML `<annotation>`), tables come through as
