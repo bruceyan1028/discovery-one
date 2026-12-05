@@ -23,10 +23,14 @@ All notable changes are documented here. Format follows
   (figure images with captions, lazy `data-src` images, standalone pictures;
   icons, tracking pixels and data URIs are skipped, up to 12 per article) and
   the essay reader renders them lazily with `referrerPolicy="no-referrer"` on
-  rounded figures. No vision model is involved — images cost bandwidth only;
-  this follows Folo's approach (its `packages/readability` for extraction and
-  a ProxiedImage/referer handler for hotlink-protected hosts, plus blurhash
-  placeholders), while this build keeps direct hotlinks with no proxy.
+  rounded figures. Ads and QR codes are filtered without any vision model:
+  src/alt patterns (`qrcode`, `扫码关注`, `广告`…), wide-short banner strips,
+  matches inside boilerplate containers, and uncaptioned images that trail the
+  article's last real paragraph. No vision model is involved — images cost
+  bandwidth only; this follows Folo's approach (its `packages/readability` for
+  extraction and a ProxiedImage/referer handler for hotlink-protected hosts,
+  plus blurhash placeholders), while this build keeps direct hotlinks with no
+  proxy.
 - The article row's timestamp is pinned to the far right (`margin-left: auto`
   as a safety net beside the existing space-between).
 - Extraction no longer swallows page furniture: containers whose class/id mark

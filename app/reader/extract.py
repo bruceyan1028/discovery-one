@@ -44,7 +44,12 @@ def _link_ratio(el: Any) -> float:
     return linked / total
 
 
-_IMG_SKIP = re.compile(r"(avatar|logo|emoji|sprite|icon|pixel|1x1|spacer)", re.IGNORECASE)
+_IMG_SKIP = re.compile(
+    r"(avatar|logo|emoji|sprite|icon|pixel|1x1|spacer|qrcode|qr[-_]?code|erweima|"
+    r"guanggao|/ads?/|advert|sponsor|promo|banner|/qr\b)",
+    re.IGNORECASE,
+)
+_IMG_TEXT_SKIP = re.compile(r"(二维码|扫码|长按|关注公众号|关注我们|广告|推广|赞助|点击(查看|购买))")
 
 
 def _image_block(img: Any, base: str) -> dict[str, Any] | None:
@@ -56,14 +61,21 @@ def _image_block(img: Any, base: str) -> dict[str, Any] | None:
         return None
     if _IMG_SKIP.search(src):
         return None
-    for attr in ("width", "height"):
-        value = str(img.get(attr) or "").strip().rstrip("px")
+    alt = _clean(img.get("alt") or "")
+    if _IMG_TEXT_SKIP.search(alt):
+        return None
+    width = str(img.get("width") or "").strip().rstrip("px")
+    height = str(img.get("height") or "").strip().rstrip("px")
+    for value in (width, height):
         if value.isdigit() and int(value) < 40:
             return None
+    # wide, short strips are banners, not content
+    if width.isdigit() and height.isdigit() and int(height) < 160 and int(width) > 2.5 * int(height):
+        return None
     return {
         "t": "img",
         "src": src[:1500],
-        "alt": _clean(img.get("alt") or "")[:200],
+        "alt": alt[:200],
     }
 
 
@@ -119,7 +131,24 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
         blocks.append({"t": kind, "text": truncate(text, 2000)})
         if len(blocks) >= limit:
             break
-    return blocks
+    return _trim_trailing_images(blocks)
+
+
+def _trim_trailing_images(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ads and 公众号 QR codes sit after the article's own text: drop images
+    that come after the last real paragraph."""
+    last_text = -1
+    for index, block in enumerate(blocks):
+        if block.get("t") in ("p", "quote") and len(str(block.get("text") or "")) >= 60:
+            last_text = index
+    if last_text < 0:
+        return blocks
+    # a captioned figure after the last paragraph is still content
+    return [
+        block
+        for index, block in enumerate(blocks)
+        if not (block.get("t") == "img" and index > last_text and not block.get("caption"))
+    ]
 
 
 def summary_blocks(summary: str, *, limit: int = 12) -> list[dict[str, Any]]:

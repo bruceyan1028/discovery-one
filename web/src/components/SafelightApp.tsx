@@ -173,13 +173,7 @@ export function SafelightApp() {
           {sel ? (
             <Reader id={sel} />
           ) : (
-            <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）">
-              <span className={s.emptyMark} aria-hidden>
-                读
-              </span>
-              <span className={s.emptyTitle}>阅读视图</span>
-              <span className={s.emptyHint}>从左侧列表选择一条信号开始阅读；正文支持原文与中英对照切换。</span>
-            </div>
+            <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
           )}
         </>
       ) : (

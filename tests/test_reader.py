@@ -175,3 +175,20 @@ def test_html_to_blocks_keeps_content_images():
     assert imgs == [
         {"t": "img", "src": "https://example.com/img/fig1.jpg", "alt": "示意图", "caption": "图一：结构示意"}
     ]
+
+
+def test_html_to_blocks_filters_qr_ads_and_trailing_images():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<article><h2>标题</h2>"
+        "<p>真实正文内容足够长的一段文字，用于确认抽取结果保留，这里有六十个字以上的正文内容用于测试尾部图片过滤规则是否生效，确保结尾的二维码被移除掉。</p>"
+        '<figure><img src="/img/content.jpg" alt="示意图"><figcaption>图一</figcaption></figure>'
+        '<p><img src="https://cdn.example.com/qrcode-wechat.png"></p>'
+        '<figure><img src="/img/footer-qr.jpg" alt="扫码关注公众号"></figure>'
+        '<p><img src="/img/tail-ad.jpg"></p>'
+        '<p><img src="/img/ad-banner.jpg" width="970" height="90"></p>'
+        "</article>"
+    )
+    imgs = [b for b in html_to_blocks(html, base="https://example.com/post/1") if b["t"] == "img"]
+    assert [b["src"] for b in imgs] == ["https://example.com/img/content.jpg"]
