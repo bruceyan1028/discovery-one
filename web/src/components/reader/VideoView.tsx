@@ -106,7 +106,7 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
     };
   }, [miniOn]);
 
-  const k = Math.min(1, time / v.duration);
+  const k = v.duration > 0 ? Math.min(1, time / v.duration) : 0;
   const togglePlay = () => {
     startedRef.current = true;
     setPlaying((p) => !p);

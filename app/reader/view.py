@@ -27,9 +27,10 @@ VIEW_KINDS = {
 def _points(analysis: dict[str, Any], summary: str) -> list[str]:
     points = analysis.get("ai_points") or analysis.get("points") or []
     if isinstance(points, list) and points:
-        return [str(point)[:120] for point in points[:3]]
-    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", summary or "") if len(part.strip()) >= 12]
-    return sentences[:3] or ([truncate(summary, 120)] if summary else [])
+        return [str(point)[:90] for point in points[:3]]
+    source = str(analysis.get("summary_zh") or summary or "")
+    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", source) if len(part.strip()) >= 10]
+    return [sentence[:90] for sentence in sentences[:3]] or ([truncate(source, 90)] if source else [])
 
 
 def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:

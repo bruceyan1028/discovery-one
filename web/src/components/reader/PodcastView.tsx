@@ -64,7 +64,7 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
     box.scrollTo({ top: target, behavior: far ? "auto" : "smooth" });
   }, [active, follow]);
 
-  const k = Math.min(1, time / v.duration);
+  const k = v.duration > 0 ? Math.min(1, time / v.duration) : 0;
   const seek = (to: number) => {
     setTime(Math.min(v.duration, Math.max(0, to)));
     setFollow(true);

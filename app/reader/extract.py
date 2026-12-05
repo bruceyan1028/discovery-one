@@ -20,16 +20,51 @@ def _clean(text: str) -> str:
     return " ".join((text or "").split())
 
 
+BOILERPLATE = re.compile(
+    r"(related|recommend|hot[-_]?list|ranking|rank[-_]?list|sidebar|comment|share|social|"
+    r"footer|promo|advert|ads?[-_]|breadcrumb|pagination|nav[-_]?list|read[-_]?more|"
+    r"article[-_]?list|news[-_]?list)",
+    re.IGNORECASE,
+)
+
+
+NOISE = re.compile(
+    r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
+    r"点击(阅读|查看)原文|扫码关注|长按识别)",
+    re.IGNORECASE,
+)
+
+
+def _link_ratio(el: Any) -> float:
+    total = len(_clean(el.get_text(" ", strip=True)))
+    if not total:
+        return 1.0
+    linked = sum(len(_clean(a.get_text(" ", strip=True))) for a in el.find_all("a"))
+    return linked / total
+
+
 def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
         tag.decompose()
+    # link lists, recommendations and side bars are furniture: drop the whole container
+    for el in soup.find_all(True):
+        if not el.attrs or el.name in ("html", "body", "article", "main"):
+            continue
+        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
+        if marker and BOILERPLATE.search(marker):
+            el.decompose()
     root = soup.find("article") or soup.find("main") or soup.body or soup
     blocks: list[dict[str, Any]] = []
     for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li"]):
         text = _clean(el.get_text(" ", strip=True))
         heading = el.name in ("h1", "h2", "h3")
         if len(text) < (2 if heading else 20):
+            continue
+        # a block that is mostly anchor text is a link list, not prose
+        if not heading and _link_ratio(el) > 0.5:
+            continue
+        if NOISE.search(text):
             continue
         if heading:
             kind = "h"

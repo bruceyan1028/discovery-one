@@ -140,3 +140,21 @@ def test_translate_blocks_noop_without_model(tmp_path):
     blocks = [{"t": "p", "text": "English text"}]
     assert translate_blocks(blocks, settings) is False
     assert "text_zh" not in blocks[0]
+
+
+def test_html_to_blocks_drops_related_lists_and_footers():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<html><body><article>"
+        "<h2>标题</h2><p>这是一段足够长的真实正文内容，用来测试抽取器是否保留它。</p>"
+        '<div class="related-articles"><a>相关文章一</a><a>相关文章二</a></div>'
+        "<ul><li><a>推荐阅读：某个链接标题</a></li></ul>"
+        "<p>雷峰网原创文章，未经授权禁止转载。详情见 转载须知 。</p>"
+        "</article></body></html>"
+    )
+    texts = [b["text"] for b in html_to_blocks(html)]
+    assert texts[0] == "标题"
+    assert any("真实正文内容" in t for t in texts)
+    assert all("相关文章" not in t and "推荐阅读" not in t for t in texts)
+    assert all("未经授权" not in t for t in texts)

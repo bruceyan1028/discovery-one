@@ -1143,28 +1143,10 @@ const essayFallback = (a: Article): Essay => ({
   initials: a.mark,
   author: a.source,
   meta: `${relTime(a.age)} · 6 min read`,
-  ai: { points: [a.summary, "文章围绕这一主题给出了背景、现状与作者判断。", "适合快速浏览，完整阅读约需 6 分钟。"], foot: GUIDE },
-  blocks: [
-    { t: "p", text: a.summary },
-    { t: "h", id: `${a.id}-1`, num: "01", title: "背景" },
-    {
-      t: "p",
-      text: "这个话题并不新鲜，但最近的几个变化让它重新变得重要：参与的门槛降低了，收益却更集中地落在愿意花时间的人身上。本文试图把变化的来龙去脉讲清楚。",
-    },
-    {
-      t: "p",
-      text: "作者的观点很克制：与其追逐每一个新工具，不如先把自己的流程做小、做稳，再决定要加什么。",
-    },
-    { t: "h", id: `${a.id}-2`, num: "02", title: "判断" },
-    {
-      t: "p",
-      text: "如果把时间拉长到一两年，真正留下的往往不是最热闹的那个方案，而是维护成本最低的那一个。这也许就是本文最值得记住的一句话。",
-    },
-  ],
-  toc: [
-    { id: `${a.id}-1`, num: "01", label: "背景" },
-    { id: `${a.id}-2`, num: "02", label: "判断" },
-  ],
+  // no body was extracted for this item: show the real deck only, invent nothing
+  ai: { points: [], foot: GUIDE },
+  blocks: [],
+  toc: [],
   filed: [a.source],
 });
 
@@ -1174,17 +1156,8 @@ const paperFallback = (a: Article): PaperDraft => ({
   title: a.title,
   authors: "作者信息见原文",
   abstract: a.summary,
-  ai: { points: [a.summary, "论文给出了方法、实验与结论的结构化描述。", "建议先读摘要与结论，再决定是否通读。"], foot: GUIDE },
-  body: [
-    { t: "h", num: "1", title: "Introduction" },
-    { t: "p", text: a.summary },
-    { t: "h", num: "2", title: "Method" },
-    { t: "p", text: "作者在标准基准上对比了若干配置，控制变量为模型规模与推理预算。完整的实验设置见原文附录。" },
-    { t: "h", num: "3", title: "Results" },
-    { t: "p", text: "结果显示所提方法在主要指标上有稳定提升，但在分布外数据上的收益有限。" },
-    { t: "h", num: "4", title: "Limitations" },
-    { t: "p", text: "作者指出评测集覆盖不足是主要限制，后续工作需要在更开放的任务上验证。" },
-  ],
+  ai: { points: [], foot: GUIDE },
+  body: [],
   refs: [],
 });
 
@@ -1192,47 +1165,26 @@ const videoFallback = (a: Article): Video => ({
   kind: "video",
   channel: a.source,
   title: a.title,
-  meta: `${relTime(a.age)} · 12:40`,
+  meta: `${relTime(a.age)} · 视频`,
   poster: `radial-gradient(120% 90% at 20% 10%, ${a.tone} 0%, #4a3a44 42%, #17141a 80%)`,
-  duration: 760,
-  ai: { points: [a.summary, "视频按「问题—方法—演示」三段展开。", "作者在结尾给出了自己的判断与两个局限。"], foot: GUIDE },
-  analysis: [
-    { at: 0, label: "00:00", title: "开场与问题", body: "作者用一个具体例子引出问题，并说明了为什么现有方案不够用。" },
-    { at: 240, label: "04:00", title: "方法与演示", body: "视频中段花在演示上：同一个输入，新旧两种做法并列展示，差异一目了然。" },
-    { at: 600, label: "10:00", title: "结论与局限", body: "作者提醒观众注意演示环境与真实环境的差距，并给出了下一步的验证方式。" },
-  ],
-  toc: [
-    { id: `${a.id}-ai`, num: "AI", label: "AI 摘要" },
-    { id: `${a.id}-an`, num: "AN", label: "AI 分析" },
-  ],
+  duration: 0,
+  desc: a.summary,
+  ai: { points: [], foot: GUIDE },
+  analysis: [],
+  toc: [],
 });
 
 const podcastFallback = (a: Article): Podcast => ({
   kind: "podcast",
   show: a.source,
   title: a.title,
-  meta: `${relTime(a.age)} · 48 分钟`,
-  duration: 2880,
-  ai: { points: [a.summary, "两位主播围绕主题进行了四十分钟的讨论。", "节目结尾给出了三个可执行的建议。"], foot: GUIDE },
-  analysis: [
-    { at: 0, label: "00:00", title: "开场", body: `本期节目从「${a.title}」这个问题切入。` },
-    { at: 900, label: "15:00", title: "核心讨论", body: "嘉宾给出自己的判断，并与主播就边界条件展开争论。" },
-    { at: 2100, label: "35:00", title: "建议与收尾", body: "结尾给出三条可执行的建议，并预告下一期话题。" },
-  ],
-  transcript: [
-    { at: 0, who: "主持人", text: `欢迎收听本期节目。今天我们要聊的是：${a.title}。` },
-    { at: 45, who: "嘉宾", text: a.summary },
-    { at: 130, who: "主持人", text: "先从最基础的问题开始——为什么这件事现在值得讨论？" },
-    { at: 210, who: "嘉宾", text: "因为参与的代价变低了，而收益的分布变得更集中。这会让一部分人更快拉开差距。" },
-    { at: 320, who: "主持人", text: "那对普通听众来说，最实际的做法是什么？" },
-    { at: 390, who: "嘉宾", text: "先把流程做小、做稳，再考虑要不要加新东西。顺序反过来，成本会失控。" },
-    { at: 480, who: "主持人", text: "好，这一期就先聊到这里，感谢收听。" },
-  ],
-  toc: [
-    { id: `${a.id}-ai`, num: "AI", label: "AI 摘要" },
-    { id: `${a.id}-an`, num: "AN", label: "AI 分析" },
-    { id: `${a.id}-tr`, num: "TR", label: "转录" },
-  ],
+  meta: relTime(a.age),
+  duration: 0,
+  notes: a.summary,
+  ai: { points: [], foot: GUIDE },
+  analysis: [],
+  transcript: [],
+  toc: [],
 });
 
 const threadFallback = (a: Article): Thread => ({
@@ -1242,14 +1194,8 @@ const threadFallback = (a: Article): Thread => ({
   ago: relTime(a.age),
   tone: a.tone,
   title: a.title,
-  tweets: [
-    { text: a.summary, stats: { replies: "84", reposts: "412", likes: "3.2K", views: "460K" } },
-    {
-      text: "如果只记一句话：先把评测写好，再谈规模和技巧。大多数「方法」的差异，在干净的评测面前都会消失。",
-      stats: { replies: "31", reposts: "208", likes: "1.6K", views: "220K" },
-    },
-  ],
-  ai: { points: [a.summary, "作者的核心建议是先做评测、再做优化。", "适合关注工程实践而非模型新闻的读者。"], foot: GUIDE },
+  tweets: [{ text: a.summary, stats: { replies: "", reposts: "", likes: "", views: "" } }],
+  ai: { points: [], foot: GUIDE },
   toc: [],
 });
 
@@ -1261,31 +1207,21 @@ const hnFallback = (a: Article): Hn => ({
   comments: "— comments",
   ask: a.title,
   body: [a.summary],
-  ai: { points: [a.summary, "讨论主要围绕实现细节与取舍展开。", "高赞评论更关注长期维护成本。"], foot: GUIDE },
-  picks: [
-    { who: "reader", ago: relTime(a.age), text: "The interesting part is not the approach itself but the constraints it optimises for. Worth reading the author's follow-up comments." },
-    { who: "tptacek", ago: relTime(a.age), text: "We tried something similar and the failure mode was maintenance, not performance. Would love a section on how this ages." },
-  ],
-  toc: [
-    { id: `${a.id}-ai`, num: "AI", label: "AI 摘要" },
-    { id: `${a.id}-picks`, num: "CM", label: "讨论精选" },
-  ],
+  ai: { points: [], foot: GUIDE },
+  picks: [],
+  toc: [],
 });
 
 const noteFallback = (a: Article): Note => ({
   kind: "note",
   author: a.source,
   ago: relTime(a.age),
-  images: [
-    `linear-gradient(160deg, ${a.tone} 0%, #6b4a4a 55%, #241a1c 100%)`,
-    "linear-gradient(180deg, #cfd0c8 0%, #8a8a66 60%, #3f4438 100%)",
-    "radial-gradient(120% 90% at 60% 20%, #ffd9a1 0%, #c96a2e 45%, #5a2410 80%)",
-  ],
+  images: [],
   caption: `${a.title}\n\n${a.summary}`,
-  tags: ["生活记录", a.source],
-  likes: "1,204",
-  saves: "388",
-  ai: { points: [a.summary, "笔记以图文形式记录了完整过程与几个注意事项。", "文末附有可复现的参数与清单。"], foot: GUIDE },
+  tags: [a.source],
+  likes: "",
+  saves: "",
+  ai: { points: [], foot: GUIDE },
   toc: [],
 });
 

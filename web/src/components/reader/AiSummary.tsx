@@ -3,6 +3,7 @@ import s from "./ReaderViews.module.css";
 
 /** The AI summary card: every view carries one, placed where that kind of page needs it */
 export function AiSummary({ ai, id }: { ai: Ai; id?: string }) {
+  if (!ai.points.length) return null;
   return (
     <aside className={s.ai} id={id} aria-label="AI 摘要">
       <div className={s.aiHead}>
