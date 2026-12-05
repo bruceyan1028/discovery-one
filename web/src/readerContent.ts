@@ -32,6 +32,7 @@ export type Essay = {
 /* papers keep whatever structure the original has: sections, subsections, equations, figures, tables, lists */
 export type PaperBlock =
   | { t: "p"; text: string; text_zh?: string }
+  | { t: "img"; src: string; caption?: string }
   | { t: "h"; id?: string; num?: string; title: string; title_zh?: string; sub?: boolean }
   | { t: "eq"; text: string; num?: string }
   | { t: "fig"; bg: string; caption: string }

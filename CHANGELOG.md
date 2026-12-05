@@ -22,6 +22,19 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- Papers now read arXiv's LaTeXML HTML first (arxiv.org/html/<id>): sections
+  keep their heading levels, display math becomes `eq` blocks carrying the
+  original LaTeX (from the MathML `<annotation>`), tables come through as
+  structured grids, and figures are the paper's own PNGs with captions. The
+  block pass caps each kind (headings 24 / paragraphs 40 / equations 14 /
+  tables 8 / images 12) and keeps document order, so equations can no longer
+  starve the prose. The PDF route stays as the fallback (pdfplumber +
+  pypdfium2 vector-figure crops); the abs page is the last resort. Every
+  arXiv paper was rebuilt from HTML: RoBlock carries 24 headings, 40
+  paragraphs, 14 LaTeX equations, 8 tables and 11 figures.
+- Formula typesetting is still literal LaTeX text; a heavy backend (Docling
+  MIT, MinerU Apache-based, Marker GPL) is the documented upgrade path, and
+  the platform rules module keeps that swap local.
 - Papers read their own PDFs: arXiv abs links are rewritten to the PDF
   (app/reader/pdf.py, 40 MB budget), sections come from heading detection, and
   repeated page headers plus digit-heavy figure dumps are dropped (≤40 blocks).

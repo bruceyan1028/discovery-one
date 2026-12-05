@@ -98,6 +98,25 @@ def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if sum(ch.isalpha() for ch in title) < 5:
                 continue  # figure/axis dumps are not section headings
             out.append({"t": "h", "title": title, "title_zh": zh})
+        elif block.get("t") == "eq":
+            out.append({"t": "eq", "text": str(block.get("text") or "")[:400]})
+        elif block.get("t") == "table":
+            out.append(
+                {
+                    "t": "table",
+                    "head": [str(c) for c in (block.get("head") or [])],
+                    "rows": [[str(c) for c in row] for row in (block.get("rows") or [])],
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
+        elif block.get("t") == "img":
+            out.append(
+                {
+                    "t": "img",
+                    "src": str(block.get("src") or ""),
+                    "caption": str(block.get("caption") or ""),
+                }
+            )
         elif block.get("t") == "quote":
             out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
         else:
@@ -313,7 +332,7 @@ def ensure_view(
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
         else:
-            got = extract(str(row.get("url") or ""), settings)
+            got = extract(str(row.get("url") or ""), settings, signal_id=signal_id)
             blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
             status = "ok" if got else "summary"
         db.update(

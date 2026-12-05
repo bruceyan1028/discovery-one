@@ -34,6 +34,13 @@ function Block({ b, lang }: { b: PaperBlock; lang: ReaderLang }) {
           {lang !== "orig" && b.title_zh ? b.title_zh : b.title}
         </h2>
       );
+    case "img":
+      return (
+        <figure className={s.pFig}>
+          <img className={s.pImg} src={b.src} alt="" referrerPolicy="no-referrer" />
+          {b.caption && <figcaption>{b.caption}</figcaption>}
+        </figure>
+      );
     case "eq":
       return (
         <div className={s.eq}>

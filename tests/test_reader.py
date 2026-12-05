@@ -221,3 +221,26 @@ def test_arxiv_pdf_url_rewrites_abs_and_pdf_links():
     assert arxiv_pdf_url("https://arxiv.org/abs/2612.04890") == "https://arxiv.org/pdf/2612.04890.pdf"
     assert arxiv_pdf_url("https://www.arxiv.org/pdf/2612.04890v2.pdf") == "https://arxiv.org/pdf/2612.04890.pdf"
     assert arxiv_pdf_url("https://example.com/abs/1") is None
+
+
+def test_arxiv_html_math_tables_and_figures():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<article><h2>Introduction</h2>"
+        "<p>正文段落足够长，用于确认文本块被保留下来。</p>"
+        "<p>Inline math: <math><semantics><annotation encoding=\"application/x-tex\">x^{(l)}=Xv</annotation></semantics></math>.</p>"
+        '<table class="ltx_equation ltx_eqn_table"><tr><td><math><semantics><annotation encoding="application/x-tex">q_i=\\sigma_i\\lambda_i</annotation></semantics></math></td></tr></table>'
+        '<table><tr><th>Model</th><th>AUC</th></tr><tr><td>RoBlock</td><td>0.81</td></tr></table>'
+        '<figure><img src="2612.04890v1/x.png" width="320" height="200"><figcaption>Figure 1: demo</figcaption></figure>'
+        "</article>"
+    )
+    blocks = html_to_blocks(html, base="https://arxiv.org/html/2612.04890")
+    kinds = [b["t"] for b in blocks]
+    assert "h" in kinds
+    eqs = [b["text"] for b in blocks if b["t"] == "eq"]
+    assert any("q_i=" in text for text in eqs)
+    tables = [b for b in blocks if b["t"] == "table"]
+    assert tables and tables[0]["head"][:2] == ["Model", "AUC"]
+    imgs = [b for b in blocks if b["t"] == "img"]
+    assert imgs and imgs[0]["src"].startswith("https://arxiv.org/html/2612.04890v1/")

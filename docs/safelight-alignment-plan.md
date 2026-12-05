@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **论文结构化解析（2026-12-05）**：优先 arXiv LaTeXML HTML——标题层级、MathML 注解还原 LaTeX 公式（`eq` 块）、结构化表格、论文自带 PNG 插图；单次遍历按类型限额（h24/p40/eq14/table8/img12）避免公式挤占正文；PDF（pdfplumber+pypdfium2 矢量图裁剪）为兜底，abs 页最后。120 篇论文全部按 HTML 重建（RoBlock：24 标题/40 段/14 公式/8 表/11 图）。公式当前以 LaTeX 源码展示，后续可接 KaTeX 渲染或 Docling(MIT)/MinerU(Apache) 重模型后端。
 - **论文 PDF 正文与列表对齐规则（2026-12-05）**：`app/reader/pdf.py` 将 arXiv abs 链接改写为 PDF（40MB 预算），pypdf 抽文本并做章节标题识别，丢弃重复页眉与数字为主的图表残留（≤40 块）；论文正文不再是摘要复制，正文保持英文（论文视图跳过正文翻译）。全量论文已回填并重建视图。列表行规则写入 `web/README.md`：元信息行两轨（左来源、右更新时间），`.meta` 改为 `minmax(0,1fr) auto` 网格 + 时间列 auto，未来不得自绘时间位置。
 - **按平台的正文规则（2026-12-05）**：新增 `app/reader/platforms.py`——所有平台共用的清洗（HTML、arXiv Announce 前缀、「The post … appeared first on …」、阅读更多尾巴、作者/编辑署名）与平台策略（论文正文若只是摘要的重复则丢弃；作者不再用固定占位；论文只在真实 ai_points 时显示 AI 摘要）。规则位于采集→视图构建的公共路径，后续新条目自动生效；论文/arXiv 源在相关性重算中有 ≥0.9 先验。重建后快照 317 条（论文 120 条回归），RoBlock 摘要干净、正文 18 节保留。
 - **相关性门控（2026-12-05）**：参考 AIHOT 的分级门槛——`app/relevance.py` 两段式：词表+实体预筛（标题权重翻倍）自动保留 AI 新闻、自动剔除普通商业/消费新闻，仅 0.15–0.6 的灰区交模型判 0–1；结果写 `signals.relevance`，快照只保留 ≥0.35（demo 种子下限 0.5）。`app.cli relevance` 可重算。修复了混合资讯源（如钛媒体）非 AI 条目混入看板的问题。

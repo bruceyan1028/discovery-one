@@ -1204,3 +1204,12 @@
   padding: 2px;
   box-sizing: border-box;
 }
+
+/* a figure cropped out of the paper's PDF */
+.pImg {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: var(--figure);
+}

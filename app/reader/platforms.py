@@ -44,6 +44,8 @@ def body_policy(cat: str, abstract: str, blocks: list[dict[str, Any]]) -> list[d
         return blocks
     ref = " ".join((abstract or "").split())
     got = " ".join(text.split())
-    if ref and (got[:120] == ref[:120] or ref.startswith(got[:120])):
+    # only when the body really is just the abstract, not a full paper that
+    # happens to open with it
+    if ref and len(got) <= len(ref) * 1.4 and (got[:120] == ref[:120] or ref.startswith(got[:120])):
         return []
     return blocks
