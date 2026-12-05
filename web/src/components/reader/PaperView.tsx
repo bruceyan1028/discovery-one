@@ -98,6 +98,12 @@ export function PaperView({ v, lang }: { v: Paper; lang: ReaderLang }) {
       <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh || v.title}</h1>
       {v.titleZh && v.titleZh !== v.title && <p className={r.subtitle}>{v.title}</p>}
       {v.authors && <div className={s.authors}>{v.authors}</div>}
+      {(v.acceptedNote || (v.citations ?? 0) > 0) && (
+        <div className={s.paperMeta}>
+          {v.acceptedNote && <span>录用 · {v.acceptedNote}</span>}
+          {(v.citations ?? 0) > 0 && <span>被引 {v.citations}</span>}
+        </div>
+      )}
       {v.affil && <div className={s.affil}>{v.affil}</div>}
 
       <AiSummary ai={v.ai} />

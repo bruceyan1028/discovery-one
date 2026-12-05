@@ -1246,3 +1246,18 @@
   font-size: 0.86em;
   color: var(--reader-faint);
 }
+
+/* acceptance venue and citation count under the authors */
+.paperMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 8px;
+  font: 400 11px/1.6 var(--sans);
+  color: var(--reader-faint);
+}
+
+.paperMeta span::before {
+  content: "· ";
+  color: var(--rule-strong);
+}

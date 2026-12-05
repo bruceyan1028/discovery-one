@@ -77,6 +77,17 @@ All notable changes are documented here. Format follows
   carry a relevance prior (≥0.9) so English AI research is never gated out.
   Rebuilt the views and the snapshot: 317 articles, papers back to 120,
   RoBlock's abstract clean and its 18-section body kept.
+- Papers get their own inclusion rules instead of a blanket "arXiv ⇒ AI"
+  prior: `app/papers.py` scores each paper from the arXiv API (primary
+  category, acceptance comment, journal reference) plus optional OpenAlex (citation
+  count, venue, retraction — historical papers only; fresh preprints are not
+  indexed yet), with the AI lexicon as a small bonus; retracted
+  works drop to zero. Relevance becomes `0.3 + 0.7 × quality`, and papers
+  pass the snapshot only at ≥0.55 (76 of 120 in the first run, venue-accepted
+  and vocabulary-matching papers kept). the generic relevance recompute skips arXiv rows so the score
+  is not flattened, and the worker runs the qualification daily
+  (`app.cli papers qualify`). Paper views show the acceptance venue and
+  citation count under the authors.
 - An AIHOT-style relevance gate decides what reaches the board: a lexicon +
   taxonomy pass (title hits weigh double, entities boost) auto-keeps obvious
   AI stories and auto-drops obvious general news, and only the ambiguous

@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **论文收录规则（2026-12-05）**：论文不再一刀切 0.9 先验——`app/papers.py` 用 arXiv API（主类别/录用 comment/journal_ref）与 OpenAlex（被引、venue、撤稿）算质量分（撤稿=0），相关性=0.3+0.7×质量，快照对论文用 0.55 门槛（首轮 120 → 76）；OpenAlex 仅作历史回填（新预印本未收录）；通用相关重算跳过 arXiv 行，worker 每日跑 `papers qualify`；论文页在作者下显示录用信息与被引数。参考：arxiv-sanity(-lite) 的预印本筛选、GSR 的 venue 分级、Good Papers 的评审式打分（未来可作 AI 评审层）。
 - **全文导航规则（2026-12-05）**：阅读视图左上角统一提供可收缩「目录」（pill → 浮动章节面板，当前章节高亮、点击跳转后收起、会话内记忆开合），由视图 payload 的 `toc` 驱动；论文标题补上锚点 id，`toc` 由渲染块生成，任何新视图提供 `toc` 即自动获得导航。
 - **摘要双语与插图尺寸（2026-12-05）**：论文 ABSTRACT 以中文译文为主、英文原文小字跟随（中英两种 arXiv 前缀均已清洗）；LaTeXML 的 li+p 重复段在视图构建时去重；图表按文档顺序穿插，图片尺寸收敛为 min(100%,560px)×min(420px,48vh)（essay 640/480），随视口与字号自适应。
 - **公式排版（2026-12-05）**：前端接入 KaTeX——`eq` 块按显示公式渲染（LaTeXML 合并单元格按 `$…$` 拆分逐条显示），论文段落与表格单元格里的行内 `$…$` 就地排版，无法解析的片段回退为原始 LaTeX。RoBlock 实测 10 条显示公式 + 94 处行内公式完成排版。

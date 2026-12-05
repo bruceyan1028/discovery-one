@@ -17,7 +17,6 @@ from .config import Settings
 from .db import Database
 from .model_settings import effective as effective_model
 from .model_settings import models as model_choices
-from .util import load_json
 
 FLOOR = 0.35          # what the snapshot keeps
 KEEP = 0.6            # rule score that needs no model check
@@ -102,23 +101,20 @@ def recompute(db: Database, settings: Settings, *, days: int = 30, use_llm: bool
     import time
 
     since = int(time.time() * 1000) - days * 86400000
+    # arXiv papers are scored by app/papers.py (venue + category + lexicon);
+    # excluding them here keeps a daily recompute from flattening that score
     rows = db.query(
         "SELECT s.signal_id, s.title, s.summary, s.topics, s.entities, "
         "src.url AS src_url, src.config AS src_config FROM signals s "
         "LEFT JOIN sources src ON src.source_id = s.source_id "
-        "WHERE s.published_at >= ?",
+        "WHERE s.published_at >= ? AND s.url NOT LIKE '%arxiv.org%'",
         (since,),
     )
     ambiguous: list[dict[str, Any]] = []
     kept = dropped = 0
     for row in rows:
         score = rule_score(row.get("title") or "", row.get("summary") or "", row.get("topics"), row.get("entities"))
-        # per-platform prior: an arXiv/paper feed is AI research by definition,
-        # whatever language its title is in
-        config = load_json(row.get("src_config"), {})
-        platform = str(config.get("platform") or "").strip() if isinstance(config, dict) else ""
-        if platform == "paper" or "arxiv.org" in str(row.get("src_url") or ""):
-            score = max(score, 0.9)
+
         if score >= KEEP:
             db.update("signals", {"signal_id": row["signal_id"]}, {"relevance": score})
             kept += 1

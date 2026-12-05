@@ -53,6 +53,14 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_papers(args: argparse.Namespace) -> int:
+    from .papers import qualify
+
+    db, settings = _db(args)
+    _print(qualify(db, settings, days=args.days, use_openalex=args.openalex))
+    return 0
+
+
 def cmd_relevance(args: argparse.Namespace) -> int:
     from .relevance import recompute
 
@@ -330,6 +338,13 @@ def build_parser() -> argparse.ArgumentParser:
     collect = sub.add_parser("collect", help="fetch enabled sources (network)")
     collect.add_argument("--source", action="append", help="only these source ids (repeatable)")
     collect.set_defaults(func=cmd_collect)
+
+    papers = sub.add_parser("papers", help="qualify arXiv papers (venue + citations + lexicon)")
+    papers_sub = papers.add_subparsers(dest="papers_command", required=True)
+    papers_qualify = papers_sub.add_parser("qualify", help="score papers and write their relevance")
+    papers_qualify.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    papers_qualify.add_argument("--openalex", action="store_true", help="also look up citations/venue (slow, historical papers)")
+    papers_qualify.set_defaults(func=cmd_papers)
 
     relevance = sub.add_parser("relevance", help="recompute AI relevance (lexicon + LLM gate)")
     relevance.add_argument("--no-llm", action="store_true", help="lexicon only, skip the model check")

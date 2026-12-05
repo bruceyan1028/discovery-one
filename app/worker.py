@@ -19,6 +19,7 @@ from .delivery.email import send_digest as send_email_digest
 from .delivery.errors import DeliveryError
 from .delivery.feishu import send_daily
 from .delivery.webhook import send_digest as send_webhook_digest
+from .papers import qualify as qualify_papers
 from .pipeline.collect import collect_all
 from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
@@ -75,6 +76,7 @@ def run_pipeline(
         stats["analyze"] = analyze_pending(db, settings)
         # the last two days pass the relevance gate so mixed feeds stay clean
         stats["relevance"] = recompute_relevance(db, settings, days=2)
+        stats["papers"] = qualify_papers(db, settings, days=2)
         stats["scoring"] = score_pending(db, settings)
         stats["reader"] = extract_pending(db, settings)
         stats["channels"] = recompute_channels(db)

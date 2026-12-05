@@ -106,7 +106,14 @@ export function SafelightApp() {
       const d = (e as CustomEvent<{ id: string }>).detail;
       if (!d?.id) return;
       setBoard(d.id);
-      if (d.id === "ov" || d.id === "ch") setSel("");
+      if (d.id === "ov" || d.id === "ch") {
+        // opening a board lands on its first real story
+        const first =
+          d.id === "ch"
+            ? arts?.find((a) => chans[0]?.items.includes(a.id))
+            : arts?.find((a) => a.cat === platformId);
+        setSel(d.id === "ch" ? (chans[0] ? (first?.id ?? "") : "") : (first?.id ?? ""));
+      }
       if (d.id === "ch") setChannelId(chans[0]?.id ?? CHANNELS[0].id);
     };
     addEventListener("safelight-nav", on);
@@ -121,7 +128,7 @@ export function SafelightApp() {
       if (!c) return;
       setBoard("ch");
       setChannelId(c.id);
-      setSel("");
+      setSel(arts?.find((a) => c.items.includes(a.id))?.id ?? "");
     };
     addEventListener("safelight-channel", on);
     return () => removeEventListener("safelight-channel", on);
@@ -134,7 +141,7 @@ export function SafelightApp() {
       if (!d?.id) return;
       setBoard("ov");
       setPlatformId(d.id);
-      setSel("");
+      setSel(arts?.find((a) => a.cat === d.id)?.id ?? "");
     };
     addEventListener("safelight-platform", on);
     return () => removeEventListener("safelight-platform", on);

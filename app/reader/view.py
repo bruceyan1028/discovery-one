@@ -181,6 +181,7 @@ def build_view(
 
     if kind == "paper":
         paper_body = body_policy("paper", summary, _paper_blocks(blocks, row["signal_id"]))
+        paper_info = analysis.get("paper") if isinstance(analysis.get("paper"), dict) else {}
         return {
             "kind": "paper",
             "logo": _logo(source),
@@ -191,6 +192,8 @@ def build_view(
             "affil": "",
             "abstract": summary,
             "abstractZh": clean_summary(str(analysis.get("summary_zh") or "")),
+            "acceptedNote": str((paper_info or {}).get("accepted") or "")[:160],
+            "citations": int((paper_info or {}).get("citations") or 0),
             "keywords": topics[:6],
             # the abstract already is the summary: a summary-only "body" repeats it
             "ai": {"points": strict_points},

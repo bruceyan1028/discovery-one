@@ -148,7 +148,7 @@ def seed_demo_signals(db: Database, *, refresh: bool = False, path: Path | None 
         text = f"{row['title']}\n{row.get('summary', '')}"
         base = tag_text(row["title"], row.get("summary", ""), taxonomy)
         # the lexicon pass also admits demo items into the relevance gate
-        relevance = max(0.5, float(base["relevance"]), rule_score(row["title"], row.get("summary", ""), base["topics"], base["entities"]))
+        relevance = max(0.6, float(base["relevance"]), rule_score(row["title"], row.get("summary", ""), base["topics"], base["entities"]))
         analysis = {"version": 1, "method": "demo", "regions": base["regions"], "llm": None, "summary_zh": ""}
         if _insert_ignore(
             db,

@@ -50,6 +50,9 @@ export type Paper = {
   abstract: string;
   /** the Chinese abstract (translated summary) when known */
   abstractZh?: string;
+  /** where the paper was accepted (arXiv comment / journal ref), when known */
+  acceptedNote?: string;
+  citations?: number;
   keywords?: string[];
   ai: Ai;
   body: PaperBlock[];

@@ -16,6 +16,7 @@ from typing import Any
 
 from .config import Settings
 from .db import Database
+from .papers import FLOOR as PAPER_FLOOR
 from .query import format_ms, list_channels, list_sources
 from .reader.platforms import clean_summary
 from .relevance import FLOOR as RELEVANCE_FLOOR
@@ -419,8 +420,10 @@ def build_snapshot(
         if not source:
             source = {"source_id": row["source_id"], "name": row.get("src_name") or ""}
         cat = _cat_for(source, row.get("content_type") or "article")
-        # the relevance gate: general news from mixed feeds never reaches the board
-        if float(row.get("relevance") or 0) < RELEVANCE_FLOOR:
+        # the relevance gate: general news from mixed feeds never reaches the
+        # board; papers use their own, stricter quality floor
+        floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
+        if float(row.get("relevance") or 0) < floor:
             continue
         if seen.get(cat, 0) >= per_cat:
             continue
