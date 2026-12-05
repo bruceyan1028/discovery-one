@@ -1,9 +1,10 @@
 import type { Essay } from "../../readerContent";
+import type { ReaderLang } from "../../lib/readerLang";
 import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
 
 /** The default reading view: 文章 and 公众号 share it — kicker, title, byline, AI summary, then the essay */
-export function EssayView({ v }: { v: Essay }) {
+export function EssayView({ v, lang }: { v: Essay; lang: ReaderLang }) {
   // the first paragraph takes the drop cap
   const firstP = v.blocks.findIndex((b) => b.t === "p");
   // published time and reading time are separate figures, never one string
@@ -18,7 +19,9 @@ export function EssayView({ v }: { v: Essay }) {
       {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
       <p className={r.deck}>{v.deck}</p>
       <div className={r.byline}>
-        <span className={r.avatar}>{v.initials}</span>
+        <span className={v.logo ? `${r.avatar} ${r.avatarLogo}` : r.avatar}>
+          {v.logo ? <img src={v.logo} alt="" /> : v.initials}
+        </span>
         <div>
           <div className={r.byName}>{v.author}</div>
           <div className={r.byMetaLine}>
@@ -36,7 +39,16 @@ export function EssayView({ v }: { v: Essay }) {
           if (b.t === "p") {
             return (
               <p key={`p${i}`} className={i === firstP ? r.lede : undefined}>
-                {b.text}
+                {lang === "orig" || !b.text_zh
+                  ? b.text
+                  : lang === "zh"
+                    ? b.text_zh
+                    : (
+                        <>
+                          {b.text_zh}
+                          <span className={r.zhSource}>{b.text}</span>
+                        </>
+                      )}
               </p>
             );
           }
@@ -44,14 +56,14 @@ export function EssayView({ v }: { v: Essay }) {
             return (
               <h2 key={b.id} id={b.id} className={r.h2}>
                 <span className={r.num}>{b.num}</span>
-                {b.title}
+                {lang !== "orig" && b.title_zh ? b.title_zh : b.title}
               </h2>
             );
           }
           if (b.t === "quote") {
             return (
               <blockquote key={`q${i}`} className={r.pull}>
-                {b.text}
+                {lang !== "orig" && b.text_zh ? b.text_zh : b.text}
               </blockquote>
             );
           }

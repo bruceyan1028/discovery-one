@@ -245,7 +245,9 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
       </div>
 
       <div className={s.sourceRow}>
-        <span className={s.channelChip}>{v.channel.slice(0, 1)}</span>
+        <span className={v.logo ? `${s.channelChip} ${s.channelChipLogo}` : s.channelChip}>
+          {v.logo ? <img src={v.logo} alt="" /> : v.channel.slice(0, 1)}
+        </span>
         <div>
           <div className={s.sourceName}>{v.channel}</div>
           <div className={s.sourceMeta}>{v.meta}</div>

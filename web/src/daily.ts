@@ -13,7 +13,7 @@ export const HOT: HotItem[] = [
 ];
 
 /** the words the cloud paints; they follow the day's themes */
-export type Keyword = { term: string; heat: number; delta: number };
+export type Keyword = { term: string; term_zh?: string; heat: number; delta: number };
 
 export const KEYWORDS: Keyword[] = [
   { term: '端侧模型', heat: 98, delta: 12 },

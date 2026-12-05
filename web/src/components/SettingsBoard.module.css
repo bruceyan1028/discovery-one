@@ -1123,3 +1123,17 @@
     width: 100%;
   }
 }
+
+/* a provider's real logo on a white rounded tile, in both themes */
+.markLogo {
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.markLogo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 3px;
+  box-sizing: border-box;
+}

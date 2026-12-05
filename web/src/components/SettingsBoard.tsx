@@ -280,8 +280,11 @@ export function SettingsBoard() {
           </div>
 
           <div className={s.banner}>
-            <span className={s.bannerMark} style={{ background: def.tone }}>
-              {def.mark}
+            <span
+              className={def.logo ? `${s.bannerMark} ${s.markLogo}` : s.bannerMark}
+              style={def.logo ? undefined : { background: def.tone }}
+            >
+              {def.logo ? <img src={def.logo} alt="" /> : def.mark}
             </span>
             <span className={s.bannerText}>
               <b>{def.name}</b> · <code>{def.model || "未选择模型"}</code>
@@ -320,8 +323,11 @@ export function SettingsBoard() {
               return (
                 <article key={p.id} className={p.enabled ? s.card : `${s.card} ${s.cardOff}`}>
                   <header className={s.cHead}>
-                    <span className={s.mark} style={{ background: p.tone }}>
-                      {p.mark}
+                    <span
+                      className={p.logo ? `${s.mark} ${s.markLogo}` : s.mark}
+                      style={p.logo ? undefined : { background: p.tone }}
+                    >
+                      {p.logo ? <img src={p.logo} alt="" /> : p.mark}
                     </span>
                     <span className={s.cName}>
                       {p.name}

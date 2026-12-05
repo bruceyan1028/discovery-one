@@ -401,7 +401,7 @@
   flex: none;
   width: 34px;
   height: 34px;
-  border-radius: 17px;
+  border-radius: 10px;
   background: var(--avatar);
   color: var(--ink-initials);
   font: 500 11px/34px var(--sans);
@@ -678,4 +678,26 @@
   height: 6px;
   border-radius: 2px;
   background: var(--accent);
+}
+
+/* the original paragraph under its translation, in 对照 mode */
+.zhSource {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.82em;
+  line-height: 1.6;
+  color: var(--reader-faint);
+}
+
+.avatarLogo {
+  overflow: hidden;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.avatarLogo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 3px;
+  box-sizing: border-box;
 }

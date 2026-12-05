@@ -7,6 +7,19 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Bodies are translated at extraction time, not on click: the extractor asks the
+  model for each foreign paragraph (candidates tried in order, Chinese
+  paragraphs skipped) and stores `text_zh` with the block, so the reader opens
+  already translated. A 对照 / 译文 / 原文 toggle in the reader bar switches
+  between the bilingual default (Chinese paragraph with the original under it),
+  Chinese only, and the original; the choice is remembered per browser. Google
+  Translate's unofficial endpoints and browser extensions are runtime-only and
+  were not used. The cloud's topic terms get Chinese labels the same way, with
+  a `data/keyword_zh.json` cache so each term is translated once.
+- Every reader surface now carries the source's real logo: the essay byline,
+  the thread and video author marks, the reading-bar tile, and the settings
+  page's provider marks (Anthropic/OpenAI/Gemini/DeepSeek) all render the logo
+  on a white rounded-square plate instead of the letter tile.
 - The daily board is event-level now: top stories merge duplicates from
   different outlets (same URL, title similarity ≥0.55, a shared model/number
   token with a shared long word for cross-language pairs such as

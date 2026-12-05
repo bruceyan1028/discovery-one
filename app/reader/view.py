@@ -8,7 +8,7 @@ from typing import Any
 
 from ..config import Settings
 from ..db import Database
-from ..safelight_snapshot import _cat_for, _mark, _tone
+from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, now_ms, truncate
 from .extract import extract, summary_blocks
 
@@ -49,6 +49,7 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
     out = []
     heading = 0
     for block in blocks:
+        zh = str(block.get("text_zh") or "")
         if block.get("t") == "h":
             heading += 1
             out.append(
@@ -57,24 +58,26 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
                     "id": f"{prefix}-{heading}",
                     "num": f"{heading:02d}",
                     "title": block.get("text") or "",
+                    "title_zh": zh,
                 }
             )
         elif block.get("t") == "quote":
-            out.append({"t": "quote", "text": block.get("text") or ""})
+            out.append({"t": "quote", "text": block.get("text") or "", "text_zh": zh})
         else:
-            out.append({"t": "p", "text": block.get("text") or ""})
+            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
     return out
 
 
 def _paper_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for block in blocks:
+        zh = str(block.get("text_zh") or "")
         if block.get("t") == "h":
-            out.append({"t": "h", "title": block.get("text") or ""})
+            out.append({"t": "h", "title": block.get("text") or "", "title_zh": zh})
         elif block.get("t") == "quote":
-            out.append({"t": "p", "text": block.get("text") or ""})
+            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
         else:
-            out.append({"t": "p", "text": block.get("text") or ""})
+            out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
     return out
 
 
@@ -117,6 +120,7 @@ def build_view(
     if kind == "paper":
         return {
             "kind": "paper",
+            "logo": _logo(source),
             "venue": name,
             "title": title,
             "titleZh": title_zh,
@@ -132,6 +136,7 @@ def build_view(
     if kind == "video":
         return {
             "kind": "video",
+            "logo": _logo(source),
             "channel": name,
             "title": title,
             "titleZh": title_zh,
@@ -146,6 +151,7 @@ def build_view(
     if kind == "podcast":
         return {
             "kind": "podcast",
+            "logo": _logo(source),
             "show": name,
             "title": title,
             "titleZh": title_zh,
@@ -160,6 +166,7 @@ def build_view(
     if kind == "thread":
         return {
             "kind": "thread",
+            "logo": _logo(source),
             "name": name,
             "handle": _handle(source, row.get("url") or ""),
             "ago": ago,
@@ -179,6 +186,7 @@ def build_view(
     if kind == "hn":
         return {
             "kind": "hn",
+            "logo": _logo(source),
             "by": name,
             "when": published,
             "points": "",
@@ -194,6 +202,7 @@ def build_view(
     if kind == "note":
         return {
             "kind": "note",
+            "logo": _logo(source),
             "author": name,
             "ago": ago,
             "titleZh": title_zh,
@@ -207,6 +216,7 @@ def build_view(
         }
     return {
         "kind": "essay",
+        "logo": _logo(source),
         "kicker": f"{'公众号' if cat == 'wechat' else '网页'} · {name}",
         "title": title,
         "titleZh": title_zh,
@@ -274,6 +284,16 @@ def ensure_view(
                 "extracted_at": now_ms(),
             },
         )
+
+    if not settings.demo_mode:
+        from .translate import translate_blocks
+
+        if translate_blocks(blocks, settings):
+            db.update(
+                "signals",
+                {"signal_id": signal_id},
+                {"body": json.dumps(blocks, ensure_ascii=False)},
+            )
 
     view = build_view(row, blocks, cat=cat, source=source, settings=settings)
     db.update(

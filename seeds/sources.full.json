@@ -54,7 +54,8 @@
     "config": {
       "content_type": "paper",
       "max_items": 30,
-      "logo": "logos/sources/arxiv-cs-ai.png"
+      "logo": "logos/sources/arxiv-cs-ai.png",
+      "platform": "paper"
     }
   },
   {

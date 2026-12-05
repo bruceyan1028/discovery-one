@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **正文翻译与阅读器 logo（2026-12-05）**：翻译放在正文提取环节（生产时）——按段调用模型（候选遍历、中文段跳过），`text_zh` 与正文块一起入库，阅读时零点击；阅读器顶栏提供「对照 / 译文 / 原文」切换（默认对照 = 中文段 + 下方原文），选择按浏览器记忆。词云术语同样机译并落 `data/keyword_zh.json` 缓存（一次一个词）。阅读器 byline、线程/视频作者头像、设置页 Anthropic/OpenAI/Gemini/DeepSeek 提供商图标全部换成真实 logo 的白色圆角方框；arXiv cs.AI 归入论文（库与种子同步）。
 - **事件级日报与双语标题（2026-12-05）**：日报榜以事件为主体——两级合并（同 URL / 标题相似度 0.55 / 跨语言「数字型号词 + 长实体词」规则，再交模型归组并严格校验覆盖，失败回退廉价簇），热点固定前五；打标提示词产出 `title_zh` 并遍历模型候选，存量 895 条标题已回填（466 条机译、中文原样保留）；快照对缓存视图叠加当前译名，阅读器标题改为中文主标题 + 英文原文副标题（修复空串使 `??` 不回退导致的无标题）。头像瓦片统一白色圆角方框底板，深浅色主题下黑底/黑字 logo 均可读。
 - **真实采集与六平台阅读器（2026-12-05）**：六个平台（网页/公众号/论文/视频/播客/X；HN 与小红书暂无订阅源）完成真实采集：RSS 直连 + YouTube/X API（本地转发代理 + 部署凭证），共 895 条；LLM 打标 100 条、双评分 60 条，频道重算、日报按真实条目重建，20 条合成 demo 信号移除。阅读器按平台吃真实正文：文章/公众号抽取正文，论文分节，X 显示原帖文本；视频/播客视图新增「简介/节目简介」块（来自描述与 show notes），位于 AI 摘要之前。
 - **源头像（2026-12-04）**：信源头像落到 `web/public/logos/sources/<source_id>.<ext>`（来自 AI-Signal prod 的 `source_image_assets`，缺的抓站点 favicon 补全），路径写入 `sources.config.logo` 并固化进两份 seeds；快照在信源行、文章卡片与日报评分榜 pill 三处携带 `logo`，无图时前端回退首字母。推送页三个渠道 Logo 改相对路径（原先绝对 `/logos/…` 在 `/app/` 下 404）。

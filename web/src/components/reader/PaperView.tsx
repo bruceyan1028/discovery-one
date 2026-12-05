@@ -1,23 +1,37 @@
 import type { Paper, PaperBlock } from "../../readerContent";
+import type { ReaderLang } from "../../lib/readerLang";
 import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
 import s from "./ReaderViews.module.css";
 
 /** one block of the paper, in whatever order the original had it */
-function Block({ b }: { b: PaperBlock }) {
+function Block({ b, lang }: { b: PaperBlock; lang: ReaderLang }) {
   switch (b.t) {
     case "p":
-      return <p className={s.pp}>{b.text}</p>;
+      return (
+        <p className={s.pp}>
+          {lang === "orig" || !b.text_zh
+            ? b.text
+            : lang === "zh"
+              ? b.text_zh
+              : (
+                  <>
+                    {b.text_zh}
+                    <span className={r.zhSource}>{b.text}</span>
+                  </>
+                )}
+        </p>
+      );
     case "h":
       return b.sub ? (
         <h3 className={s.pSub}>
           {b.num && <em>{b.num}</em>}
-          {b.title}
+          {lang !== "orig" && b.title_zh ? b.title_zh : b.title}
         </h3>
       ) : (
         <h2 id={b.id} className={`${r.h2} ${s.pH2}`}>
           {b.num && <span className={r.num}>{b.num}</span>}
-          {b.title}
+          {lang !== "orig" && b.title_zh ? b.title_zh : b.title}
         </h2>
       );
     case "eq":
@@ -72,7 +86,7 @@ function Block({ b }: { b: PaperBlock }) {
 }
 
 /** The paper view: venue, authors, abstract; the AI summary; then the paper's own body, block by block */
-export function PaperView({ v }: { v: Paper }) {
+export function PaperView({ v, lang }: { v: Paper; lang: ReaderLang }) {
   return (
     <>
       <div className={r.kicker}>{v.venue}</div>
@@ -96,7 +110,7 @@ export function PaperView({ v }: { v: Paper }) {
 
       <div className={s.paperBody}>
         {v.body.map((b, i) => (
-          <Block key={i} b={b} />
+          <Block key={i} b={b} lang={lang} />
         ))}
       </div>
 

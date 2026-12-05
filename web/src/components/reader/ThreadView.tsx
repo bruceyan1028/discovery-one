@@ -50,8 +50,8 @@ export function ThreadView({ v }: { v: Thread }) {
         {v.tweets.map((t, i) => (
           <article key={i} className={s.xTweet}>
             <div className={s.xRail}>
-              <span className={s.xAvatar} style={{ background: v.tone }}>
-                {v.name.slice(0, 1)}
+              <span className={v.logo ? `${s.xAvatar} ${s.xAvatarLogo}` : s.xAvatar} style={v.logo ? undefined : { background: v.tone }}>
+                {v.logo ? <img src={v.logo} alt="" /> : v.name.slice(0, 1)}
               </span>
               {i < v.tweets.length - 1 && <span className={s.xLine} />}
             </div>

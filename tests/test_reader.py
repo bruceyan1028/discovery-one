@@ -102,3 +102,41 @@ def test_snapshot_carries_the_view(seeded_db, tmp_path):
     snapshot = build_snapshot(seeded_db, settings)
     articles = {item["id"]: item for item in snapshot["articles"]}
     assert articles[row["signal_id"]]["view"]["kind"]
+
+
+def test_translate_blocks_fills_chinese_and_skips_chinese(monkeypatch, tmp_path):
+    from app import llm
+    from app.reader.translate import translate_blocks
+    from tests.conftest import make_settings
+
+    settings = make_settings(tmp_path, llm_base_url="http://llm.local", llm_model="first,second")
+
+    calls = {"models": []}
+
+    def fake(messages, settings, *, model=None, **kwargs):
+        calls["models"].append(model)
+        if model == "first":
+            return None  # the first candidate fails; the second answers
+        return {"translations": {"0": "第一段中文", "1": "第三段中文"}}
+
+    monkeypatch.setattr(llm, "complete_json", fake)
+    blocks = [
+        {"t": "p", "text": "First English paragraph about AI"},
+        {"t": "p", "text": "这段本来就是中文，不需要翻译"},
+        {"t": "p", "text": "Third English paragraph"},
+    ]
+    assert translate_blocks(blocks, settings) is True
+    assert blocks[0]["text_zh"] == "第一段中文"
+    assert "text_zh" not in blocks[1]
+    assert blocks[2]["text_zh"] == "第三段中文"
+    assert calls["models"][0] == "first" and calls["models"][-1] == "second"
+
+
+def test_translate_blocks_noop_without_model(tmp_path):
+    from app.reader.translate import translate_blocks
+    from tests.conftest import make_settings
+
+    settings = make_settings(tmp_path, llm_base_url="", llm_model="")
+    blocks = [{"t": "p", "text": "English text"}]
+    assert translate_blocks(blocks, settings) is False
+    assert "text_zh" not in blocks[0]

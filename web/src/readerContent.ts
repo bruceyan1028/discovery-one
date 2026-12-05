@@ -6,13 +6,14 @@ export type Ai = { points: string[]; foot?: string };
 export type Toc = { id: string; num: string; label: string };
 
 export type Block =
-  | { t: "p"; text: string }
-  | { t: "h"; id: string; num: string; title: string }
-  | { t: "quote"; text: string }
+  | { t: "p"; text: string; text_zh?: string }
+  | { t: "h"; id: string; num: string; title: string; title_zh?: string }
+  | { t: "quote"; text: string; text_zh?: string }
   | { t: "sheet"; frames: { n: number; bg: string }[]; caption: string };
 
 export type Essay = {
   kind: "essay";
+  logo?: string | null;
   kicker: string;
   title: string;
   titleZh?: string;
@@ -29,8 +30,8 @@ export type Essay = {
 
 /* papers keep whatever structure the original has: sections, subsections, equations, figures, tables, lists */
 export type PaperBlock =
-  | { t: "p"; text: string }
-  | { t: "h"; id?: string; num?: string; title: string; sub?: boolean }
+  | { t: "p"; text: string; text_zh?: string }
+  | { t: "h"; id?: string; num?: string; title: string; title_zh?: string; sub?: boolean }
   | { t: "eq"; text: string; num?: string }
   | { t: "fig"; bg: string; caption: string }
   | { t: "table"; head: string[]; rows: string[][]; caption: string }
@@ -38,6 +39,7 @@ export type PaperBlock =
 
 export type Paper = {
   kind: "paper";
+  logo?: string | null;
   venue: string;
   title: string;
   titleZh?: string;
@@ -53,6 +55,7 @@ export type Paper = {
 
 export type Video = {
   kind: "video";
+  logo?: string | null;
   channel: string;
   title: string;
   titleZh?: string;
@@ -68,6 +71,7 @@ export type Video = {
 
 export type Podcast = {
   kind: "podcast";
+  logo?: string | null;
   show: string;
   title: string;
   titleZh?: string;
@@ -95,6 +99,7 @@ export type Tweet = {
 
 export type Thread = {
   kind: "thread";
+  logo?: string | null;
   name: string;
   handle: string;
   ago: string;
@@ -111,6 +116,7 @@ export type Thread = {
 /* Hacker News: the submission's own text, then the AI summary and a pick of the comments */
 export type Hn = {
   kind: "hn";
+  logo?: string | null;
   by: string;
   when: string;
   points: string;
@@ -127,6 +133,7 @@ export type Hn = {
 /* 小红书: image notes and video notes */
 export type Note = {
   kind: "note";
+  logo?: string | null;
   author: string;
   ago: string;
   titleZh?: string;
@@ -1302,7 +1309,10 @@ function finishPaper(a: Article, p: PaperDraft): Paper {
 export function buildView(a: Article): View {
   // the pipeline's extracted body wins when the snapshot carried one
   const live = liveView(a.id);
-  if (live) return live as View;
+  if (live) {
+    const v = live as View & { logo?: string | null };
+    return (v.logo ? v : { ...v, logo: a.logo ?? null }) as View;
+  }
   const raw = ((): View => {
     switch (a.cat) {
       case "article":
@@ -1323,5 +1333,7 @@ export function buildView(a: Article): View {
     }
   })();
   const zh = zhTitle(a.id);
-  return zh ? { ...raw, titleZh: zh } : raw;
+  const withTitle = zh ? { ...raw, titleZh: zh } : raw;
+  const logo = (withTitle as { logo?: string | null }).logo ?? a.logo ?? null;
+  return { ...withTitle, logo } as View;
 }

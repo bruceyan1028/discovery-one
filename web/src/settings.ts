@@ -8,6 +8,8 @@ export type Provider = {
   name: string;
   mark: string;
   tone: string;
+  /** the provider's real logo under public/logos */
+  logo?: string;
   kind: string;
   enabled: boolean;
   baseUrl: string;
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
       name: "Anthropic",
       mark: "A",
       tone: "#d97757",
+      logo: "logos/anthropic.svg",
       kind: "Claude API",
       enabled: true,
       baseUrl: "https://api.anthropic.com",
@@ -63,6 +66,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
       name: "OpenAI",
       mark: "O",
       tone: "#111111",
+      logo: "logos/providers/openai.png",
       kind: "Responses API",
       enabled: true,
       baseUrl: "https://api.openai.com/v1",
@@ -74,6 +78,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
       name: "Google Gemini",
       mark: "G",
       tone: "#4285f4",
+      logo: "logos/providers/gemini.svg",
       kind: "Generative Language",
       enabled: false,
       baseUrl: "https://generativelanguage.googleapis.com/v1beta",
@@ -85,6 +90,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
       name: "DeepSeek",
       mark: "D",
       tone: "#4d6bfe",
+      logo: "logos/providers/deepseek.png",
       kind: "OpenAI 兼容",
       enabled: false,
       baseUrl: "https://api.deepseek.com/v1",

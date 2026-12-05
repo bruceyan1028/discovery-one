@@ -182,7 +182,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const keywords = useMemo<Keyword[]>(
     () =>
       live?.keywords?.length
-        ? live.keywords.map((k) => ({ term: k.term, heat: k.heat, delta: k.delta }))
+        ? live.keywords.map((k) => ({ term: k.term_zh || k.term, heat: k.heat, delta: k.delta }))
         : rotate(KEYWORDS, offset),
     [live, offset],
   );

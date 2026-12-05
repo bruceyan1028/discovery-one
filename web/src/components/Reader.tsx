@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { findArticle, originalHref } from "../library";
 import { buildView, type View } from "../readerContent";
+import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
 import { EssayView } from "./reader/EssayView";
 import { HnView } from "./reader/HnView";
 import { NoteView } from "./reader/NoteView";
@@ -66,6 +67,15 @@ function ReaderBody({
   const pct = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState<string>(v.toc[0]?.id ?? "");
   const [tocOpen, setTocOpen] = useState(tocMem);
+  const [lang, setLang] = useState<ReaderLang>(loadReaderLang);
+  const hasZh =
+    (v.kind === "essay" && v.blocks.some((b) => ("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh))) ||
+    (v.kind === "paper" && v.body.some((b) => ("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh)));
+  const cycleLang = () => {
+    const next: ReaderLang = lang === "both" ? "zh" : lang === "zh" ? "orig" : "both";
+    saveReaderLang(next);
+    setLang(next);
+  };
   const [scale, setScale] = useState(() => {
     try {
       const x = Number(localStorage.getItem(SCALE_KEY));
@@ -177,6 +187,17 @@ function ReaderBody({
             </span>
             <span className={s.hint}>read</span>
             <span className={s.sep} />
+            {hasZh && (
+              <button
+                type="button"
+                className={s.size}
+                aria-label={`语言显示：${LANG_LABEL[lang]}（点击切换）`}
+                title="中英对照 / 仅译文 / 仅原文"
+                onClick={cycleLang}
+              >
+                {LANG_LABEL[lang]}
+              </button>
+            )}
             <button
               type="button"
               className={s.size}
@@ -222,8 +243,8 @@ function ReaderBody({
           )}
 
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
-            {v.kind === "essay" && <EssayView v={v} />}
-            {v.kind === "paper" && <PaperView v={v} />}
+            {v.kind === "essay" && <EssayView v={v} lang={lang} />}
+            {v.kind === "paper" && <PaperView v={v} lang={lang} />}
             {v.kind === "video" && <VideoView v={v} id={aid} />}
             {v.kind === "podcast" && <PodcastView v={v} id={aid} />}
             {v.kind === "thread" && <ThreadView v={v} />}

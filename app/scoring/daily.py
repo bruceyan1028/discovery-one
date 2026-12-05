@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
 from typing import Any
 
 from .. import llm
@@ -26,7 +29,7 @@ def build_daily_payload(
         "date": date or day_key(start, settings.tz),
         "demo": bool(settings.demo_mode and not effective_model(settings)["enabled"]),
         "hot": heat.hot_clusters(db, settings, limit=5, min_participants=1),
-        "keywords": _keywords(db, start, end),
+        "keywords": _keywords(db, settings, start, end),
         "top": _top(db, settings, start, end),
         "stocks": [],
     }
@@ -185,8 +188,55 @@ def _top(
     return out[:limit]
 
 
+_KEYWORD_CACHE = "keyword_zh.json"
+
+
+def _keyword_translations(terms: list[str], settings: Settings) -> dict[str, str]:
+    """Chinese labels for the cloud terms, translated once and cached on disk."""
+    path = Path(settings.data_dir) / _KEYWORD_CACHE
+    cache: dict[str, str] = {}
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            cache = {str(k): str(v) for k, v in loaded.items() if v}
+    except (OSError, ValueError):
+        cache = {}
+    pending = [t for t in terms if t and t not in cache and re.search(r"[A-Za-z]", t)]
+    if not pending or not effective_model(settings)["enabled"]:
+        return cache
+    lines = [f"{i}. {term}" for i, term in enumerate(pending)]
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Translate these topic and company names into natural Chinese as used in AI "
+                "industry news (NVIDIA -> 英伟达, Meta -> Meta). Keep product names in their "
+                'usual form. Return strict JSON {"terms": {"0": "中文", "1": "..."}} covering every index.'
+            ),
+        },
+        {"role": "user", "content": "\n".join(lines)},
+    ]
+    for model_name in model_choices(settings):
+        parsed = llm.complete_json(
+            messages, settings, temperature=0, max_tokens=800, timeout=60, model=model_name
+        )
+        raw = (parsed or {}).get("terms")
+        if isinstance(raw, dict):
+            for idx, term in enumerate(pending):
+                zh = str(raw.get(str(idx)) or "").strip()
+                if zh:
+                    cache[term] = zh[:60]
+            break
+    try:
+        path.write_text(json.dumps(cache, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return cache
+
+
 def _keywords(
     db: Database,
+    settings: Settings,
     start: int,
     end: int,
     limit: int = 18,
@@ -221,4 +271,8 @@ def _keywords(
         for term, value in counts.items()
     ]
     out.sort(key=lambda item: (item["heat"], item["delta"]), reverse=True)
-    return out[:limit]
+    top = out[:limit]
+    translations = _keyword_translations([item["term"] for item in top], settings)
+    for item in top:
+        item["term_zh"] = translations.get(item["term"], "")
+    return top
