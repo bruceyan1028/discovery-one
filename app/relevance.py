@@ -17,6 +17,7 @@ from .config import Settings
 from .db import Database
 from .model_settings import effective as effective_model
 from .model_settings import models as model_choices
+from .util import load_json
 
 FLOOR = 0.35          # what the snapshot keeps
 KEEP = 0.6            # rule score that needs no model check
@@ -31,6 +32,10 @@ STRONG = [
     "英伟达", "nvidia", "openai", "anthropic", "deepseek", "qwen", "gemini",
     "claude", "gpt", "llm", "aigc", "rag", "transformer", "diffusion", "agent",
     "阶跃", "智谱", "通义", "文心", "豆包", "kimi", "商汤", "科大讯飞", "月之暗面",
+    "neural", "deep learning", "machine learning", "embedding", "recommender",
+    "recommendation system", "fine-tun", "large language model", "generative",
+    "transformer", "diffusion model", "reinforcement learning", "inference",
+    "computer vision", "speech recognition", "foundation model", "text-to-image",
 ]
 # broad words that only hint at AI and never decide alone
 WEAK = ["智能", "模型", "算法", "机器人", "自动化", "数据"]
@@ -98,13 +103,22 @@ def recompute(db: Database, settings: Settings, *, days: int = 30, use_llm: bool
 
     since = int(time.time() * 1000) - days * 86400000
     rows = db.query(
-        "SELECT signal_id, title, summary, topics, entities FROM signals WHERE published_at >= ?",
+        "SELECT s.signal_id, s.title, s.summary, s.topics, s.entities, "
+        "src.url AS src_url, src.config AS src_config FROM signals s "
+        "LEFT JOIN sources src ON src.source_id = s.source_id "
+        "WHERE s.published_at >= ?",
         (since,),
     )
     ambiguous: list[dict[str, Any]] = []
     kept = dropped = 0
     for row in rows:
         score = rule_score(row.get("title") or "", row.get("summary") or "", row.get("topics"), row.get("entities"))
+        # per-platform prior: an arXiv/paper feed is AI research by definition,
+        # whatever language its title is in
+        config = load_json(row.get("src_config"), {})
+        platform = str(config.get("platform") or "").strip() if isinstance(config, dict) else ""
+        if platform == "paper" or "arxiv.org" in str(row.get("src_url") or ""):
+            score = max(score, 0.9)
         if score >= KEEP:
             db.update("signals", {"signal_id": row["signal_id"]}, {"relevance": score})
             kept += 1

@@ -17,6 +17,7 @@ from typing import Any
 from .config import Settings
 from .db import Database
 from .query import format_ms, list_channels, list_sources
+from .reader.platforms import clean_summary
 from .relevance import FLOOR as RELEVANCE_FLOOR
 from .util import load_json
 
@@ -235,7 +236,7 @@ def _article(
         "age": round(age_hours, 1),
         "title": row.get("title") or "",
         "title_zh": str(analysis.get("title_zh") or ""),
-        "summary": row.get("summary") or "",
+        "summary": clean_summary(row.get("summary") or ""),
         "unread": True,
         "url": row.get("url") or "",
         "published_at": format_ms(published, settings.tz),

@@ -11,6 +11,7 @@ from ..db import Database
 from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, now_ms, truncate
 from .extract import extract, summary_blocks
+from .platforms import body_policy, clean_summary
 
 VIEW_KINDS = {
     "article": "essay",
@@ -125,7 +126,7 @@ def build_view(
     if not isinstance(analysis, dict):
         analysis = {}
     title = row.get("title") or ""
-    summary = row.get("summary") or ""
+    summary = clean_summary(row.get("summary") or "")
     title_zh = str(analysis.get("title_zh") or "")
     name = str(source.get("name") or row.get("source_id") or "")
     published = format_ms(int(row.get("published_at") or 0), settings.tz)
@@ -133,6 +134,8 @@ def build_view(
     ago = f"{max(1, age_ms // 3600000)} 小时前"
     chars = sum(len(str(block.get("text") or "")) for block in blocks)
     minutes = max(1, round(chars / 500)) if chars else 3
+    raw_points = analysis.get("ai_points") or analysis.get("points") or []
+    strict_points = [str(point)[:90] for point in raw_points[:3]] if isinstance(raw_points, list) else []
     ai = {"points": _points(analysis, summary)}
     topics = [str(item.get("label") or item.get("id") or "") for item in load_json(row.get("topics"), []) if item]
     kind = VIEW_KINDS.get(cat, "essay")
@@ -144,12 +147,13 @@ def build_view(
             "venue": name,
             "title": title,
             "titleZh": title_zh,
-            "authors": name,
+            "authors": "",
             "affil": "",
             "abstract": summary,
             "keywords": topics[:6],
-            "ai": ai,
-            "body": _paper_blocks(blocks),
+            # the abstract already is the summary: a summary-only "body" repeats it
+            "ai": {"points": strict_points},
+            "body": body_policy("paper", summary, _paper_blocks(blocks)),
             "toc": _toc(blocks, row["signal_id"]),
             "refs": [],
         }
@@ -237,8 +241,6 @@ def build_view(
     summary_only = _summary_only(blocks, summary)
     # the deck already carries the summary: only real AI points earn a 摘要 box
     # (otherwise it would repeat the deck, untranslated)
-    real_points = analysis.get("ai_points") or analysis.get("points") or []
-    points = [str(point)[:90] for point in real_points[:3]] if isinstance(real_points, list) else []
     return {
         "kind": "essay",
         "logo": _logo(source),
@@ -250,7 +252,7 @@ def build_view(
         "initials": _mark(name),
         "author": name,
         "meta": f"{ago} · 约 {minutes} 分钟",
-        "ai": {"points": points},
+        "ai": {"points": strict_points},
         "blocks": _essay_blocks(blocks, row["signal_id"]),
         "toc": _toc(blocks, row["signal_id"]),
         "filed": topics[:6] or [name],

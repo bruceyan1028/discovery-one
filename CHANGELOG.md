@@ -22,6 +22,16 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- Per-platform text rules live in one place (`app/reader/platforms.py`) and
+  run on the path every new item takes: feed chrome is stripped from summaries
+  (arXiv `arXiv:… Announce Type: … Abstract:` prefixes, HTML, "The post …
+  appeared first on …", read-more tails, 作者/编辑 bylines), and platform
+  policies decide the body — a paper body that merely repeats its abstract is
+  dropped, paper authors are no longer a fixed placeholder, and paper views
+  only show an AI-summary box for real AI points. Papers (arXiv feeds) also
+  carry a relevance prior (≥0.9) so English AI research is never gated out.
+  Rebuilt the views and the snapshot: 317 articles, papers back to 120,
+  RoBlock's abstract clean and its 18-section body kept.
 - An AIHOT-style relevance gate decides what reaches the board: a lexicon +
   taxonomy pass (title hits weigh double, entities boost) auto-keeps obvious
   AI stories and auto-drops obvious general news, and only the ambiguous

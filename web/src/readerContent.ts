@@ -1155,7 +1155,7 @@ const paperFallback = (a: Article): PaperDraft => ({
   kind: "paper",
   venue: `${a.source} · ${relTime(a.age)}`,
   title: a.title,
-  authors: "作者信息见原文",
+  authors: "",
   abstract: a.summary,
   ai: { points: [], foot: GUIDE },
   body: [],

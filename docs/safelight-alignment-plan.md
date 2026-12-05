@@ -317,6 +317,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 
 - **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **按平台的正文规则（2026-12-05）**：新增 `app/reader/platforms.py`——所有平台共用的清洗（HTML、arXiv Announce 前缀、「The post … appeared first on …」、阅读更多尾巴、作者/编辑署名）与平台策略（论文正文若只是摘要的重复则丢弃；作者不再用固定占位；论文只在真实 ai_points 时显示 AI 摘要）。规则位于采集→视图构建的公共路径，后续新条目自动生效；论文/arXiv 源在相关性重算中有 ≥0.9 先验。重建后快照 317 条（论文 120 条回归），RoBlock 摘要干净、正文 18 节保留。
 - **相关性门控（2026-12-05）**：参考 AIHOT 的分级门槛——`app/relevance.py` 两段式：词表+实体预筛（标题权重翻倍）自动保留 AI 新闻、自动剔除普通商业/消费新闻，仅 0.15–0.6 的灰区交模型判 0–1；结果写 `signals.relevance`，快照只保留 ≥0.35（demo 种子下限 0.5）。`app.cli relevance` 可重算。修复了混合资讯源（如钛媒体）非 AI 条目混入看板的问题。
 - **重复与受限页面（2026-12-05）**：平台/频道页签切换清空阅读器（不再回落到演示文章）；副标题仅在译名与原文不同时显示；essay 的 deck 改用 `analysis.summary_zh`（全量回填），AI 摘要框只在存在真实 ai_points 时出现，摘要页不再复述 deck；仅能拿到 feed 摘要的页面（如 Cloudflare 403 的 MarkTechPost）在 deck 下注明「抓取受限，以下为摘要」。
 - **正文图片（2026-12-05）**：抽取器保留正文图片块（figure/懒加载 data-src/独立图片，跳过 icon/像素/data URI，单篇上限 12），essay 阅读视图以圆角 figure 懒加载渲染并带 no-referrer；不引入视觉模型，成本只有带宽。参考 Folo：`packages/readability` 抽取 + ProxiedImage/统一 referer 代理（v0.3.8）+ blurhash 占位；本项目当前直链不代理，后续如需反盗链再加本地 /api/media 缓存代理。列表时间戳加 margin-left:auto 兜底右对齐。

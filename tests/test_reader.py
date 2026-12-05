@@ -192,3 +192,24 @@ def test_html_to_blocks_filters_qr_ads_and_trailing_images():
     )
     imgs = [b for b in html_to_blocks(html, base="https://example.com/post/1") if b["t"] == "img"]
     assert [b["src"] for b in imgs] == ["https://example.com/img/content.jpg"]
+
+
+def test_clean_summary_strips_feed_chrome():
+    from app.reader.platforms import clean_summary
+
+    raw = (
+        "arXiv:2612.04890v1 Announce Type: new Abstract: Modern systems rely on <b>scaling</b> "
+        "model capacity. The post RoBlock appeared first on MarkTechPost."
+    )
+    cleaned = clean_summary(raw)
+    assert cleaned.startswith("Modern systems rely on scaling")
+    assert "Announce Type" not in cleaned and "<b>" not in cleaned and "appeared first" not in cleaned
+
+
+def test_paper_body_that_repeats_the_abstract_is_dropped():
+    from app.reader.platforms import body_policy
+
+    abstract = "Modern recommender systems rely on scaling model capacity to improve performance."
+    blocks = [{"t": "p", "text": abstract}]
+    assert body_policy("paper", abstract, blocks) == []
+    assert body_policy("paper", abstract, [{"t": "p", "text": "A genuinely different section about experiments."}])
