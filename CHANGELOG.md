@@ -7,6 +7,19 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Every stored signal now has a body: a full pass filled 562 missing ones
+  (article kinds fetched with an 8-way pool and the slow Jina fallback capped;
+  video/podcast/thread items take their own summary as the body), translated
+  the lot (488 bodies gained translations) and rebuilt 575 views — the
+  snapshot carries 420 real views across all five kinds, each with its source
+  logo. The pipeline itself no longer page-fetches non-article kinds and
+  extracts up to 120 bodies a day instead of 40.
+- The daily word cloud auto-scales: the layout re-runs at larger sizes while
+  every word still fits, so short translated terms fill the panel instead of
+  collapsing into a small cluster in the middle.
+- The reading column stays blank until a real story is clicked; the demo
+  "Slow light" essay is no longer used as a default selection (board and
+  platform switches no longer auto-open the first item).
 - Bodies are translated at extraction time, not on click: the extractor asks the
   model for each foreign paragraph (candidates tried in order, Chinese
   paragraphs skipped) and stores `text_zh` with the block, so the reader opens

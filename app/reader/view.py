@@ -268,7 +268,9 @@ def ensure_view(
     cat = _cat_for(source, row.get("content_type") or "article")
     blocks = load_json(row.get("body"), [])
     if not isinstance(blocks, list) or not blocks:
-        if settings.demo_mode or not row.get("url"):
+        # videos, podcasts, posts and HN threads have no article page to pull:
+        # their own summary is the body
+        if settings.demo_mode or not row.get("url") or cat in {"video", "podcast", "x", "xhs", "hn"}:
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
         else:
@@ -308,7 +310,7 @@ def extract_pending(
     db: Database,
     settings: Settings,
     *,
-    limit: int = 40,
+    limit: int = 120,
     days: int = 7,
 ) -> dict[str, Any]:
     since = now_ms() - days * 86400000

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ARTICLES, CATS, type Article, type CatId } from "../articles";
-import { CHANNELS, CHANNEL_ARTICLES } from "../channels";
+import { CATS, type Article, type CatId } from "../articles";
+import { CHANNELS } from "../channels";
 import { createInteractive } from "../lib/interactive";
 import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
@@ -25,13 +25,11 @@ import { SourcesBoard } from "./SourcesBoard";
 import { Tip } from "./Tip";
 import s from "./SafelightApp.module.css";
 
-/** the first story of a board, so switching boards lands on something readable */
-const FIRST = { ov: "a1", ch: CHANNELS[0].items[0] } as const;
-
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
 export function SafelightApp() {
   const root = useRef<HTMLDivElement>(null);
-  const [sel, setSel] = useState("a1");
+  // nothing is open until a real story is clicked: the reading column stays blank
+  const [sel, setSel] = useState("");
   const [board, setBoard] = useState("daily");
   const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
   const [platformId, setPlatformId] = useState<CatId>("article");
@@ -55,7 +53,6 @@ export function SafelightApp() {
       setGroups(toGroups(snap));
       setIntros(toIntros(snap));
       if (snap.channels[0]) setChannelId(snap.channels[0].id);
-      if (items[0]) setSel(items[0].id);
     });
     return () => {
       alive = false;
@@ -109,12 +106,7 @@ export function SafelightApp() {
       const d = (e as CustomEvent<{ id: string }>).detail;
       if (!d?.id) return;
       setBoard(d.id);
-      if (d.id === "ov" || d.id === "ch") {
-        const src = arts ?? (d.id === "ch" ? CHANNEL_ARTICLES : ARTICLES);
-        const first =
-          d.id === "ch" ? src.find((a) => chans[0]?.items.includes(a.id)) : src[0];
-        setSel(first?.id ?? FIRST[d.id as keyof typeof FIRST]);
-      }
+      if (d.id === "ov" || d.id === "ch") setSel("");
       if (d.id === "ch") setChannelId(chans[0]?.id ?? CHANNELS[0].id);
     };
     addEventListener("safelight-nav", on);
@@ -129,9 +121,7 @@ export function SafelightApp() {
       if (!c) return;
       setBoard("ch");
       setChannelId(c.id);
-      const src = arts ?? CHANNEL_ARTICLES;
-      const first = src.find((a) => c.items.includes(a.id));
-      if (first) setSel(first.id);
+      setSel("");
     };
     addEventListener("safelight-channel", on);
     return () => removeEventListener("safelight-channel", on);
@@ -144,9 +134,7 @@ export function SafelightApp() {
       if (!d?.id) return;
       setBoard("ov");
       setPlatformId(d.id);
-      const src = arts ?? ARTICLES;
-      const first = src.find((a) => a.cat === d.id);
-      if (first) setSel(first.id);
+      setSel("");
     };
     addEventListener("safelight-platform", on);
     return () => removeEventListener("safelight-platform", on);
@@ -182,7 +170,7 @@ export function SafelightApp() {
             selected={sel}
             onOpen={setSel}
           />
-          <Reader id={sel} />
+          {sel ? <Reader id={sel} /> : <div className={s.emptyReader} aria-hidden />}
         </>
       ) : (
         <BoardPlaceholder id={board} />

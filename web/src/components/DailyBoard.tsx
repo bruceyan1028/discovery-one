@@ -30,41 +30,61 @@ const rotate = <T,>(arr: T[], k: number): T[] => {
   return arr.slice(s).concat(arr.slice(0, s));
 };
 
-/** Lay the words out inside w × h: biggest first, each tried on an outward spiral until it fits without touching another */
+/** Lay the words out inside w × h: biggest first, each tried on an outward spiral until it fits without touching another.
+    The first pass fixes the cloud's pose; the following passes scale every word up while they all still fit, so
+    short translated terms fill the area instead of leaving a small cluster in the middle. */
 function layout(list: Keyword[], w: number, h: number): Placed[] {
   if (w < 80 || h < 80) return [];
-  const out: Placed[] = [];
-  const boxes: { l: number; t: number; r: number; b: number }[] = [];
-  const cx = w / 2;
-  const cy = h / 2;
-  const pad = 5;
-  const sorted = [...list].sort((a, b) => b.heat - a.heat);
   const base = Math.min(w, h);
-  for (const hot of sorted) {
-    const size = Math.round(Math.max(11, base * (0.05 + (hot.heat / 100) * 0.1)));
-    const tw = hot.term.length * size * (/[一-龥]/.test(hot.term) ? 1.0 : 0.62);
-    const th = size * 1.15;
-    for (const rot of hot.heat < 60 && out.length > 5 ? [false, true] : [false]) {
-      const bw = rot ? th : tw;
-      const bh = rot ? tw : th;
+  const sorted = [...list].sort((a, b) => b.heat - a.heat);
+
+  const attempt = (factor: number): { out: Placed[]; fill: number } | null => {
+    const out: Placed[] = [];
+    const boxes: { l: number; t: number; r: number; b: number }[] = [];
+    const cx = w / 2;
+    const cy = h / 2;
+    const pad = 5;
+    for (const hot of sorted) {
+      const size = Math.round(Math.min(base * 0.42, Math.max(11, base * (0.05 + (hot.heat / 100) * 0.1) * factor)));
+      const tw = hot.term.length * size * (/[一-龥]/.test(hot.term) ? 1.0 : 0.62);
+      const th = size * 1.15;
       let placed = false;
-      for (let i = 0; i < 700 && !placed; i++) {
-        const ang = i * 0.37;
-        const rad = 2.4 * i * 0.55;
-        // an ellipse that follows the area's own proportions, so the cloud fills a wide or a tall region alike
-        const x = cx + Math.cos(ang) * rad * (w / h > 1 ? w / h : 1) - bw / 2;
-        const y = cy + Math.sin(ang) * rad * (h / w > 1 ? h / w : 1) - bh / 2;
-        if (x < 4 || y < 4 || x + bw > w - 4 || y + bh > h - 4) continue;
-        const hit = boxes.some((b) => x < b.r + pad && x + bw + pad > b.l && y < b.b + pad && y + bh + pad > b.t);
-        if (hit) continue;
-        boxes.push({ l: x, t: y, r: x + bw, b: y + bh });
-        out.push({ term: hot.term, x, y, size, heat: hot.heat, delta: hot.delta, rot });
-        placed = true;
+      for (const rot of hot.heat < 60 && out.length > 5 ? [false, true] : [false]) {
+        const bw = rot ? th : tw;
+        const bh = rot ? tw : th;
+        for (let i = 0; i < 900 && !placed; i++) {
+          const ang = i * 0.37;
+          const rad = 2.4 * i * 0.55;
+          // an ellipse that follows the area's own proportions, so the cloud fills a wide or a tall region alike
+          const x = cx + Math.cos(ang) * rad * (w / h > 1 ? w / h : 1) - bw / 2;
+          const y = cy + Math.sin(ang) * rad * (h / w > 1 ? h / w : 1) - bh / 2;
+          if (x < 4 || y < 4 || x + bw > w - 4 || y + bh > h - 4) continue;
+          const hit = boxes.some((b) => x < b.r + pad && x + bw + pad > b.l && y < b.b + pad && y + bh + pad > b.t);
+          if (hit) continue;
+          boxes.push({ l: x, t: y, r: x + bw, b: y + bh });
+          out.push({ term: hot.term, x, y, size, heat: hot.heat, delta: hot.delta, rot });
+          placed = true;
+        }
+        if (placed) break;
       }
-      if (placed) break;
+      if (!placed) return null; // a bigger pass must not drop words
     }
+    const l = Math.min(...boxes.map((b) => b.l));
+    const t = Math.min(...boxes.map((b) => b.t));
+    const r = Math.max(...boxes.map((b) => b.r));
+    const b = Math.max(...boxes.map((b) => b.b));
+    return { out, fill: ((r - l) * (b - t)) / (w * h) };
+  };
+
+  let best = attempt(1) ?? { out: [], fill: 0 };
+  let factor = 1;
+  for (let i = 0; i < 12; i++) {
+    const next = attempt((factor *= 1.16));
+    if (!next) break;
+    best = next;
+    if (best.fill >= 0.86) break;
   }
-  return out;
+  return best.out;
 }
 
 function Spark({ data, up }: { data: number[]; up: boolean }) {

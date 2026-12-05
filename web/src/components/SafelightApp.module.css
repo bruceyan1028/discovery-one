@@ -22,3 +22,9 @@
     padding: 12px;
   }
 }
+
+/* the reading column before anything is opened: blank, no placeholder essay */
+.emptyReader {
+  flex: 1 1 0;
+  min-width: 0;
+}
