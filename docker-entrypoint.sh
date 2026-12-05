@@ -1,11 +1,11 @@
 #!/bin/sh
-# A named volume over /srv/discovery-lite/site hides the baked workbench, so
+# A named volume over /srv/discovery-one/site hides the baked workbench, so
 # seed it once on first start and leave later runs alone.
 set -e
 
-if [ -d /srv/discovery-lite/site-src/app ] && [ ! -d /srv/discovery-lite/site/app ]; then
-  mkdir -p /srv/discovery-lite/site
-  cp -R /srv/discovery-lite/site-src/app /srv/discovery-lite/site/app
+if [ -d /srv/discovery-one/site-src/app ] && [ ! -d /srv/discovery-one/site/app ]; then
+  mkdir -p /srv/discovery-one/site
+  cp -R /srv/discovery-one/site-src/app /srv/discovery-one/site/app
 fi
 
 exec "$@"

@@ -53,7 +53,7 @@ export function createEngine(stage: HTMLElement, opts: { rec: boolean; reduced: 
   const onTheme = () => {
     if (ready && !looping) frame(shown);
   };
-  addEventListener("safelight-theme", onTheme);
+  addEventListener("discovery-one-theme", onTheme);
   const fonts = fontsIn();
 
   if (!opts.rec && !opts.reduced) {
@@ -87,7 +87,7 @@ export function createEngine(stage: HTMLElement, opts: { rec: boolean; reduced: 
       cancelAnimationFrame(raf);
       removeEventListener("resize", fit);
       removeEventListener("keydown", onKey);
-      removeEventListener("safelight-theme", onTheme);
+      removeEventListener("discovery-one-theme", onTheme);
       stage.removeEventListener("click", toggle);
     },
   };

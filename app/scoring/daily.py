@@ -12,7 +12,7 @@ from ..config import Settings
 from ..db import Database
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
-from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
+from ..snapshot import _cat_for, _logo, _mark, _tone
 from ..util import day_key, load_json
 from . import heat, rubric
 

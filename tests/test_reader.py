@@ -94,7 +94,7 @@ def test_api_view_endpoint(seeded_db, tmp_path):
 
 
 def test_snapshot_carries_the_view(seeded_db, tmp_path):
-    from app.safelight_snapshot import build_snapshot
+    from app.snapshot import build_snapshot
 
     settings = make_settings(tmp_path, demo_mode=True)
     row = _row(seeded_db)

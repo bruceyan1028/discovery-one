@@ -168,9 +168,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     };
     if (kind === "chsub") {
       const id = foldRows()[i]?.dataset.id;
-      if (id) window.dispatchEvent(new CustomEvent("safelight-channel", { detail: { id } }));
+      if (id) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id } }));
     } else {
-      window.dispatchEvent(new CustomEvent("safelight-nav", { detail: { id: NAV[i].id } }));
+      window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id: NAV[i].id } }));
     }
   };
 
@@ -189,7 +189,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     labelStart = now;
     toggle.setAttribute("aria-expanded", String(to === 0));
     // the article column reacts: when the sidebar folds away, it settles at a wider default
-    window.dispatchEvent(new CustomEvent("safelight-sidebar", { detail: { collapsed: to === 1 } }));
+    window.dispatchEvent(new CustomEvent("discovery-one-workbench", { detail: { collapsed: to === 1 } }));
   };
   const toggleSidebar = () => collapseTo(cTarget ? 0 : 1);
 
@@ -197,12 +197,12 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   const onCollapse = () => {
     if (cTarget !== 1) collapseTo(1);
   };
-  addEventListener("safelight-collapse", onCollapse);
+  addEventListener("discovery-one-collapse", onCollapse);
   /** coming back from a board-owned reader opens the sidebar again */
   const onExpand = () => {
     if (cTarget !== 0) collapseTo(0);
   };
-  addEventListener("safelight-expand", onExpand);
+  addEventListener("discovery-one-expand", onExpand);
 
   // pointer and keyboard wiring
   const offs: Array<() => void> = [];
@@ -487,8 +487,8 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      removeEventListener("safelight-collapse", onCollapse);
-      removeEventListener("safelight-expand", onExpand);
+      removeEventListener("discovery-one-collapse", onCollapse);
+      removeEventListener("discovery-one-expand", onExpand);
       offs.forEach((f) => f());
     },
   };

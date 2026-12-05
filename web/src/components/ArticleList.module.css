@@ -351,7 +351,7 @@
   width: 8px;
   height: 8px;
   border-radius: 4px;
-  background: var(--safelight);
+  background: var(--accent);
 }
 .avatar {
   flex: none;

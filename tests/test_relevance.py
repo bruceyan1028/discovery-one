@@ -20,7 +20,7 @@ def test_taxonomy_hits_boost_the_score():
 
 def test_snapshot_skips_low_relevance(seeded_db, settings):
     from app.db import Database  # noqa: F401
-    from app.safelight_snapshot import build_snapshot
+    from app.snapshot import build_snapshot
 
     rows = seeded_db.query("SELECT signal_id FROM signals ORDER BY published_at DESC LIMIT 2")
     seeded_db.update("signals", {"signal_id": rows[0]["signal_id"]}, {"relevance": 0.9})

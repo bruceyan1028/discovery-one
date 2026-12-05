@@ -12,7 +12,7 @@ export function BoardPlaceholder({ id }: { id: string }) {
   return (
     <section className={s.board} aria-label={label}>
       <div className={s.inner}>
-        <div className={s.kicker}>Safelight · 板块</div>
+        <div className={s.kicker}>Discovery One · 板块</div>
         <h2>{label}</h2>
         <p>
           这个板块还在搭建中。目前开放的是「平台聚合」——把各平台的更新聚到一起，按来源挑选，

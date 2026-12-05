@@ -8,7 +8,7 @@ from typing import Any
 
 from ..config import Settings
 from ..db import Database
-from ..safelight_snapshot import _cat_for, _logo, _mark, _tone
+from ..snapshot import _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, now_ms, truncate
 from .extract import extract, summary_blocks
 from .platforms import body_policy, clean_summary

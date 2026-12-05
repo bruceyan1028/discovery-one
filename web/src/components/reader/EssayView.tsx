@@ -128,7 +128,7 @@ export function EssayView({ v, lang, href }: { v: Essay; lang: ReaderLang; href?
 
       <div className={r.end}>
         <i />
-        Safelight Journal · No. 12
+        Discovery One Journal · No. 12
       </div>
     </>
   );

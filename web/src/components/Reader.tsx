@@ -11,11 +11,11 @@ import { ThreadView } from "./reader/ThreadView";
 import { VideoView } from "./reader/VideoView";
 import s from "./Reader.module.css";
 
-const SCALE_KEY = "safelight-reader-scale";
+const SCALE_KEY = "discovery-one-reader-scale";
 
 /** the small label under the brand, by kind */
 const KIND_LABEL: Record<View["kind"], string> = {
-  essay: "Safelight Journal",
+  essay: "Discovery One Journal",
   paper: "Paper",
   video: "Video",
   podcast: "Podcast",

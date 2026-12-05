@@ -1,4 +1,4 @@
-"""Configuration for Discovery Lite.
+"""Configuration for Discovery One.
 
 All secrets come from environment variables or a local ``.env`` file. Nothing
 is hard-coded, and importing this module never performs network I/O.
@@ -156,7 +156,7 @@ class Settings:
             fetch_max_redirects=_int("FETCH_MAX_REDIRECTS", 4),
             fetch_user_agent=_env(
                 "FETCH_USER_AGENT",
-                "DiscoveryLiteBot/0.1 (+https://example.invalid/discovery-lite)",
+                "DiscoveryOneBot/0.1 (+https://example.invalid/discovery-one)",
             ),
             fetch_allowed_ports=_ports("FETCH_ALLOWED_PORTS", "80,443"),
             webhook_url=_env("WEBHOOK_URL"),

@@ -23,10 +23,10 @@ import { Reader } from "./Reader";
 import { Sidebar } from "./Sidebar";
 import { SourcesBoard } from "./SourcesBoard";
 import { Tip } from "./Tip";
-import s from "./SafelightApp.module.css";
+import s from "./DiscoveryOneApp.module.css";
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
-export function SafelightApp() {
+export function DiscoveryOneApp() {
   const root = useRef<HTMLDivElement>(null);
   // nothing is open until a real story is clicked: the reading column stays blank
   const [sel, setSel] = useState("");
@@ -116,8 +116,8 @@ export function SafelightApp() {
       }
       if (d.id === "ch") setChannelId(chans[0]?.id ?? CHANNELS[0].id);
     };
-    addEventListener("safelight-nav", on);
-    return () => removeEventListener("safelight-nav", on);
+    addEventListener("discovery-one-nav", on);
+    return () => removeEventListener("discovery-one-nav", on);
   }, [arts, chans]);
 
   // a channel picked in the sidebar opens 频道 on that channel
@@ -130,8 +130,8 @@ export function SafelightApp() {
       setChannelId(c.id);
       setSel(arts?.find((a) => c.items.includes(a.id))?.id ?? "");
     };
-    addEventListener("safelight-channel", on);
-    return () => removeEventListener("safelight-channel", on);
+    addEventListener("discovery-one-channel", on);
+    return () => removeEventListener("discovery-one-channel", on);
   }, [arts, chans]);
 
   // a platform picked under 平台聚合 opens that board on that platform
@@ -143,8 +143,8 @@ export function SafelightApp() {
       setPlatformId(d.id);
       setSel(arts?.find((a) => a.cat === d.id)?.id ?? "");
     };
-    addEventListener("safelight-platform", on);
-    return () => removeEventListener("safelight-platform", on);
+    addEventListener("discovery-one-platform", on);
+    return () => removeEventListener("discovery-one-platform", on);
   }, [arts]);
 
   return (

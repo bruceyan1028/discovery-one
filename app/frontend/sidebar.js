@@ -16,7 +16,7 @@
 (function () {
   "use strict";
 
-  var KEY = "discovery-lite:sidebar";
+  var KEY = "discovery-one:sidebar";
   var WIDE = 1180; // below this the rail narrows to 64 px
   var DRAWER = 900; // at or below this the sidebar becomes a drawer
   var GAP = 12; // px between the rail's edge and its tooltip

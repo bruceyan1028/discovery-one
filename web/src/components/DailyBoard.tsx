@@ -236,7 +236,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   /** opening the full text folds the sidebar to its rail, the way picking a row in the article column does */
   const openReader = (id: string) => {
     setOpenId(id);
-    window.dispatchEvent(new Event("safelight-collapse"));
+    window.dispatchEvent(new Event("discovery-one-collapse"));
   };
   const cloudBox = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -352,9 +352,9 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
       if (cloudBox.current) burst();
       else pendingBurst.current = true;
     };
-    addEventListener("safelight-sidebar", on);
+    addEventListener("discovery-one-workbench", on);
     return () => {
-      removeEventListener("safelight-sidebar", on);
+      removeEventListener("discovery-one-workbench", on);
       cancelAnimationFrame(burstRaf.current);
       window.clearTimeout(fadeTimer.current);
     };
@@ -402,7 +402,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           onClick: () => {
             setOpenId(null);
             // unfold the sidebar right away, so the daily page always comes back with its navigation open
-            window.dispatchEvent(new Event("safelight-expand"));
+            window.dispatchEvent(new Event("discovery-one-expand"));
           },
         }}
       />

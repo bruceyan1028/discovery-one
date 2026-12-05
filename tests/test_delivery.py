@@ -11,9 +11,9 @@ def test_digest_contains_items(seeded_db, settings):
     digest = build_digest(seeded_db, settings, limit=5)
     assert digest["count"] > 0
     assert len(digest["items"]) <= 5
-    assert "Discovery Lite" in digest["title"]
+    assert "Discovery One" in digest["title"]
     assert digest["items"][0]["title"]
-    assert "Discovery Lite" in render_markdown(digest)
+    assert "Discovery One" in render_markdown(digest)
     assert "<html>" in render_html(digest)
 
 
@@ -23,7 +23,7 @@ def test_webhook_dry_run(seeded_db, settings):
     assert result["ok"] is True
     assert result["dry_run"] is True
     assert result["host"] == "hooks.example.test"
-    assert result["payload"]["event"] == "discovery_lite.daily"
+    assert result["payload"]["event"] == "discovery_one.daily"
     assert result["payload"]["text"]
 
 
@@ -55,7 +55,7 @@ def test_webhook_posts_payload(monkeypatch, seeded_db, settings):
     assert result["ok"] is True
     assert result["status"] == 204
     assert seen["request"].method == "POST"
-    assert b"discovery_lite.daily" in seen["request"].data
+    assert b"discovery_one.daily" in seen["request"].data
 
 
 def test_email_dry_run(seeded_db, settings):
@@ -68,7 +68,7 @@ def test_email_dry_run(seeded_db, settings):
     result = send_email(settings, build_digest(seeded_db, settings, limit=2), dry_run=True)
     assert result["ok"] is True
     assert result["to"] == ["a@example.test", "b@example.test"]
-    assert "Discovery Lite" in result["subject"]
+    assert "Discovery One" in result["subject"]
     assert "只含标题" in result["text"]
 
 

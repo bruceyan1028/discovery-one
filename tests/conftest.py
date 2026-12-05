@@ -46,7 +46,7 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         fetch_timeout=5,
         fetch_max_bytes=512 * 1024,
         fetch_max_redirects=3,
-        fetch_user_agent="DiscoveryLiteBot/0.1 (+https://example.invalid/discovery-lite)",
+        fetch_user_agent="DiscoveryOneBot/0.1 (+https://example.invalid/discovery-one)",
         fetch_allowed_ports=(80, 443),
     )
     values.update(overrides)

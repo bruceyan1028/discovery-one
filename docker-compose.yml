@@ -40,8 +40,8 @@ services:
       timeout: 5s
       retries: 30
     volumes:
-      - site-data:/srv/discovery-lite/site
-      - app-data:/srv/discovery-lite/data
+      - site-data:/srv/discovery-one/site
+      - app-data:/srv/discovery-one/data
 
   worker:
     restart: unless-stopped
@@ -58,8 +58,8 @@ services:
       api:
         condition: service_healthy
     volumes:
-      - site-data:/srv/discovery-lite/site
-      - app-data:/srv/discovery-lite/data
+      - site-data:/srv/discovery-one/site
+      - app-data:/srv/discovery-one/data
 
   web:
     restart: unless-stopped
@@ -80,7 +80,7 @@ services:
       mysql:
         condition: service_healthy
     volumes:
-      - site-data:/srv/discovery-lite/site
+      - site-data:/srv/discovery-one/site
 
 volumes:
   mysql-data:

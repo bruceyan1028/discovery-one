@@ -1,3 +1,3 @@
-"""Discovery Lite package."""
+"""Discovery One package."""
 
 __version__ = "0.1.0"

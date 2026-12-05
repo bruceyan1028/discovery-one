@@ -1,8 +1,8 @@
-# Safelight
+# Discovery One
 
 一个以 **TypeScript + React 19 + Vite** 构建的中文 AI 资讯工作台：左侧是可折叠的玻璃质感导航栏，中间是分类文章列（平台聚合 / 频道），右侧是阅读器，另有「日报」「订阅」两个可视化面板。
 
-> 这是 Discovery Lite 工作台的前端源码（vendor 在本仓库 `web/`）。
+> 这是 Discovery One 工作台的前端源码（vendor 在本仓库 `web/`）。
 > 构建：仓库根目录 `make web-app`（产物拷到 `site/app`，由 API/站点服务提供）。
 > 开发：`npm run dev`，`/api` 代理到 :8080、`/data` 代理到 :8000。
 
@@ -31,7 +31,7 @@ Node 需要 `^20.19.0 || >=22.12.0`（Vite 8 的要求），建议 Node 22 LTS�
 npm run singlefile
 ```
 
-会在 `dist/safelight.html` 生成一个约 1 MB 的自包含 HTML：JS、CSS 全部内联，字体与股票 logo 转成 data URI，不依赖任何外部文件或网络，双击即可用浏览器打开。也可以直接把它发给别人或挂到静态托管上。
+会在 `dist/discovery-one.html` 生成一个约 1 MB 的自包含 HTML：JS、CSS 全部内联，字体与股票 logo 转成 data URI，不依赖任何外部文件或网络，双击即可用浏览器打开。也可以直接把它发给别人或挂到静态托管上。
 
 部署到 GitHub Pages 的子路径时，请在 `vite.config.ts` 里设置 `base: './'`（或 `/仓库名/`）。
 

@@ -42,8 +42,8 @@ export function ThemeSwitch() {
 
   useEffect(() => {
     const sync = () => setLocal(getMode());
-    addEventListener("safelight-theme", sync);
-    return () => removeEventListener("safelight-theme", sync);
+    addEventListener("discovery-one-theme", sync);
+    return () => removeEventListener("discovery-one-theme", sync);
   }, []);
 
   return (

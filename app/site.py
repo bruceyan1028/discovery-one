@@ -19,7 +19,7 @@ from typing import Any
 from .config import Settings
 from .db import Database
 from .query import export_channels, get_signal, list_briefs, list_channels, list_sources, search_signals
-from .safelight_snapshot import write_safelight_snapshot
+from .snapshot import write_snapshot
 from .util import format_ms, truncate
 
 SHELL = """
@@ -450,7 +450,7 @@ def sidebar(
   <div class="sb-scrim" data-scrim hidden></div>
   <div class="sb-plate">
     <div class="sb-top">
-      <a class="sb-stamp" href="{prefix}index.html" aria-label="Discovery Lite 首页">{e(initials[0])}</a>
+      <a class="sb-stamp" href="{prefix}index.html" aria-label="Discovery One 首页">{e(initials[0])}</a>
       <div class="sb-who"><b>{e(role)}</b><small>{e(initials)} · 本地快照</small></div>
       <button type="button" class="sb-key" data-collapse aria-controls="sb-scroll" aria-expanded="true" aria-label="收起侧栏" title="收起侧栏（N）">
         <svg viewBox="0 0 14 14" aria-hidden="true">{_ICON_KEY}</svg>
@@ -513,7 +513,7 @@ def page(
         '<button class="nav-toggle" type="button" data-nav-toggle aria-label="打开侧栏" aria-expanded="false">'
         '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7"/></svg></button>'
     )
-    brand = f'<a class="brand" href="{prefix}index.html"><span class="dot"></span>Discovery Lite</a>'
+    brand = f'<a class="brand" href="{prefix}index.html"><span class="dot"></span>Discovery One</a>'
     main_cls = "wrap home" if home else "wrap"
     # A plain template filled by one .format(): no CSS, JSON or caller text is re-scanned
     # for fields, so nothing a page embeds can break the shell.
@@ -522,7 +522,7 @@ def page(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · Discovery Lite</title>
+<title>{title} · Discovery One</title>
 <meta name="description" content="{description}">
 <meta name="robots" content="index,follow">
 <link rel="stylesheet" href="{prefix}assets/style.css">
@@ -539,7 +539,7 @@ def page(
 {body}
 </main>
 <footer class="site"><div class="wrap">
-  <p>Discovery Lite · 自托管的 AI 产业情报站 · MIT License</p>
+  <p>Discovery One · 自托管的 AI 产业情报站 · MIT License</p>
   <p>只展示标题、摘要与原文链接；示例数据为合成内容。请自行核对每个信源的使用条款。</p>
 </div></footer>
 </div>
@@ -656,7 +656,7 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
   <div>
     <div class="kicker">Curated signals · 频道治理</div>
     <h1 class="hero-title">把「对这条业务线重要的信息」筛出来。</h1>
-    <p class="lede">Discovery Lite 是一个可自托管的 AI 产业情报站：示例源开箱即用，频道规则可解释，接入 Agent 帮你安全地加源，REST 与 MCP 让 agent 直接取数。</p>
+    <p class="lede">Discovery One 是一个可自托管的 AI 产业情报站：示例源开箱即用，频道规则可解释，接入 Agent 帮你安全地加源，REST 与 MCP 让 agent 直接取数。</p>
     {app_link}
   </div>
   {brief_block}
@@ -701,7 +701,7 @@ def build_site(db: Database, settings: Settings, *, limit: int = 60) -> dict[str
     _write_source_manager(db, settings)
     _write_channel_studio(db, settings)
     _write_briefs_index(db, settings)
-    write_safelight_snapshot(db, settings)
+    write_snapshot(db, settings)
     return {
         "pages": 5 + len(channels) + len(latest["signals"]),
         "channels": len(channels),
@@ -799,7 +799,7 @@ def _write_feed(db: Database, settings: Settings, signals: list[dict[str, Any]])
         )
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
-<title>Discovery Lite</title>
+<title>Discovery One</title>
 <link>{e(settings.public_base_url)}</link>
 <description>Curated AI industry signals. Titles, excerpts and links only.</description>
 <language>zh-CN</language>
@@ -948,7 +948,7 @@ def _write_api_page(settings: Settings) -> None:
     base = settings.public_base_url
     mcp_config = """{
   "mcpServers": {
-    "discovery-lite": {
+    "discovery-one": {
       "command": "python",
       "args": ["-m", "app.mcp_server"],
       "cwd": "/path/to/discovery-lite"

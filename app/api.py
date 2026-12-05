@@ -115,7 +115,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             _ensure_memberships(db, settings)
 
     app = FastAPI(
-        title="Discovery Lite API",
+        title="Discovery One API",
         version=__version__,
         description=(
             "Read-only signal API with structured filters (channel, region, content type, "
@@ -183,7 +183,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/api/skill/manifest")
     def skill_manifest_view() -> dict[str, Any]:
-        from .safelight_snapshot import skill_manifest
+        from .snapshot import skill_manifest
 
         return skill_manifest()
 
@@ -390,7 +390,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @app.get("/api/sources")
     def sources() -> dict[str, Any]:
-        from .safelight_snapshot import _platform
+        from .snapshot import _platform
 
         items = []
         for source in list_sources(db):

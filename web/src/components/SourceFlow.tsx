@@ -115,7 +115,7 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
     const hr = hit.getBoundingClientRect();
     list.scrollTop += hr.top - lr.top - (list.clientHeight - hr.height) / 2;
   }, [q, effCat, effOpen]);
-  const go = (id: string) => window.dispatchEvent(new CustomEvent("safelight-nav", { detail: { id } }));
+  const go = (id: string) => window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id } }));
   const toggleChip = (id: CatId) => {
     if (open && sideCat === id) setOpen(false);
     else {

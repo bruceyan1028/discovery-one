@@ -51,7 +51,7 @@ def build_digest(db: Database, settings: Settings, *, limit: int = 12, hours: in
 
     day = day_key(now_ms(), settings.tz)
     return {
-        "title": f"Discovery Lite 日报 · {day}",
+        "title": f"Discovery One 日报 · {day}",
         "day": day,
         "generated_at": format_ms(now_ms(), settings.tz),
         "count": len(items),

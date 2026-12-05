@@ -12,7 +12,7 @@ from typing import Any
 
 from .db import Database
 from .query import list_sources
-from .safelight_snapshot import CATS, _platform
+from .snapshot import CATS, _platform
 from .util import load_json, now_ms
 
 SUBSCRIBED = "active"

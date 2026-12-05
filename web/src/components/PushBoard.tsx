@@ -258,7 +258,7 @@ export function PushBoard({ snap }: { snap: Snapshot | null }) {
   const mcpTools = snap?.mcp?.tools ?? [];
   const skill = snap?.skill ?? null;
   const mcp = JSON.stringify(
-    { mcpServers: { safelight: { url: mcpEndpoint } } },
+    { mcpServers: { "discovery-one": { url: mcpEndpoint } } },
     null,
     2,
   );
@@ -270,7 +270,7 @@ export function PushBoard({ snap }: { snap: Snapshot | null }) {
           <div className={s.headTitle}>Push & API</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>推送 &amp; 接口</h1>
-            <span className={s.headNote}>把每日日报送到外部渠道，也把 Safelight 接进你的 Agent</span>
+            <span className={s.headNote}>把每日日报送到外部渠道，也把 Discovery One 接进你的 Agent</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -549,7 +549,7 @@ export function PushBoard({ snap }: { snap: Snapshot | null }) {
                 <span className={s.cName}>
                   Agent Skill
                   <i>
-                    {skill?.name ?? "discovery-lite"} · {skill?.version ?? "snapshot"}
+                    {skill?.name ?? "discovery-one"} · {skill?.version ?? "snapshot"}
                   </i>
                 </span>
                 <span className={s.live}>

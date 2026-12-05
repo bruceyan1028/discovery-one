@@ -47,7 +47,7 @@ class Candidate:
 
 
 def _ua_token(settings: Settings) -> str:
-    return (settings.fetch_user_agent.split("/", 1)[0] or "discoverylitebot").strip()
+    return (settings.fetch_user_agent.split("/", 1)[0] or "discoveryonebot").strip()
 
 
 def _origin(url: str) -> str:
@@ -365,7 +365,7 @@ def probe(url: str, settings: Settings) -> dict[str, Any]:
 
     if not candidates:
         warnings.append(
-            "No supported structure found. Discovery Lite supports RSS/Atom, public JSON lists, "
+            "No supported structure found. Discovery One supports RSS/Atom, public JSON lists, "
             "CSS-described HTML lists, and sitemaps. Login, captcha, or anti-bot pages are out of scope."
         )
 

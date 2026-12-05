@@ -144,7 +144,7 @@ def score_signal(
 
 
 def _cat_of(source: dict[str, Any], content_type: str) -> str:
-    from ..safelight_snapshot import _cat_for
+    from ..snapshot import _cat_for
 
     return _cat_for(source, content_type)
 

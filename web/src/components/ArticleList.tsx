@@ -17,7 +17,7 @@ import { SourceLogo } from "./SourceLogo";
 import s from "./ArticleList.module.css";
 
 /** Clicking anywhere in the list asks the sidebar to narrow to its rail (interactive.ts listens for this) */
-export const COLLAPSE_EVENT = "safelight-collapse";
+export const COLLAPSE_EVENT = "discovery-one-collapse";
 
 /** the time windows for older news: all, a day, a week, a month */
 const WINDOWS = [
@@ -149,9 +149,9 @@ export function ArticleList({
       };
       widthRaf.current = requestAnimationFrame(step);
     };
-    addEventListener("safelight-sidebar", on);
+    addEventListener("discovery-one-workbench", on);
     return () => {
-      removeEventListener("safelight-sidebar", on);
+      removeEventListener("discovery-one-workbench", on);
       cancelAnimationFrame(widthRaf.current);
     };
   }, []);
@@ -264,7 +264,7 @@ export function ArticleList({
   };
   const switchChannel = (c: Channel) => {
     setChLocal(c.id);
-    if (channelId !== undefined) window.dispatchEvent(new CustomEvent("safelight-channel", { detail: { id: c.id } }));
+    if (channelId !== undefined) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id: c.id } }));
     rowsBox.current?.scrollTo({ top: 0 });
     const first = firstIn(articles ?? CHANNEL_ARTICLES, (a) => c.items.includes(a.id));
     onOpen?.(first?.id ?? "");

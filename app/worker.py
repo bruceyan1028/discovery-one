@@ -141,7 +141,7 @@ def run_loop(settings: Settings | None = None, db: Database | None = None) -> No
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Discovery Lite worker")
+    parser = argparse.ArgumentParser(description="Discovery One worker")
     parser.add_argument("--loop", action="store_true", help="run forever on DAILY_CRON")
     parser.add_argument("--once", action="store_true", help="run one cycle (default)")
     parser.add_argument("--collect", dest="collect", action="store_true", default=None, help="force network collection")

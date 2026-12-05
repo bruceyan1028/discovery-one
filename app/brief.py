@@ -113,7 +113,7 @@ def render_markdown(data: dict[str, Any]) -> str:
     lines.append("---")
     lines.append("")
     lines.append(
-        "由 Discovery Lite 生成。只包含标题、摘要与原文链接；示例数据为合成内容。"
+        "由 Discovery One 生成。只包含标题、摘要与原文链接；示例数据为合成内容。"
     )
     return "\n".join(lines).strip() + "\n"
 
@@ -139,7 +139,7 @@ def render_html(data: dict[str, Any], settings: Settings) -> str:
 <h1 class="detail-title">{site.e(data["title"])}</h1>
 <p class="detail-summary">{site.e(data["subtitle"])}</p>
 <div class="prose">{''.join(sections_html) or '<div class="empty">这个时间窗内没有匹配的信号。</div>'}</div>
-<p class="meta" style="margin-top:28px">由 Discovery Lite 生成 · 只含标题、摘要与原文链接</p>"""
+<p class="meta" style="margin-top:28px">由 Discovery One 生成 · 只含标题、摘要与原文链接</p>"""
     return site.page(data["title"], body, settings, prefix="../", active="brief", description=data["subtitle"])
 
 
@@ -175,7 +175,7 @@ def build_brief(
     start, end, day_value = _window(kind, day, settings)
     sections, seen = _collect_sections(db, settings, start, end, per_channel)
     kind_label = KIND_LABELS[kind]
-    title = f"Discovery Lite {kind_label} · {day_value}"
+    title = f"Discovery One {kind_label} · {day_value}"
     subtitle = (
         f"时间窗 {format_ms(start, settings.tz)} → {format_ms(end, settings.tz)} · "
         f"{len(sections)} 个板块 · {len(seen)} 条信号"

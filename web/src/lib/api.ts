@@ -1,11 +1,11 @@
-/** Write path to the Discovery Lite API.
+/** Write path to the Discovery One API.
  *
  * The admin token lives in this browser's localStorage only. Read endpoints
  * (GET /api/...) are open; writes send it as a bearer token. When the page is
  * opened as a static build there is no /api, and every call rejects — the
  * boards keep their demo data and say so.
  */
-const TOKEN_KEY = "safelight.adminToken";
+const TOKEN_KEY = "discovery-one.adminToken";
 
 export const getAdminToken = () => localStorage.getItem(TOKEN_KEY) ?? "";
 

@@ -112,7 +112,7 @@ export async function exportSharePage() {
       "font:500 11px/1.3 system-ui,-apple-system,sans-serif;color:#6f6f75;background:rgba(255,255,255,.72);" +
       "box-shadow:0 2px 10px rgba(0,0,0,.08);backdrop-filter:blur(6px)",
   );
-  note.textContent = `Safelight · 分享快照 · ${new Date().toLocaleString()}`;
+  note.textContent = `Discovery One · 分享快照 · ${new Date().toLocaleString()}`;
   clone.querySelector("body")?.appendChild(note);
 
   const html = `<!doctype html>\n${clone.outerHTML}`;
@@ -120,7 +120,7 @@ export async function exportSharePage() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `safelight-${stamp()}.html`;
+  a.download = `discovery-one-${stamp()}.html`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

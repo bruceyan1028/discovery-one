@@ -36,7 +36,7 @@ def test_unknown_ids_are_rejected(seeded_db):
 
 def test_bulk_by_platform(seeded_db):
     from app.query import list_sources
-    from app.safelight_snapshot import _platform
+    from app.snapshot import _platform
 
     group = [s["source_id"] for s in list_sources(seeded_db) if _platform(s) == "article"]
     others = [s["source_id"] for s in list_sources(seeded_db) if _platform(s) != "article"]
@@ -52,7 +52,7 @@ def test_bulk_by_platform(seeded_db):
 
 def test_source_platform_override(seeded_db):
     from app.query import list_sources
-    from app.safelight_snapshot import _platform
+    from app.snapshot import _platform
 
     source_id = seeded_db.query_one("SELECT source_id FROM sources LIMIT 1")["source_id"]
     auto = _platform(next(s for s in list_sources(seeded_db) if s["source_id"] == source_id))

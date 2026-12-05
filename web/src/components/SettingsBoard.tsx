@@ -229,7 +229,7 @@ export function SettingsBoard() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "safelight-model-settings.json";
+    a.download = "discovery-one-model-settings.json";
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -792,7 +792,7 @@ export function SettingsBoard() {
             </label>
 
             <footer className={s.modalFoot}>
-              <span className={s.modalNote}>模型会写入本机 safelight-model-settings</span>
+              <span className={s.modalNote}>模型会写入本机 discovery-one-model-settings</span>
               <span className={s.modalActs}>
                 <button type="button" className={s.test} onClick={() => setModal(null)}>
                   取消

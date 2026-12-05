@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
   autoScore: true,
 };
 
-const KEY = "safelight-model-settings";
+const KEY = "discovery-one-model-settings";
 
 /** merge what is stored over the defaults, so new fields always exist */
 export const loadSettings = (): ModelSettings => {

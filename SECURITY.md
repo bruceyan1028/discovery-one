@@ -20,7 +20,7 @@ response.
 
 ## Security model
 
-Discovery Lite is a self-hosted, read-mostly service with no user accounts.
+Discovery One is a self-hosted, read-mostly service with no user accounts.
 
 - **Untrusted input surface**: source URLs submitted to the onboarding agent. Every URL goes through
   `app/fetch.py`: http/https only, allow-listed ports, no embedded credentials, all DNS answers must

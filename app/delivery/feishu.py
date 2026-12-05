@@ -30,7 +30,7 @@ MESSAGE_URL = "https://open.feishu.cn/open-apis/im/v1/messages"
 def _post_json(url: str, payload: dict[str, Any], *, token: str = "", timeout: int = 20) -> dict[str, Any]:
     headers = {
         "Content-Type": "application/json; charset=utf-8",
-        "User-Agent": "DiscoveryLiteBot/0.1",
+        "User-Agent": "DiscoveryOneBot/0.1",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -106,7 +106,7 @@ def build_card(db: Database, settings: Settings, *, limit: int = 6) -> dict[str,
             "elements": [
                 {
                     "tag": "plain_text",
-                    "content": f"Discovery Lite · {day_key(now_ms(), settings.tz)} · 只含标题、摘要与原文链接",
+                    "content": f"Discovery One · {day_key(now_ms(), settings.tz)} · 只含标题、摘要与原文链接",
                 }
             ],
         }
@@ -115,7 +115,7 @@ def build_card(db: Database, settings: Settings, *, limit: int = 6) -> dict[str,
         "config": {"wide_screen_mode": True},
         "header": {
             "template": "orange",
-            "title": {"tag": "plain_text", "content": f"Discovery Lite 日报 · {day_key(now_ms(), settings.tz)}"},
+            "title": {"tag": "plain_text", "content": f"Discovery One 日报 · {day_key(now_ms(), settings.tz)}"},
         },
         "elements": elements,
     }

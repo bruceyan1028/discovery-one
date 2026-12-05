@@ -7,8 +7,8 @@ import { setDark } from "./palette";
 export type Theme = "light" | "dark";
 export type Mode = "light" | "dark" | "system";
 
-const KEY = "safelight-mode";
-const LEGACY = "safelight-theme";
+const KEY = "discovery-one-mode";
+const LEGACY = "discovery-one-theme";
 const meta = (c: string) => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", c);
 
 /** the hours that count as day, on the host's own clock: dark from 18:00 to 06:00 */
@@ -44,7 +44,7 @@ const paint = () => {
   setDark(t === "dark");
   meta(t === "dark" ? "#0d0d0f" : "#e9e9eb");
   // a paused or recorded page doesn't redraw by itself: draw the current moment again
-  window.dispatchEvent(new Event("safelight-theme"));
+  window.dispatchEvent(new Event("discovery-one-theme"));
 };
 
 export function setMode(m: Mode, save = true) {

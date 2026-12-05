@@ -44,7 +44,7 @@ def test_skill_manifest(client):
     response = client.get("/api/skill/manifest")
     assert response.status_code == 200
     data = response.json()
-    assert data["name"] == "discovery-lite"
+    assert data["name"] == "discovery-one"
     assert data["version"].startswith("skill-")
     assert data["scopes"] == ["daily:read", "sources:read", "push:send"]
     assert data["auth"]["write"] == "bearer ADMIN_TOKEN"

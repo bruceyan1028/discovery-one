@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 const dist = join(process.cwd(), "dist");
-const out = join(dist, "safelight.html");
+const out = join(dist, "discovery-one.html");
 const read = (p) => readFileSync(join(dist, p.replace(/^\//, "")), "utf8");
 
 const MIME = {
@@ -56,15 +56,15 @@ html = html.replace(/\/fonts\/([A-Za-z0-9._-]+)/g, (match, name) => dataUri(`/fo
 html = html.replace(/\/logos\/([A-Za-z0-9._-]+)/g, (match, name) => dataUri(`/logos/${name}`) ?? match);
 
 // the pipeline's snapshot, when the build carried one: the file:// copy opens on live data
-const snapshotPath = join(dist, "data", "safelight.json");
+const snapshotPath = join(dist, "data", "discovery-one.json");
 if (existsSync(snapshotPath)) {
   const json = readFileSync(snapshotPath, "utf8").replace(/<\/script/gi, "<\\/script");
-  html = html.replace("</head>", `<script>window.__SAFELIGHT_DATA__ = ${json};</script></head>`);
+  html = html.replace("</head>", `<script>window.__DISCOVERY_ONE_DATA__ = ${json};</script></head>`);
 }
 
 writeFileSync(out, html);
 
 const leftovers = ["/assets/", "/fonts/", "/logos/"].filter((needle) => html.includes(needle));
 const kb = Math.round(readFileSync(out).length / 1024);
-console.log(`singlefile: wrote dist/safelight.html (${kb} KB)`);
+console.log(`singlefile: wrote dist/discovery-one.html (${kb} KB)`);
 if (leftovers.length) console.warn(`singlefile: still references ${leftovers.join(", ")}`);

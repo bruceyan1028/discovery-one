@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 
-from app.safelight_snapshot import CATS, MCP_TOOLS, SCHEMA, VERSION, build_snapshot
+from app.snapshot import CATS, MCP_TOOLS, SCHEMA, VERSION, build_snapshot
 from app.site import build_site
 
 
-def test_build_site_writes_safelight_snapshot(seeded_db, settings):
+def test_build_site_writes_snapshot(seeded_db, settings):
     build_site(seeded_db, settings)
-    path = settings.site_dir / "data" / "safelight.json"
+    path = settings.site_dir / "data" / "discovery-one.json"
     assert path.is_file()
     data = json.loads(path.read_text(encoding="utf-8"))
 
@@ -76,7 +76,7 @@ def test_daily_and_agent_surfaces(seeded_db, settings):
 
 def test_snapshot_is_valid_json_without_script_breakout(seeded_db, settings):
     build_site(seeded_db, settings)
-    text = (settings.site_dir / "data" / "safelight.json").read_text(encoding="utf-8")
+    text = (settings.site_dir / "data" / "discovery-one.json").read_text(encoding="utf-8")
     assert "</script" not in text.lower()
 
 
@@ -100,7 +100,7 @@ def test_sources_and_articles_carry_logos(seeded_db, settings):
 
 
 def test_website_is_a_reader_page_never_a_feed():
-    from app.safelight_snapshot import _website
+    from app.snapshot import _website
 
     assert _website({"url": "https://www.36kr.com/feed"}) == "https://www.36kr.com/"
     assert _website({"url": "https://rss.arxiv.org/rss/cs.AI"}) == "https://arxiv.org/list/cs.AI"

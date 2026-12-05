@@ -29,7 +29,7 @@ export const findArticle = (id: string): Article =>
 export const originalHref = (a: Article): string | null => {
   if (a.url) return a.url;
   const enc = encodeURIComponent(a.title);
-  if (a.source === "Safelight Journal") return null;
+  if (a.source === "Discovery One Journal") return null;
   if (a.source.startsWith("@")) return `https://x.com/${a.source.slice(1)}`;
   if (a.source.startsWith("arXiv")) return `https://arxiv.org/search/?query=${enc}&searchtype=all`;
   if (a.source === "news.ycombinator.com") return `https://hn.algolia.com/?q=${enc}`;

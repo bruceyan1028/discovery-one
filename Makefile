@@ -4,7 +4,7 @@ BIN := $(VENV)/bin
 UV ?= uv
 SITE_DIR ?= site
 # the workbench's frontend source (vendor 在 web/，React + Vite；构建需要 Node 22)
-SAFELIGHT_DIR ?= web
+WEB_DIR ?= web
 
 .PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site web-app run api web doctor health docker-demo docker-full clean
 
@@ -21,7 +21,7 @@ help:
 	@echo "channels    Recompute channel membership"
 	@echo "brief       Build the daily brief"
 	@echo "site        Regenerate the static site"
-	@echo "web-app     Build the Safelight workbench into $(SITE_DIR)/app (needs Node)"
+	@echo "web-app     Build the Discovery One workbench into $(SITE_DIR)/app (needs Node)"
 	@echo "run         collect + analyze + channels + brief + site"
 	@echo "api         Serve the REST API on :8080"
 	@echo "web         Serve the static site on :8000"
@@ -67,12 +67,12 @@ site:
 	$(BIN)/python -m app.cli site
 
 web-app:
-	cd $(SAFELIGHT_DIR) && (test -d node_modules || npm ci)
-	cd $(SAFELIGHT_DIR) && npm run build
+	cd $(WEB_DIR) && (test -d node_modules || npm ci)
+	cd $(WEB_DIR) && npm run build
 	rm -rf $(SITE_DIR)/app
 	mkdir -p $(SITE_DIR)/app
-	cp -R $(SAFELIGHT_DIR)/dist/. $(SITE_DIR)/app/
-	rm -rf $(SITE_DIR)/app/data $(SITE_DIR)/app/safelight.html
+	cp -R $(WEB_DIR)/dist/. $(SITE_DIR)/app/
+	rm -rf $(SITE_DIR)/app/data $(SITE_DIR)/app/discovery-one.html
 
 run:
 	$(BIN)/python -m app.cli run

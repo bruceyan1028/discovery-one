@@ -1,8 +1,8 @@
-# Discovery Lite
+# Discovery One
 
 **可自托管的 AI 产业情报站：频道治理 + 信源接入 + REST/MCP。**
 
-Discovery Lite 关注的是“这条信息对某条业务线是否重要”，而不是“今天全网什么最热”。示例信源开箱即用，频道规则解释每条信号为什么被收录，接入 Agent 把一个 URL 变成可复核的信源配置，REST 与 MCP 把治理后的信号交给 agent。
+Discovery One 关注的是“这条信息对某条业务线是否重要”，而不是“今天全网什么最热”。示例信源开箱即用，频道规则解释每条信号为什么被收录，接入 Agent 把一个 URL 变成可复核的信源配置，REST 与 MCP 把治理后的信号交给 agent。
 
 它**不是**阅读器、发现流、论坛，也不是公开新闻服务。只保存标题、短摘要和原文链接。
 
@@ -12,7 +12,7 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 
 ## 它和热榜日报站有什么不同
 
-| | 热榜日报站 | Discovery Lite |
+| | 热榜日报站 | Discovery One |
 | --- | --- | --- |
 | 核心问题 | 今天什么最热？ | 什么与**这条业务线**有关？ |
 | 治理方式 | 排名 / 聚簇 | 频道、规则、地区闸门、排除、`matchedVia` |
@@ -34,13 +34,13 @@ Discovery Lite 关注的是“这条信息对某条业务线是否重要”，�
 git clone https://github.com/bruceyan1028/discovery-lite
 cd discovery-lite
 cp .env.example .env
-make web-app          # 构建 Safelight 工作台到 site/app（前端源码在 web/，首次构建需 Node 22 与 npm ci）
+make web-app          # 构建 Discovery One 工作台到 site/app（前端源码在 web/，首次构建需 Node 22 与 npm ci）
 docker compose --profile demo up -d --build
 ```
 
 打开：
 
-- <http://localhost:8080/app/> — **Safelight 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）：与 `/api` 同源，订阅开关、推送面板等写操作在这里可用
+- <http://localhost:8080/app/> — **Discovery One 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）：与 `/api` 同源，订阅开关、推送面板等写操作在这里可用
 - <http://localhost:8000/app/> — 工作台的静态视图：`web` 服务不带 `/api`，写操作会保持在演示状态
 - <http://localhost:8000> — 静态站，含「打开工作台」入口
 - <http://localhost:8000/sources.html> — 信源工作台
@@ -238,7 +238,7 @@ app/
   reader/             正文抽取与七种阅读视图
   channels/           规则引擎与频道归属计算
   brief.py site.py    日报/周报与静态站生成
-  safelight_snapshot.py  工作台快照（articles / channels / sources / daily / delivery）
+  snapshot.py  工作台快照（articles / channels / sources / daily / delivery）
   subscriptions.py    订阅开关（信源 / 频道）
   frontend/           信源工作台、频道工作室（本地 HTML/CSS/JS，无 API 调用）
   onboarding/         robots、探测、试跑、保存
@@ -299,7 +299,7 @@ curl -X POST http://localhost:8080/api/onboarding/probe \
 同一套治理后的信号可通过 MCP 读取（stdio，以及 API 上的 `POST /mcp`）：
 
 ```bash
-claude mcp add discovery-lite -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
+claude mcp add discovery-one -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
 ```
 
 Claude Desktop / 其他客户端：
@@ -307,7 +307,7 @@ Claude Desktop / 其他客户端：
 ```json
 {
   "mcpServers": {
-    "discovery-lite": {
+    "discovery-one": {
       "command": "/absolute/path/to/discovery-lite/.venv/bin/python",
       "args": ["-m", "app.mcp_server"],
       "env": {"DB_URL": "sqlite:////absolute/path/to/discovery-lite/data/discovery.db"}

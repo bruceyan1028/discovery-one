@@ -2,7 +2,7 @@
 
 export type ReaderLang = "both" | "zh" | "orig";
 
-const KEY = "safelight-reader-lang";
+const KEY = "discovery-one-reader-lang";
 
 export const loadReaderLang = (): ReaderLang => {
   try {

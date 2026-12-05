@@ -12,7 +12,7 @@ from .config import Settings, get_settings
 def create_web_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     settings.ensure_dirs()
-    app = FastAPI(title="Discovery Lite", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Discovery One", docs_url=None, redoc_url=None, openapi_url=None)
     index = settings.site_dir / "index.html"
 
     @app.middleware("http")
@@ -37,9 +37,9 @@ def create_web_app(settings: Settings | None = None) -> FastAPI:
         if index.is_file():
             return FileResponse(index)
         return HTMLResponse(
-            "<!doctype html><meta charset=utf-8><title>Discovery Lite</title>"
+            "<!doctype html><meta charset=utf-8><title>Discovery One</title>"
             "<body style='font-family:system-ui;max-width:40rem;margin:4rem auto;line-height:1.6'>"
-            "<h1>Discovery Lite</h1><p>站点还没有生成。先运行：</p>"
+            "<h1>Discovery One</h1><p>站点还没有生成。先运行：</p>"
             "<pre>make seed\nmake run</pre><p>然后刷新本页。</p></body>",
             status_code=200,
         )

@@ -5,13 +5,13 @@ import { Backdrop } from "./Backdrop";
 import { Cursor } from "./Cursor";
 import { Sidebar } from "./Sidebar";
 import { Tip } from "./Tip";
-import s from "./SafelightSidebar.module.css";
+import s from "./DiscoveryOneSidebar.module.css";
 
 const params = new URLSearchParams(location.search);
 const REC = params.has("rec") || location.hash === "#rec";
 
 /** The scripted piece (?demo): the room, the glass sidebar, the rail's tooltip and the cursor, on a 1080 stage */
-export function SafelightSidebar() {
+export function DiscoveryOneSidebar() {
   const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

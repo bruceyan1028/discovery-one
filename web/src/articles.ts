@@ -68,7 +68,7 @@ export const zhTitle = (id: string) => TITLE_ZH[id];
 
 export const ARTICLES: Article[] = [
   // 文章
-  { id: "a1", cat: "article", source: "Safelight Journal", mark: "S", tone: "#9ab8e0", age: 0.17, title: "Slow light", summary: "胶片把等待写进流程本身：显影、定影，和一位陌生人的冲扫排期。慢不是效率的反面，而是另一种量词。", unread: true },
+  { id: "a1", cat: "article", source: "Discovery One Journal", mark: "S", tone: "#9ab8e0", age: 0.17, title: "Slow light", summary: "胶片把等待写进流程本身：显影、定影，和一位陌生人的冲扫排期。慢不是效率的反面，而是另一种量词。", unread: true },
   { id: "a2", cat: "article", source: "Stratechery", mark: "S", tone: "#a3b8c9", age: 5, title: "The aggregator's dilemma in an agent world", summary: "When the interface is an agent rather than a feed, who owns the relationship with the reader?", unread: true },
   { id: "a3", cat: "article", source: "Paul Graham", mark: "P", tone: "#b5b0a3", age: 26, title: "The shape of a good essay", summary: "Good essays start with a question the author does not yet know the answer to.", unread: false },
   { id: "a4", cat: "article", source: "The New Yorker", mark: "N", tone: "#a3a3b8", age: 192, title: "The quiet economics of reading slowly", summary: "Why reading apps optimize for saving rather than finishing, and what a slower interface could change.", unread: false },

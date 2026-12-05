@@ -47,5 +47,5 @@ export const TEXT = {
   ctaOr: "or ",
   ctaLink: "scan the canister",
   scene:
-    "Safelight sidebar: a flat white sidebar for an AI news desk, on a pale grey ground. A cursor moves the active row from 平台聚合 to 频道, collapses the sidebar to an icon rail where the lab queue becomes two progress rings with tooltips, then expands it again as the labels fade in from a blur. A 10-second loop.",
+    "Discovery One sidebar: a flat white sidebar for an AI news desk, on a pale grey ground. A cursor moves the active row from 平台聚合 to 频道, collapses the sidebar to an icon rail where the lab queue becomes two progress rings with tooltips, then expands it again as the labels fade in from a blur. A 10-second loop.",
 };

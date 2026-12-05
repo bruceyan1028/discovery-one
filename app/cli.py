@@ -1,4 +1,4 @@
-"""Command-line entry point for Discovery Lite."""
+"""Command-line entry point for Discovery One."""
 
 from __future__ import annotations
 
@@ -168,7 +168,7 @@ def _cmd_sources_platform(db, args) -> int:
     """List every source in its platform group, or pin/release one source's group."""
     from . import subscriptions
     from .query import list_sources
-    from .safelight_snapshot import CATS, _platform
+    from .snapshot import CATS, _platform
 
     if args.set or args.clear:
         failed = 0
@@ -324,8 +324,8 @@ def cmd_onboard(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="discovery-lite", description="Self-hostable AI industry intelligence site")
-    parser.add_argument("--version", action="version", version=f"discovery-lite {__version__}")
+    parser = argparse.ArgumentParser(prog="discovery-one", description="Self-hostable AI industry intelligence site")
+    parser.add_argument("--version", action="version", version=f"discovery-one {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     seed = sub.add_parser("seed", help="load demo sources, channels and synthetic signals")

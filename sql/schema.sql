@@ -1,4 +1,4 @@
--- Discovery Lite schema (portable SQLite / MySQL subset).
+-- Discovery One schema (portable SQLite / MySQL subset).
 -- Apply through app.db.Database.init_schema(). Indexes live in app.db.INDEXES.
 
 CREATE TABLE IF NOT EXISTS schema_meta (

@@ -38,5 +38,5 @@ def test_mcp_stdio_entrypoint(settings, seeded_db):
     assert proc.returncode == 0, proc.stderr
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(lines) == 2
-    assert lines[0]["result"]["serverInfo"]["name"] == "discovery-lite"
+    assert lines[0]["result"]["serverInfo"]["name"] == "discovery-one"
     assert {tool["name"] for tool in lines[1]["result"]["tools"]} >= {"search_signals", "get_signal"}

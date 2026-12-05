@@ -21,7 +21,7 @@ from .errors import DeliveryError
 def build_payload(digest: dict[str, Any]) -> dict[str, Any]:
     markdown = render_markdown(digest)
     return {
-        "event": "discovery_lite.daily",
+        "event": "discovery_one.daily",
         "title": digest["title"],
         "generated_at": digest["generated_at"],
         "text": markdown,
@@ -44,7 +44,7 @@ def send_digest(
 
     headers = {
         "Content-Type": "application/json; charset=utf-8",
-        "User-Agent": "DiscoveryLiteBot/0.1",
+        "User-Agent": "DiscoveryOneBot/0.1",
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"

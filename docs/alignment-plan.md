@@ -1,14 +1,14 @@
-# Discovery Lite × Safelight 对齐方案
+# Discovery One × Discovery One 对齐方案
 
-> 2026-12-04。目标：本地开源版 Discovery Lite 严格按 Safelight 前端框架聚焦，后端补齐前端六大面板所需能力，并在「AI 打分」环节融合 AIHOT / TrendRadar 的成熟设计。
-> 前端基准：`/Users/batlap/Library/uda-forwarder/safelight-sidebar`（React 19 + Vite，单文件构建）。
+> 2026-12-04。目标：本地开源版 Discovery One 严格按 Discovery One 前端框架聚焦，后端补齐前端六大面板所需能力，并在「AI 打分」环节融合 AIHOT / TrendRadar 的成熟设计。
+> 前端基准：`/Users/batlap/Library/uda-forwarder/discovery-one-workbench`（React 19 + Vite，单文件构建）。
 > 参考研究：AI-Signal 仓库 `docs/transferable-tech-folo-trendradar-aihot.md` 第 2、3 节。
 
 ## 0. 结论先行
 
-1. **产品面 = Safelight 六个导航**（日报 / 平台聚合 / 频道 / 订阅 / 推送&接口 / Shared 占位）。不为前端不存在的界面投入后端；现有公开页保留，功能投入集中到工作台。
+1. **产品面 = Discovery One 六个导航**（日报 / 平台聚合 / 频道 / 订阅 / 推送&接口 / Shared 占位）。不为前端不存在的界面投入后端；现有公开页保留，功能投入集中到工作台。
 2. **两种运行形态，一套代码**：①**服务器托管**——官方站常驻服务，每日 cron 跑一轮管线，重建数据快照与页面，用户访问即当日数据；②**开源本地**——用户下载后在本机配置信源与密钥，本机跑管线，页面与数据都停留在用户设备，不出本机。二者共用同一构建产物与数据层，差别只在调度与可达性。
-3. **数据层 = 每日重建快照 + 同源 API**（"混合"的具体含义）：每轮管线结束时生成 `site/data/safelight.json` 全量面板数据（日报/列表摘要/频道/信源/推送配置/manifest），首屏一次加载；正文、历史日报、写操作走同源 API 按需获取。Safelight 通过**数据适配层**读数据：在线时读当日快照（附 ETag/版本），singlefile 离线版把快照内联进构建产物，二者失败时回退 demo 数据。
+3. **数据层 = 每日重建快照 + 同源 API**（"混合"的具体含义）：每轮管线结束时生成 `site/data/discovery-one.json` 全量面板数据（日报/列表摘要/频道/信源/推送配置/manifest），首屏一次加载；正文、历史日报、写操作走同源 API 按需获取。Discovery One 通过**数据适配层**读数据：在线时读当日快照（附 ETag/版本），singlefile 离线版把快照内联进构建产物，二者失败时回退 demo 数据。
 3. **评分链路三层**（融合 AIHOT + TrendRadar）：
    - L0 规则 `relevance`（已有）——只做粗筛与省钱，不再承担展示评分；
    - L1 **LLM 注意力分**（新）——AIHOT 五轴 × 内容类型权重 rubric，同模型双评分，「和数即仲裁」；
@@ -265,15 +265,15 @@ app/prompts/scoring/score.md / prefilter.md
 
 ### 8.1 前端接入
 
-1. **Safelight 数据适配层**（唯一前端改动）：
+1. **Discovery One 数据适配层**（唯一前端改动）：
    ```
    src/data/snapshot.ts
-   优先级：window.__SAFELIGHT_DATA__ → fetch('./data/safelight.json')
+   优先级：window.__DISCOVERY_ONE_DATA__ → fetch('./data/discovery-one.json')
           → 失败回退现有 demo 模块
    ```
    各板面组件改为从 `useSnapshot()` 取数，类型与 `snapshot.schema.json` 对齐；demo 数据保留为兜底。
-2. **快照生成**：`build_site()` 末尾追加 `_write_safelight_snapshot()`，输出 `site/data/safelight.json`（`{version, generated_at, daily, articles, channels, sources, delivery, mcp, skill}`）；articles 每 cat 限最近 200 条，正文不带（懒加载）。
-3. **产物挂载**：Safelight `npm run singlefile` 产物放 `site/app/index.html`；服务器形态读 `site/data/safelight.json`（每轮重建刷新，响应带 ETag）；本地 singlefile 用法把快照内联为 `window.__SAFELIGHT_DATA__`。
+2. **快照生成**：`build_site()` 末尾追加 `_write_snapshot()`，输出 `site/data/discovery-one.json`（`{version, generated_at, daily, articles, channels, sources, delivery, mcp, skill}`）；articles 每 cat 限最近 200 条，正文不带（懒加载）。
+3. **产物挂载**：Discovery One `npm run singlefile` 产物放 `site/app/index.html`；服务器形态读 `site/data/discovery-one.json`（每轮重建刷新，响应带 ETag）；本地 singlefile 用法把快照内联为 `window.__DISCOVERY_ONE_DATA__`。
 4. **旧页面保留**：`site/index.html`、channels/signals/briefs 继续生成，作为公开面与 SEO 入口；工作台从侧栏进入。若后续决定收敛，再单独砍。
 5. 缓存：快照 `Cache-Control: no-cache` + ETag（每日一变）；字体/logo 长缓存。
 6. 每日刷新链路：`collect → analyze → score → channels → brief → site(快照+页面) → delivery`，`site` 步骤产出当日版本号，`/api/health` 回报 `snapshot_date`，前端侧栏可显示「数据截至 X」。
@@ -282,7 +282,7 @@ app/prompts/scoring/score.md / prefilter.md
 
 | 期 | 内容 | 验收 |
 |---|---|---|
-| P0 契约冻结（1-2d） | `snapshot.schema.json` + 生成器骨架 + Safelight 适配层；服务器/本地两种取数路径都打通 | Safelight 在服务器形态渲染当日快照、本地形态渲染内联快照；无快照时回退 demo；现有 94 测试全绿 + 快照 schema 测试 |
+| P0 契约冻结（1-2d） | `snapshot.schema.json` + 生成器骨架 + Discovery One 适配层；服务器/本地两种取数路径都打通 | Discovery One 在服务器形态渲染当日快照、本地形态渲染内联快照；无快照时回退 demo；现有 94 测试全绿 + 快照 schema 测试 |
 | P1 评分体系（3-5d） | §3 全部：rubric/双评分/门槛/热度/缓存预算；`/api/daily`；日报评分榜 | gold 50 条跑通；双评分落库；日报 top/heat/why 出数；无 key 降级正确 |
 | P2 列表与阅读器（5-7d） | cat 映射、`ai_points`、view 模型、正文降级链、`/api/signals/{id}/view` | 8 cat 全部有卡片；Essay/Paper/Thread 完整渲染；Video/Podcast/Note 至少元数据级；正文抽取成功率 ≥80% 抽样 |
 | P3 订阅/推送/信源（3-4d） | 开关服务端化、delivery_logs、测试发送、MCP/Skill manifest、链路图数据 | 面板读写闭环；测试发送有记录；manifest 可被前端渲染 |
@@ -307,8 +307,8 @@ app/prompts/scoring/score.md / prefilter.md
 
 ## 12. 实施进度
 
-- **P0 完成（2026-12-04）**：`app/safelight_snapshot.py` 生成 `safelight.snapshot` v1；`build_site()` 写 `site/data/safelight.json`；Safelight 数据适配层（内联 → fetch → demo）与文章/频道/订阅接线；singlefile 内联快照。
-- **P1 完成（2026-12-04）**：`app/scoring/` 落地——五轴×类型权重 rubric（双评分、和数仲裁、输入脱敏、噪声轴级上限）、tier/cat 门槛与浏览/推送双线、独立参与方热度（标题聚类 + `0.5^(h/24)`）、日报负载（hot/keywords/top）写入 `briefs.payload`、`/api/daily` 与 `/api/daily/{day}`、`app/scoring/evaluate.py` 校准器（completeAccuracy + 门槛扫描）与 `seeds/gold.example.jsonl`；Safelight 日报面板接入快照。
+- **P0 完成（2026-12-04）**：`app/snapshot.py` 生成 `discovery-one.snapshot` v1；`build_site()` 写 `site/data/discovery-one.json`；Discovery One 数据适配层（内联 → fetch → demo）与文章/频道/订阅接线；singlefile 内联快照。
+- **P1 完成（2026-12-04）**：`app/scoring/` 落地——五轴×类型权重 rubric（双评分、和数仲裁、输入脱敏、噪声轴级上限）、tier/cat 门槛与浏览/推送双线、独立参与方热度（标题聚类 + `0.5^(h/24)`）、日报负载（hot/keywords/top）写入 `briefs.payload`、`/api/daily` 与 `/api/daily/{day}`、`app/scoring/evaluate.py` 校准器（completeAccuracy + 门槛扫描）与 `seeds/gold.example.jsonl`；Discovery One 日报面板接入快照。
 - **P0.5 完成（2026-12-04）**：按开源本地体验修——Vite `base: './'`（`/app/` 子路径可用）；快照 loader 兼容 `./data` 与 `../data`；`make web-app` 构建并拷入 `site/app`（数据目录不复制，避免遮蔽）；站点首页加入「打开工作台」入口，`/app` 307 到 `/app/`；`DEMO_MODE` 且无 LLM 时启用 `demo-local` 确定性评分（payload 带 `demo: true`），有 Key 后真实分数覆盖；demo 模式每次运行都刷新合成信号时间戳，日报窗口不再过期。
 - **待做**：ADMIN_TOKEN 首次运行自动生成；前端设置页 Key 桥接口；README 快速开始重写；Docker 镜像内置前端产物；P2 正文与六视图；P3 面板写操作。
 - **收尾完成（2026-12-04）**：`ADMIN_TOKEN` 在 demo 模式首次启动自动生成到 `data/admin_token`（0600，API 日志打印）；`GET/POST /api/settings/model` 与 `POST /api/settings/model/test` 桥接设置页，配置写 `data/model.json`（0600、gitignore），`llm`/评分优先使用、`.env` 兜底；README 快速开始重写（Docker + 本地 + key 配置 + /app 入口）；Docker 增加 entrypoint，把预构建工作台播种进 site 卷，`docker-demo` 依赖 `web-app`。
@@ -316,7 +316,7 @@ app/prompts/scoring/score.md / prefilter.md
 - **待做**：P2 正文抽取与六视图；P3 订阅/推送/信源面板写操作与投递记录；P4 用真实 key 跑 gold 校准并迭代 rubric。
 
 
-- **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Safelight buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
+- **P2 完成（2026-12-04）**：新增 app/reader（extract：安全抓取 → HTML 主体块 → Jina 兜底；view：构建 essay/paper/video/podcast/thread/hn/note 视图），schema v3 增 body/view_meta/extract_status/extracted_at，worker 增 extract_pending 步骤，新增 GET /api/signals/{id}/view，快照携带最近 7 天的阅读视图；Discovery One buildView 优先使用后端视图。demo 模式用摘要合成正文，video/podcast/thread/note 目前为元数据级。全量后端测试通过，浏览器实测阅读器渲染后端视图。
 - **论文收录规则（2026-12-05）**：论文不再一刀切 0.9 先验——`app/papers.py` 用 arXiv API（主类别/录用 comment/journal_ref）与 OpenAlex（被引、venue、撤稿）算质量分（撤稿=0），相关性=0.3+0.7×质量，快照对论文用 0.55 门槛（首轮 120 → 76）；OpenAlex 仅作历史回填（新预印本未收录）；通用相关重算跳过 arXiv 行，worker 每日跑 `papers qualify`；论文页在作者下显示录用信息与被引数。参考：arxiv-sanity(-lite) 的预印本筛选、GSR 的 venue 分级、Good Papers 的评审式打分（未来可作 AI 评审层）。
 - **全文导航规则（2026-12-05）**：阅读视图左上角统一提供可收缩「目录」（pill → 浮动章节面板，当前章节高亮、点击跳转后收起、会话内记忆开合），由视图 payload 的 `toc` 驱动；论文标题补上锚点 id，`toc` 由渲染块生成，任何新视图提供 `toc` 即自动获得导航。
 - **摘要双语与插图尺寸（2026-12-05）**：论文 ABSTRACT 以中文译文为主、英文原文小字跟随（中英两种 arXiv 前缀均已清洗）；LaTeXML 的 li+p 重复段在视图构建时去重；图表按文档顺序穿插，图片尺寸收敛为 min(100%,560px)×min(420px,48vh)（essay 640/480），随视口与字号自适应。

@@ -1,6 +1,6 @@
-"""Build the Safelight workbench snapshot.
+"""Build the Discovery One workbench snapshot.
 
-One JSON document per pipeline run, written to ``site/data/safelight.json`` and
+One JSON document per pipeline run, written to ``site/data/discovery-one.json`` and
 optionally inlined into the single-file frontend build. Read-only panels (daily,
 articles, channels, sources) consume it; long-tail reads and writes stay on the
 HTTP API.
@@ -22,7 +22,7 @@ from .reader.platforms import clean_summary
 from .relevance import FLOOR as RELEVANCE_FLOOR
 from .util import load_json
 
-SCHEMA = "safelight.snapshot"
+SCHEMA = "discovery-one.snapshot"
 VERSION = 1
 
 CATS: list[tuple[str, str]] = [
@@ -101,7 +101,7 @@ def skill_manifest() -> dict[str, Any]:
     from . import __version__
 
     return {
-        "name": "discovery-lite",
+        "name": "discovery-one",
         "version": f"skill-{__version__}",
         "description": "读取今日日报与信号，搜索信源与频道，并把摘要推送到已配置的渠道。",
         "endpoint": "/api/skill/manifest",
@@ -456,18 +456,18 @@ def build_snapshot(
     }
 
 
-def write_safelight_snapshot(db: Database, settings: Settings) -> Path:
+def write_snapshot(db: Database, settings: Settings) -> Path:
     snapshot = build_snapshot(db, settings)
     target = settings.site_dir / "data"
     target.mkdir(parents=True, exist_ok=True)
-    path = target / "safelight.json"
+    path = target / "discovery-one.json"
     payload = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("</", "<\\/")
     path.write_text(payload + "\n", encoding="utf-8")
 
     app_page = settings.site_dir / "app" / "index.html"
     if app_page.is_file():
         html = app_page.read_text(encoding="utf-8")
-        if "__SAFELIGHT_JSON__" in html:
-            script = f"<script>window.__SAFELIGHT_DATA__ = {payload};</script>"
-            app_page.write_text(html.replace("__SAFELIGHT_JSON__", script), encoding="utf-8")
+        if "__DISCOVERY_ONE_JSON__" in html:
+            script = f"<script>window.__DISCOVERY_ONE_DATA__ = {payload};</script>"
+            app_page.write_text(html.replace("__DISCOVERY_ONE_JSON__", script), encoding="utf-8")
     return path
