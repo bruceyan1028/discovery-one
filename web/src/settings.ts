@@ -197,6 +197,24 @@ export const saveServerModel = (p: {
 
 export const testServerModel = () => apiPost<{ ok: boolean; model: string }>("/api/settings/model/test");
 
+/** one dependency the pipeline reads (Jina, X, YouTube, 行情…) */
+export type DependencyItem = {
+  key: string;
+  label: string;
+  secret: boolean;
+  placeholder: string;
+  set: boolean;
+  value: string;
+  masked: string;
+};
+
+export type DependencyGroup = { label: string; items: DependencyItem[] };
+
+export const loadDependencies = () => apiGet<{ groups: DependencyGroup[] }>("/api/settings/dependencies");
+
+export const saveDependencies = (values: Record<string, string>) =>
+  apiPost<{ groups: DependencyGroup[] }>("/api/settings/dependencies", { values });
+
 /** a stand-in for the usage the backend will report: today's aggregate and the latest runs */
 export type UsageRun = {
   id: string;

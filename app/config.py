@@ -211,7 +211,11 @@ class Settings:
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     load_dotenv()
-    return Settings.from_env()
+    settings = Settings.from_env()
+    # keys saved in the 系统配置 panel overlay the environment
+    from .dependencies import apply
+
+    return apply(settings)
 
 
 def reset_settings_cache() -> None:

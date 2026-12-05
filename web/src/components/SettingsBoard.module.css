@@ -1137,3 +1137,35 @@
   padding: 3px;
   box-sizing: border-box;
 }
+
+/* the settings split into three pages instead of one long scroll */
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+
+.tab {
+  padding: 6px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  font: 500 11.5px/1.4 var(--sans);
+  color: var(--reader-muted);
+  cursor: pointer;
+}
+
+.tab:hover {
+  border-color: var(--pill-rim);
+  color: var(--reader-ink);
+}
+
+.tabOn {
+  background: var(--figure);
+  border-color: var(--pill-rim);
+  color: var(--reader-ink);
+}
+
+.hiddenTab {
+  display: none;
+}

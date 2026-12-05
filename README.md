@@ -200,6 +200,8 @@ python -m app.cli sources health --fail-only
 
 平台分类（自动推断不准时手动指定，改名/分组立即生效）：
 
+工作台的「设置 → 系统配置」页可以补齐这些依赖（Jina / X / YouTube / 行情 / 模型 API），保存写 `data/dependencies.json` 并立即覆盖 `.env`，无需重启。
+
 ```bash
 python -m app.cli sources platform                     # 按平台分组列出全部源（set 手动 / auto 自动）
 python -m app.cli sources platform --set arxiv-cs-ai=paper --set youtube-openai=video

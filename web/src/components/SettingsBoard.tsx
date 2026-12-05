@@ -18,6 +18,7 @@ import {
   type ServerModel,
   type TaskKey,
 } from "../settings";
+import { SystemConfig } from "./SystemConfig";
 import s from "./SettingsBoard.module.css";
 
 const eye = (
@@ -64,6 +65,7 @@ const fmtTok = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(
 
 /** 设置: the model endpoints (official or custom), which chain uses which, and what each task spent */
 export function SettingsBoard() {
+  const [tab, setTab] = useState<"system" | "model" | "usage">("system");
   const [settings, setSettings] = useState<ModelSettings>(loadSettings);
   const [server, setServer] = useState<ServerModel | null>(null);
   const [sync, setSync] = useState<{ state: "idle" | "busy" | "ok" | "fail"; note: string }>({ state: "idle", note: "" });
@@ -272,7 +274,35 @@ export function SettingsBoard() {
       </header>
 
       <div className={s.scroll}>
-        <section className={s.section}>
+        <nav className={s.tabs} role="tablist" aria-label="设置分区">
+          {([
+            ["system", "系统配置"],
+            ["model", "模型与链路"],
+            ["usage", "用量与偏好"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={tab === id ? `${s.tab} ${s.tabOn}` : s.tab}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <section className={tab === "system" ? s.section : `${s.section} ${s.hiddenTab}`}>
+          <div className={s.blockHead}>
+            <i />
+            系统配置
+            <span className={s.hint}>首次配置时把这批依赖与模型 API 填齐；保存即生效</span>
+          </div>
+          <SystemConfig />
+        </section>
+
+        <section className={tab === "model" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             模型服务
@@ -433,7 +463,7 @@ export function SettingsBoard() {
           </div>
         </section>
 
-        <section className={s.section}>
+        <section className={tab === "model" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             自定义模型
@@ -474,7 +504,7 @@ export function SettingsBoard() {
           </div>
         </section>
 
-        <section className={s.section}>
+        <section className={tab === "model" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             任务链路
@@ -506,7 +536,7 @@ export function SettingsBoard() {
           </div>
         </section>
 
-        <section className={s.section}>
+        <section className={tab === "usage" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             任务用量
@@ -575,7 +605,7 @@ export function SettingsBoard() {
           </div>
         </section>
 
-        <section className={s.section}>
+        <section className={tab === "usage" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             偏好与自动化
@@ -660,7 +690,7 @@ export function SettingsBoard() {
           </div>
         </section>
 
-        <section className={s.section}>
+        <section className={tab === "model" ? s.section : `${s.section} ${s.hiddenTab}`}>
           <div className={s.blockHead}>
             <i />
             本机存储

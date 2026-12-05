@@ -7,6 +7,23 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- The settings page is split into three tabs — 系统配置 / 模型与链路 /
+  用量与偏好 — instead of one long scroll. 系统配置 lists every dependency the
+  pipeline needs: Jina base + key, X API base + bearer token, YouTube API key,
+  the 行情 API base/key for AI 概念股, and the server model API (base URL,
+  model, key, save + test). Values save to `data/dependencies.json` (0600)
+  and overlay `.env` immediately; secrets are masked and an empty save keeps
+  the stored one. `GET/POST /api/settings/dependencies` back it.
+- Extraction no longer swallows page furniture: containers whose class/id mark
+  them as related/recommend/sidebar/footer modules, link-dense blocks and
+  copyright or CTA lines are dropped, and the 文章/公众号 bodies were
+  re-extracted with the new rules (the 雷峰网 piece now ends with its own
+  conclusion instead of a list of unrelated headlines).
+- Fallback views stop inventing content: an item without an extracted body
+  shows only its real deck/abstract — no synthetic 背景/判断 sections, made-up
+  analysis timestamps, transcripts, comment picks, like counts or filler AI
+  bullets; an empty AI summary hides itself. Summary points are capped at 90
+  characters and prefer the Chinese summary when one exists.
 - Every stored signal now has a body: a full pass filled 562 missing ones
   (article kinds fetched with an 8-way pool and the slow Jina fallback capped;
   video/podcast/thread items take their own summary as the body), translated

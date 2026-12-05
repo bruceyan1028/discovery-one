@@ -74,6 +74,10 @@ class SourcesBulkBody(BaseModel):
     platform: str | None = None
 
 
+class DependenciesBody(BaseModel):
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
 class DeliveryConfigBody(BaseModel):
     enabled: bool | None = None
     # secret fields left empty keep the stored value
@@ -260,6 +264,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return panel.send(db, settings, channel, "test")
         except DeliveryError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/settings/dependencies")
+    def dependencies_view() -> dict[str, Any]:
+        from . import dependencies
+
+        return dependencies.masked(settings)
+
+    @app.post("/api/settings/dependencies", dependencies=[Depends(require_admin)])
+    def dependencies_save(body: DependenciesBody) -> dict[str, Any]:
+        from . import dependencies
+        from .config import reset_settings_cache
+
+        dependencies.save(settings, body.values)
+        reset_settings_cache()
+        return dependencies.masked(settings)
 
     @app.get("/api/settings/model")
     def model_settings_view() -> dict[str, Any]:
