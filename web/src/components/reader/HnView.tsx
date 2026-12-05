@@ -17,7 +17,7 @@ export function HnView({ v, id }: { v: Hn; id: string }) {
         </div>
       </div>
       <h1 className={`${r.title} ${s.hnTitle}`}>{v.titleZh || v.ask}</h1>
-      {v.titleZh && <p className={r.subtitle}>{v.ask}</p>}
+      {v.titleZh && v.titleZh !== v.ask && <p className={r.subtitle}>{v.ask}</p>}
 
       <AiSummary ai={v.ai} id={`${id}-ai`} />
 

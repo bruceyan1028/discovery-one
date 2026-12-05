@@ -80,7 +80,7 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
     <>
       <div className={r.kicker}>{v.show} · Podcast</div>
       <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh || v.title}</h1>
-      {v.titleZh && <p className={r.subtitle}>{v.title}</p>}
+      {v.titleZh && v.titleZh !== v.title && <p className={r.subtitle}>{v.title}</p>}
       <div className={s.sourceMeta}>{v.meta}</div>
 
       {/* the transport */}

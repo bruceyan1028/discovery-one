@@ -43,7 +43,7 @@ export function ThreadView({ v }: { v: Thread }) {
     <>
       <div className={r.kicker}>X · @{v.handle.replace(/^@/, "")}</div>
       {v.titleZh && <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh}</h1>}
-      {v.titleZh && v.title && <p className={r.subtitle}>{v.title}</p>}
+      {v.titleZh && v.title && v.titleZh !== v.title && <p className={r.subtitle}>{v.title}</p>}
       <AiSummary ai={v.ai} />
 
       <div className={s.xList}>

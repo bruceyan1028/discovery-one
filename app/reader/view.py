@@ -33,6 +33,16 @@ def _points(analysis: dict[str, Any], summary: str) -> list[str]:
     return [sentence[:90] for sentence in sentences[:3]] or ([truncate(source, 90)] if source else [])
 
 
+def _summary_only(blocks: list[dict[str, Any]], summary: str) -> bool:
+    """True when the "body" is just the feed summary split into paragraphs."""
+    text = " ".join(str(b.get("text") or "") for b in blocks if b.get("t") in ("p", "quote"))
+    text = " ".join(text.split())
+    ref = " ".join((summary or "").split())
+    if not text or not ref:
+        return False
+    return len(text) <= len(ref) * 1.25 and (ref.startswith(text[:80]) or text.startswith(ref[:80]))
+
+
 def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:
     toc = []
     for index, block in enumerate(block for block in blocks if block.get("t") == "h"):
@@ -224,17 +234,23 @@ def build_view(
             "ai": ai,
             "toc": [],
         }
+    summary_only = _summary_only(blocks, summary)
+    # the deck already carries the summary: only real AI points earn a 摘要 box
+    # (otherwise it would repeat the deck, untranslated)
+    real_points = analysis.get("ai_points") or analysis.get("points") or []
+    points = [str(point)[:90] for point in real_points[:3]] if isinstance(real_points, list) else []
     return {
         "kind": "essay",
         "logo": _logo(source),
         "kicker": f"{'公众号' if cat == 'wechat' else '网页'} · {name}",
         "title": title,
         "titleZh": title_zh,
-        "deck": truncate(summary, 220),
+        "deck": truncate(str(analysis.get("summary_zh") or summary), 220),
+        "note": "该页面抓取受限，以下为摘要；点「原文」可读全文。" if summary_only else "",
         "initials": _mark(name),
         "author": name,
         "meta": f"{ago} · 约 {minutes} 分钟",
-        "ai": ai,
+        "ai": {"points": points},
         "blocks": _essay_blocks(blocks, row["signal_id"]),
         "toc": _toc(blocks, row["signal_id"]),
         "filed": topics[:6] or [name],

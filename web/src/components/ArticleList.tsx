@@ -253,21 +253,17 @@ export function ArticleList({
     });
   };
 
-  // switching a source or a channel also moves the reader to its first item
-  const firstOf = (list: Article[]) =>
-    list.filter((a) => inWin(a.age) && (!unreadOnly || (a.unread && !read[a.id])))[0];
+  // switching a platform or a channel clears the reader; it opens only when a story is clicked
   const switchCat = (id: CatId) => {
     setCat(id);
     rowsBox.current?.scrollTo({ top: 0 });
-    const first = firstOf(ARTICLES.filter((a) => a.cat === id));
-    if (first) onOpen?.(first.id);
+    onOpen?.("");
   };
   const switchChannel = (c: Channel) => {
     setChLocal(c.id);
     if (channelId !== undefined) window.dispatchEvent(new CustomEvent("safelight-channel", { detail: { id: c.id } }));
     rowsBox.current?.scrollTo({ top: 0 });
-    const first = firstOf(CHANNEL_ARTICLES.filter((a) => c.items.includes(a.id)));
-    if (first) onOpen?.(first.id);
+    onOpen?.("");
   };
 
   // U toggles unread-only, ⌘A marks the visible list as read — only while the keyboard is inside this column

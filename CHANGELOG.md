@@ -22,6 +22,13 @@ All notable changes are documented here. Format follows
 - The reader's 原文 jump lives on the source itself: the source mark and name
   in the reading bar, and the essay byline's avatar + author, open the original
   page in a new tab; the separate 原文 button is gone.
+- An AIHOT-style relevance gate decides what reaches the board: a lexicon +
+  taxonomy pass (title hits weigh double, entities boost) auto-keeps obvious
+  AI stories and auto-drops obvious general news, and only the ambiguous
+  middle (0.15–0.6) goes to the model for a 0–1 verdict — written to
+  `signals.relevance`. The snapshot keeps items at or above 0.35, so mixed
+  feeds like 钛媒体's general business stories stop appearing; demo seeds are
+  floored at 0.5. `app.cli relevance [--no-llm] [--days N]` recomputes it.
 - The essay reader stops repeating itself: the deck uses the Chinese summary
   (`analysis.summary_zh`, backfilled for every stored signal), a subtitle is
   only shown when the translation actually differs from the title, and the AI

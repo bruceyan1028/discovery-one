@@ -53,6 +53,14 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_relevance(args: argparse.Namespace) -> int:
+    from .relevance import recompute
+
+    db, settings = _db(args)
+    _print(recompute(db, settings, days=args.days, use_llm=not args.no_llm))
+    return 0
+
+
 def cmd_collect(args: argparse.Namespace) -> int:
     db, settings = _db(args)
     _print(collect_all(db, settings, source_ids=args.source or None))
@@ -322,6 +330,11 @@ def build_parser() -> argparse.ArgumentParser:
     collect = sub.add_parser("collect", help="fetch enabled sources (network)")
     collect.add_argument("--source", action="append", help="only these source ids (repeatable)")
     collect.set_defaults(func=cmd_collect)
+
+    relevance = sub.add_parser("relevance", help="recompute AI relevance (lexicon + LLM gate)")
+    relevance.add_argument("--no-llm", action="store_true", help="lexicon only, skip the model check")
+    relevance.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    relevance.set_defaults(func=cmd_relevance)
 
     analyze = sub.add_parser("analyze", help="tag unanalysed signals")
     analyze.add_argument("--force", action="store_true", help="re-analyse all signals")
