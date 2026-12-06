@@ -464,7 +464,15 @@ def write_snapshot(db: Database, settings: Settings) -> Path:
     payload = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("</", "<\\/")
     path.write_text(payload + "\n", encoding="utf-8")
 
-    app_page = settings.site_dir / "app" / "index.html"
+    # keep the copy next to the built app in step with the pipeline, so a
+    # static `site/app` (or a fresh clone that only ran `make web-app`) always
+    # serves the latest signals instead of the bundled fallback
+    app_dir = settings.site_dir / "app"
+    if app_dir.is_dir():
+        (app_dir / "data").mkdir(parents=True, exist_ok=True)
+        (app_dir / "data" / "discovery-one.json").write_text(payload + "\n", encoding="utf-8")
+
+    app_page = app_dir / "index.html"
     if app_page.is_file():
         html = app_page.read_text(encoding="utf-8")
         if "__DISCOVERY_ONE_JSON__" in html:

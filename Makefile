@@ -72,7 +72,7 @@ web-app:
 	rm -rf $(SITE_DIR)/app
 	mkdir -p $(SITE_DIR)/app
 	cp -R $(WEB_DIR)/dist/. $(SITE_DIR)/app/
-	rm -rf $(SITE_DIR)/app/data $(SITE_DIR)/app/discovery-one.html
+	rm -f $(SITE_DIR)/discovery-one.html
 
 run:
 	$(BIN)/python -m app.cli run
