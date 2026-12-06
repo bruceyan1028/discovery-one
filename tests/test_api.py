@@ -49,7 +49,8 @@ def test_skill_manifest(client):
     assert data["scopes"] == ["daily:read", "sources:read", "push:send"]
     assert data["auth"]["write"] == "bearer ADMIN_TOKEN"
     names = [tool["name"] for tool in data["tools"]]
-    assert "daily_report" in names
+    assert "search_signals" in names
+    assert "get_signal" in names
     paths = {(item["method"], item["path"]) for item in data["http"]}
     assert ("GET", "/api/daily") in paths
     assert ("POST", "/api/delivery/push") in paths

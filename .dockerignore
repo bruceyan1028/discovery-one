@@ -2,10 +2,6 @@
 .venv
 .local
 data
-site/briefs
-site/channels
-site/signals
-site/index.html
 tests
 tmp
 .env

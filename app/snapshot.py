@@ -8,11 +8,10 @@ HTTP API.
 
 from __future__ import annotations
 
-import json
 import time
 from datetime import datetime
-from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .config import Settings
 from .db import Database
@@ -86,12 +85,28 @@ _TONES = [
     "#b5a3d8",
 ]
 
-MCP_TOOLS = [
-    {"name": "daily_report", "desc": "今天的日报：热点、热词与评分榜"},
-    {"name": "search_sources", "desc": "按名字、地址或描述搜索信源"},
-    {"name": "subscribe_channel", "desc": "订阅或取消某个频道"},
-    {"name": "read_article", "desc": "按 id 读取一篇信号的正文与摘要"},
-]
+MCP_TOOL_LABELS = {
+    "search_signals": "按频道 / 地区 / 主题 / 时间检索信号",
+    "get_signal": "读取一条信号的摘要、实体与频道归属",
+    "list_channels": "列出频道及信号数量",
+    "get_channel": "读取一个频道的最新信号",
+    "stats": "按频道 / 地区 / 类型 / 主题 / 实体聚合计数",
+    "list_sources": "列出信源、类型、层级与抓取状态",
+    "get_brief": "读取最新日报或周报",
+    "list_briefs": "列出最近的日报与周报",
+    "list_entities": "列出词表实体与信号数量",
+    "get_tracked_entity": "读取一个实体的最新信号",
+}
+
+
+def mcp_tools() -> list[dict[str, str]]:
+    """The tools the MCP endpoint really serves (single source of truth)."""
+    from .mcp_server import tool_definitions
+
+    return [
+        {"name": tool["name"], "desc": MCP_TOOL_LABELS.get(tool["name"], tool["description"])}
+        for tool in tool_definitions()
+    ]
 
 SKILL_SCOPES = ["daily:read", "sources:read", "push:send"]
 
@@ -107,7 +122,7 @@ def skill_manifest() -> dict[str, Any]:
         "endpoint": "/api/skill/manifest",
         "auth": {"read": "none", "write": "bearer ADMIN_TOKEN"},
         "scopes": SKILL_SCOPES,
-        "tools": MCP_TOOLS,
+        "tools": mcp_tools(),
         "http": [
             {"method": "GET", "path": "/api/daily", "scope": "daily:read"},
             {"method": "GET", "path": "/api/signals", "scope": "daily:read"},
@@ -334,7 +349,7 @@ def _parse_ms(value: Any) -> int:
 def _daily(
     db: Database, settings: Settings, articles: list[dict[str, Any]], now: int
 ) -> dict[str, Any]:
-    today = datetime.now().astimezone().strftime("%Y-%m-%d")
+    today = datetime.now(ZoneInfo(settings.tz)).strftime("%Y-%m-%d")
     row = db.query_one(
         "SELECT day, payload FROM briefs WHERE kind='daily' AND payload IS NOT NULL "
         "ORDER BY day DESC LIMIT 1"
@@ -433,8 +448,8 @@ def build_snapshot(
     return {
         "schema": SCHEMA,
         "version": VERSION,
-        "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "snapshot_date": datetime.now().astimezone().strftime("%Y-%m-%d"),
+        "generated_at": datetime.now(ZoneInfo(settings.tz)).isoformat(timespec="seconds"),
+        "snapshot_date": datetime.now(ZoneInfo(settings.tz)).strftime("%Y-%m-%d"),
         "counts": {
             "signals": len(articles),
             "sources": len(sources),
@@ -445,7 +460,7 @@ def build_snapshot(
         "sources": _source_groups(db, settings, now),
         "daily": _daily(db, settings, articles, now),
         "delivery": _delivery(db, settings),
-        "mcp": {"endpoint": "/mcp", "tools": MCP_TOOLS},
+        "mcp": {"endpoint": "/mcp", "tools": mcp_tools()},
         "skill": {
             "name": manifest["name"],
             "version": manifest["version"],
@@ -456,26 +471,3 @@ def build_snapshot(
     }
 
 
-def write_snapshot(db: Database, settings: Settings) -> Path:
-    snapshot = build_snapshot(db, settings)
-    target = settings.site_dir / "data"
-    target.mkdir(parents=True, exist_ok=True)
-    path = target / "discovery-one.json"
-    payload = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("</", "<\\/")
-    path.write_text(payload + "\n", encoding="utf-8")
-
-    # keep the copy next to the built app in step with the pipeline, so a
-    # static `site/app` (or a fresh clone that only ran `make web-app`) always
-    # serves the latest signals instead of the bundled fallback
-    app_dir = settings.site_dir / "app"
-    if app_dir.is_dir():
-        (app_dir / "data").mkdir(parents=True, exist_ok=True)
-        (app_dir / "data" / "discovery-one.json").write_text(payload + "\n", encoding="utf-8")
-
-    app_page = app_dir / "index.html"
-    if app_page.is_file():
-        html = app_page.read_text(encoding="utf-8")
-        if "__DISCOVERY_ONE_JSON__" in html:
-            script = f"<script>window.__DISCOVERY_ONE_DATA__ = {payload};</script>"
-            app_page.write_text(html.replace("__DISCOVERY_ONE_JSON__", script), encoding="utf-8")
-    return path

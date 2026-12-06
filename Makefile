@@ -6,12 +6,12 @@ SITE_DIR ?= site
 # the workbench's frontend source (vendor 在 web/，React + Vite；构建需要 Node 22)
 WEB_DIR ?= web
 
-.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief site web-app run api web doctor health docker-demo docker-full clean
+.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief web-app run api doctor health docker-demo docker-full clean
 
 help:
 	@echo "install     Create .venv and install the project with dev extras"
 	@echo "dev         Install and run the full demo pipeline into SQLite"
-	@echo "demo-full   Build the 113-source full example site"
+	@echo "demo-full   Build the 113-source full example profile"
 	@echo "test        Run the test suite"
 	@echo "lint        Run ruff"
 	@echo "seed        Load demo sources, channels, taxonomy and synthetic signals"
@@ -20,11 +20,9 @@ help:
 	@echo "analyze     Run taxonomy tagging over unanalysed signals"
 	@echo "channels    Recompute channel membership"
 	@echo "brief       Build the daily brief"
-	@echo "site        Regenerate the static site"
 	@echo "web-app     Build the Discovery One workbench into $(SITE_DIR)/app (needs Node)"
-	@echo "run         collect + analyze + channels + brief + site"
+	@echo "run         collect + analyze + channels + brief"
 	@echo "api         Serve the REST API on :8080"
-	@echo "web         Serve the static site on :8000"
 	@echo "doctor      Run environment self-checks"
 	@echo "health      Show source-level collection health"
 	@echo "docker-demo docker compose --profile demo up -d"
@@ -63,9 +61,6 @@ channels:
 brief:
 	$(BIN)/python -m app.cli brief
 
-site:
-	$(BIN)/python -m app.cli site
-
 web-app:
 	cd $(WEB_DIR) && (test -d node_modules || npm ci)
 	cd $(WEB_DIR) && npm run build
@@ -80,9 +75,6 @@ run:
 api:
 	$(BIN)/python -m app.cli serve-api
 
-web:
-	$(BIN)/python -m app.cli serve-web
-
 doctor:
 	$(BIN)/python -m app.cli doctor
 
@@ -96,4 +88,4 @@ docker-full: web-app
 	docker compose --profile full up -d --build
 
 clean:
-	rm -rf $(VENV) .pytest_cache .ruff_cache data site/briefs site/channels site/signals site/index.html site/api.html site/sources.html site/sources.json site/channels.html site/channels.json site/assets/source-manager.js site/assets/source-manager.css site/assets/channel-studio.js site/assets/channel-studio.css site/assets/sidebar.js site/assets/sidebar.css
+	rm -rf $(VENV) .pytest_cache .ruff_cache data $(SITE_DIR)/app

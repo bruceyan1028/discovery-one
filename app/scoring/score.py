@@ -167,14 +167,19 @@ def score_pending(
     budget = max(1, int(limit or settings.scoring_budget))
     run_id = run_id or sha256(f"{now_ms()}|{settings.llm_model}")[:16]
     since = now_ms() - 30 * 86400000
+    pv = rubric.prompt_version()
     rows = db.query(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, src.tier AS src_tier, "
         "src.config AS src_config FROM signals s LEFT JOIN sources src "
         "ON src.source_id = s.source_id "
         "WHERE s.published_at >= ? AND s.analysis IS NOT NULL AND s.analysis != '' "
-        "AND (s.score_status IS NULL OR s.score_status = '' OR s.score_status = ?) "
+        "AND (s.score_status IS NULL OR s.score_status = '' OR s.score_status = ? "
+        # 重打 prompt 版本过期的信号
+        "OR s.prompt_version != ? OR s.prompt_version IS NULL "
+        # 强制重打 demo 信号以便切换到生产环境
+        "OR s.prompt_version = ?) "
         "ORDER BY s.relevance DESC, s.published_at DESC LIMIT ?",
-        (since, FAILED, budget),
+        (since, FAILED, pv, DEMO_PROMPT_VERSION, budget),
     )
     scored = failed = 0
     for row in rows:
@@ -205,6 +210,7 @@ def _demo_score_pending(
     """
     budget = max(1, int(limit or settings.scoring_budget))
     since = now_ms() - 30 * 86400000
+    demo_run_id = f"demo-{now_ms()}"
     rows = db.query(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, src.tier AS src_tier, "
         "src.config AS src_config FROM signals s LEFT JOIN sources src "
@@ -226,10 +232,10 @@ def _demo_score_pending(
                 "signal_scores",
                 {
                     "score_id": sha256(
-                        f"{row['signal_id']}|{DEMO_PROMPT_VERSION}|{attempt}"
+                        f"{row['signal_id']}|{DEMO_PROMPT_VERSION}|{attempt}|{demo_run_id}"
                     )[:32],
                     "signal_id": row["signal_id"],
-                    "run_id": "demo",
+                    "run_id": demo_run_id,
                     "attempt": attempt,
                     "axes": None,
                     "content_type": content_type,

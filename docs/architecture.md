@@ -6,18 +6,14 @@
                  ┌─────────────────────────────┐
   public feeds → │ worker                      │
   JSON APIs      │ collect → tag → channels    │──→ MySQL / SQLite
-  sitemaps       │ → brief → static site       │
+  sitemaps       │ → brief                     │
                  └──────────────┬──────────────┘
-                                │ generated files
+                                │ briefs + reader payloads
                                 ▼
-   ┌──────────────┐      ┌─────────────┐      ┌──────────────────┐
-   │ web :8000    │      │ site/       │      │ Feishu (optional) │
-   │ static site  │◄─────│ HTML + RSS  │      │ card delivery     │
-   └──────────────┘      └─────────────┘      └──────────────────┘
-   ┌──────────────┐
-   │ api :8080    │  REST /api/*  +  POST /mcp
-   │ FastAPI      │  read-only by default
-   └──────┬───────┘
+   ┌──────────────┐      ┌─────────────────┐      ┌───────────────────┐
+   │ api :8080    │      │ site/app        │      │ Feishu (optional) │
+   │ FastAPI      │◄─────│ React workbench │      │ card delivery     │
+   └──────┬───────┘      └─────────────────┘      └───────────────────┘
           │ same query layer
    ┌──────▼───────┐
    │ MCP stdio     │  Claude Desktop / Claude Code
@@ -37,12 +33,10 @@
 | `app/llm.py` | 可选 OpenAI 兼容增强（失败自动退回规则） |
 | `app/channels/` | 规则引擎、物化 `channel_entries`、`matchedVia` |
 | `app/query.py` | REST/MCP 共用的只读查询与序列化 |
-| `app/brief.py` | 日报/周报 Markdown + HTML |
-| `app/site.py` | 静态站点、RSS、API 文档页、信源工作台、频道工作室 |
+| `app/brief.py` | 日报/周报 Markdown + 结构化负载 |
 | `app/onboarding/` | robots、探测、试跑、保存 |
 | `app/sources_admin.py` | `sources apply`、OPML 导入、源健康 |
-| `app/frontend/` | 本地信源工作台 / 频道工作室（无 API 调用） |
-| `app/api.py` | FastAPI、鉴权、`/mcp` |
+| `app/api.py` | FastAPI、鉴权、`/mcp`、工作台静态资源 |
 | `app/mcp_server.py` | MCP JSON-RPC（stdio 与 HTTP 共用） |
 | `app/delivery/` | 飞书卡片、通用 Webhook、SMTP 邮件、共享 digest |
 | `app/worker.py` | 编排与 cron 循环 |
@@ -76,11 +70,9 @@ analyze_pending
 recompute_channels
   → load_channels → 对每个 signal × channel 计算 matchedVia → 重建 channel_entries
 build_daily / build_weekly
-  → 按频道取时间窗内信号 → Markdown + HTML → briefs 表 + site/briefs/
+  → 按频道取时间窗内信号 → Markdown + 结构化负载 → briefs 表 + site/briefs/*.md
 send_daily（可选）
   → 拼卡片 → tenant token → im/v1/messages
-build_site
-  → index / channels / signals / briefs index / api 页 / feed.xml / style.css
 ```
 
 所有步骤都可单独执行；`worker` 只是按顺序编排，并在周一额外生成周报。
@@ -122,18 +114,17 @@ build_site
 
 | 服务 | 端口 | 备注 |
 | --- | --- | --- |
-| `web` | 8000 | 仅静态文件，无数据库依赖 |
-| `api` | 8080 | REST + `/mcp` |
+| `api` | 8080 | REST + `/mcp` + 工作台 `/app/` |
 | `worker` | — | 启动后立即跑一次，之后按 `DAILY_CRON` |
 | `mysql` | 3306 | 仅容器网络 |
 
 扩展方向：API 无状态，可水平扩；worker 应单实例（频道重算与出刊是写操作）；
-SQLite 模式只能单机。静态站点可以放到任何 CDN/对象存储。
+SQLite 模式只能单机。工作台是 `site/app` 的静态资源，由 API 同源提供，写接口才能生效。
 
 ## 9. 设计取舍
 
 - **SQLite 默认**：让“clone 下来就能看”成为真的，而不是先装 MySQL。
-- **无前端框架**：站点是生成的静态 HTML + 一份 CSS；无 JS、无追踪、无外部字体。
+- **工作台与 API 同源**：React 工作台由 API 在 `/app/` 提供，读走 `/api`，写走同源鉴权，无需代理。
 - **规则优先、LLM 可选**：打标结果可解释、可离线复现；LLM 只做增强，失败不阻塞。
 - **接入写接口与 MCP 分离**：agent 能读，不能替你加源。
 - **不实现阅读器/账号/评论**：与“治理层 + 接入层”的定位保持一致。

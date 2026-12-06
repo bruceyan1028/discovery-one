@@ -18,7 +18,7 @@ htmlcov/
 *.db-wal
 *.db-shm
 
-# Generated site output (regenerate with `make demo` or `make site`)
+# Built workbench output (regenerate with `make web-app`)
 site/*
 !site/README.md
 

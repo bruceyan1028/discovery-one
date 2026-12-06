@@ -493,10 +493,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             return Response(status_code=202)
         return JSONResponse(result)
 
-    # Serve the generated site from the same origin as /api, so the workbench's
-    # write endpoints work without a proxy (docker-compose keeps `web` for the
-    # read-only public site).
-    index = settings.site_dir / "index.html"
+    # Serve the built workbench from the same origin as /api, so its write
+    # endpoints work without a proxy (the site dir only hosts the workbench).
+    index = settings.site_dir / "app" / "index.html"
     if index.is_file():
         from fastapi.staticfiles import StaticFiles
 

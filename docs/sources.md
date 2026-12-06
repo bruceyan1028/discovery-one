@@ -206,22 +206,19 @@ sitemap 没有标题，标题由 URL slug 推导；适合 URL 可读的站点。
 
 ## 8. 添加源
 
-### 方式 A：信源工作台（本地优先，无后端依赖）
+### 方式 A：工作台与种子文件
 
-生成站点后打开 `site/sources.html`（顶部导航「信源」）。这个页面是一个纯前端模块：
+工作台的「订阅」页可以启停信源；批量编辑用种子文件：
 
-- 读取构建时嵌入的源快照，管理已有源的启停、搜索、筛选和编辑；
+- 种子文件是数组或 `{sources: [...]}`，字段与 `seeds/sources.demo.json` 一致；
 - 列表给读者展示「原站」链接：RSS/API 自动取 URL 的站点根域，X/YouTube 取账号页；
-  播客等平台 feed 可在编辑里填写 `config.website` 指向节目页，避免把 feed 地址当成网站；
-- 新增时按 URL 给出连接建议：X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代，
-  YouTube 链接提示 `YOUTUBE_API_KEY` 与无 key 的频道 RSS，Jina / 浏览器 / 直连也会列出依赖和替代方案；
-- 修改只写入浏览器 `localStorage`，不会调用 API；点「导出」得到完整种子数组；
-- 把导出的 `sources.json` 放到任意路径，运行 `python -m app.cli sources apply <file>`；
+  播客等平台 feed 可在配置里填写 `config.website` 指向节目页，避免把 feed 地址当成网站；
+- 修改后运行 `python -m app.cli sources apply <file>` 落库；
   默认按种子里的 `enabled` 更新，`--keep-enabled` 保留数据库启停状态；`--dry-run` 先看计划；
 - `--prune` 会把文件里不存在的现有源设为 disabled，不会删除；
 - 网络探测仍用 CLI（`python -m app.cli onboard <url>`），复用 SSRF 与 robots.txt 校验。
-
-这是浏览器草稿 + 种子文件的组合：页面本身不需要后端，但采集仍由本地 worker/CLI 完成。
+- 新增时按 URL 给出连接建议：X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代，
+  YouTube 链接提示 `YOUTUBE_API_KEY` 与无 key 的频道 RSS，Jina / 浏览器 / 直连也会列出依赖和替代方案。
 
 ### 方式 B：接入 Agent（推荐用于自动探测）
 

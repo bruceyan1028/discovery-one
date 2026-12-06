@@ -184,13 +184,13 @@ def run_doctor(settings: Settings, *, db: Database | None = None, network: bool 
     except CronError as exc:
         checks.append(Check("schedule", FAIL, str(exc), "DAILY_CRON 用 5 段 cron，如 0 8 * * *"))
 
-    busy = [port for port in (8000, 8080) if _port_in_use(port)]
+    busy = [8080] if _port_in_use(8080) else []
     checks.append(
         Check(
             "ports",
             WARN if busy else PASS,
-            f"占用：{busy}" if busy else "8000 / 8080 可用",
-            "改 WEB_PORT / API_PORT，或先停止占用的服务" if busy else "",
+            f"占用：{busy}" if busy else "8080 可用",
+            "改 API_PORT，或先停止占用的服务" if busy else "",
         )
     )
 

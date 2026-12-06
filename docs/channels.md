@@ -171,19 +171,13 @@ python scripts/eval-channels.py --labels labels.json --json
 - 用 `keywordTitle` 做地区类条件，摘要里顺带提到的国家会污染结果。
 - 每次调整后跑 `analyze → channels → brief`，看“其他信号”板块是否在变大。
 
-## 8. 频道工作室（本地前端）
+## 8. 编辑频道
 
-生成站点后打开 `channels.html`（顶部导航「频道」）。它是一个纯前端模块：
+频道规则存放在频道种子文件（`seeds/channels*.json`）中。每个频道包含名称、描述、状态、地区闸门和专有源；规则支持 include / exclude、优先级、条件类型（keyword / keywordAll / keywordTitle / topic / entity / region / sourceTier / sourceId），以及高级字段 `sourceIds` 与 `requireInclude`。
 
-- 左侧选择频道；右侧编辑名称、描述、状态、地区闸门、专有源；
-- 规则卡片支持 include / exclude、优先级、条件类型（keyword / keywordAll / keywordTitle / topic / entity / region / sourceTier / sourceId）；
-- 高级区可编辑 `sourceIds` 与 `requireInclude` JSON；
-- 「测试选中信号」和「跑全部样例」用站点快照里的最近信号预览命中原因；
-- 修改只写浏览器 `localStorage`；「导出」得到 `channels.json`，替换 `CHANNELS_FILE` 文件后运行：
+工作台的频道页可以查看归属并预览命中原因；预览是 `app/channels/engine.py` 的近似实现，用于快速迭代，最终归属以本地引擎为准。修改后替换 `CHANNELS_FILE` 指向的文件并运行：
 
 ```bash
 python -m app.cli seed
 make channels
 ```
-
-浏览器里的测试是 `app/channels/engine.py` 的近似实现，用于快速迭代；最终归属以本地引擎为准。

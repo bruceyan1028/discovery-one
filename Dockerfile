@@ -30,7 +30,7 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
     && chown -R discovery:discovery /srv/discovery-one
 
 USER discovery
-EXPOSE 8000 8080
+EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["python", "-m", "app.cli", "serve-api", "--host", "0.0.0.0", "--port", "8080"]

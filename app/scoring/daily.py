@@ -134,6 +134,18 @@ def _top(
         (start, end),
     )
     cands: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+    # batch the score content types once instead of one query per signal
+    scored_types: dict[str, str] = {}
+    signal_ids = [row["signal_id"] for row in rows[:60]]
+    if signal_ids:
+        marks = ",".join("?" for _ in signal_ids)
+        for item in db.query(
+            f"SELECT signal_id, content_type FROM signal_scores "
+            f"WHERE signal_id IN ({marks}) ORDER BY created_at ASC",
+            tuple(signal_ids),
+        ):
+            if item.get("content_type"):
+                scored_types[item["signal_id"]] = item["content_type"]
     for row in rows:
         source = {
             "source_id": row["source_id"],
@@ -144,12 +156,7 @@ def _top(
         cat = _cat_for(source, row.get("content_type") or "article")
         if not rubric.passes(row["score"], row.get("src_tier") or "", cat):
             continue
-        scored = db.query_one(
-            "SELECT content_type FROM signal_scores WHERE signal_id=? "
-            "ORDER BY created_at DESC LIMIT 1",
-            (row["signal_id"],),
-        )
-        cands.append((row, source, (scored or {}).get("content_type") or ""))
+        cands.append((row, source, scored_types.get(row["signal_id"], "")))
         if len(cands) >= 60:
             break
 

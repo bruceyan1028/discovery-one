@@ -18,7 +18,6 @@ from .onboarding import run_trial, save_candidate
 from .pipeline.collect import collect_all
 from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
-from .site import build_site
 
 
 def _print(value: Any) -> None:
@@ -46,10 +45,8 @@ def cmd_demo(args: argparse.Namespace) -> int:
     result["analyze"] = analyze_pending(db, settings)
     result["channels"] = recompute_channels(db)
     result["brief"] = build_daily(db, settings)
-    result["site"] = build_site(db, settings)
     _print(result)
-    print(f"\n站点已生成：{settings.site_dir}/index.html", file=sys.stderr)
-    print("启动站点：make web    启动 API：make api", file=sys.stderr)
+    print("启动 API：make api", file=sys.stderr)
     return 0
 
 
@@ -93,12 +90,6 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_site(args: argparse.Namespace) -> int:
-    db, settings = _db(args)
-    _print(build_site(db, settings))
-    return 0
-
-
 def cmd_run(args: argparse.Namespace) -> int:
     from .worker import run_pipeline
 
@@ -119,13 +110,6 @@ def cmd_serve_api(args: argparse.Namespace) -> int:
     from .api import run_api
 
     run_api(args.host, args.port)
-    return 0
-
-
-def cmd_serve_web(args: argparse.Namespace) -> int:
-    from .web import run_web
-
-    run_web(args.host, args.port)
     return 0
 
 
@@ -332,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     seed.add_argument("--refresh", action="store_true", help="re-date demo signals and recompute channels")
     seed.set_defaults(func=cmd_seed)
 
-    demo = sub.add_parser("demo", help="seed + analyze + channels + brief + site (offline)")
+    demo = sub.add_parser("demo", help="seed + analyze + channels + brief (offline)")
     demo.set_defaults(func=cmd_demo)
 
     collect = sub.add_parser("collect", help="fetch enabled sources (network)")
@@ -365,9 +349,6 @@ def build_parser() -> argparse.ArgumentParser:
     brief.add_argument("--per-channel", type=int, default=8)
     brief.set_defaults(func=cmd_brief)
 
-    site = sub.add_parser("site", help="regenerate the static site")
-    site.set_defaults(func=cmd_site)
-
     run = sub.add_parser("run", help="run the whole pipeline once")
     run.add_argument("--collect", dest="collect", action="store_true", default=None, help="force network collection")
     run.add_argument("--no-collect", dest="collect", action="store_false")
@@ -379,11 +360,6 @@ def build_parser() -> argparse.ArgumentParser:
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8080)
     api.set_defaults(func=cmd_serve_api)
-
-    web = sub.add_parser("serve-web", help="serve the generated static site")
-    web.add_argument("--host", default="127.0.0.1")
-    web.add_argument("--port", type=int, default=8000)
-    web.set_defaults(func=cmd_serve_web)
 
     mcp = sub.add_parser("mcp", help="run the MCP server on stdio")
     mcp.set_defaults(func=cmd_mcp)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections import OrderedDict
 from typing import Iterable
 from urllib.parse import urlsplit
 
@@ -18,7 +19,29 @@ from .config import Settings
 from .fetch import FetchError, safe_get
 
 _CACHE_TTL_SECONDS = 86400
-_CACHE: dict[str, tuple[float, str | None]] = {}
+# Bounded LRU cache: a long-running worker that sees many hosts must not grow
+# its robots cache without limit.
+_CACHE_MAX = 1024
+_CACHE: OrderedDict[str, tuple[float, str | None]] = OrderedDict()
+
+
+def _cache_get(origin: str, now: float) -> tuple[bool, str | None]:
+    entry = _CACHE.get(origin)
+    if entry is None:
+        return False, None
+    stamp, text = entry
+    if now - stamp >= _CACHE_TTL_SECONDS:
+        _CACHE.pop(origin, None)
+        return False, None
+    _CACHE.move_to_end(origin)
+    return True, text
+
+
+def _cache_put(origin: str, now: float, text: str | None) -> None:
+    _CACHE[origin] = (now, text)
+    _CACHE.move_to_end(origin)
+    while len(_CACHE) > _CACHE_MAX:
+        _CACHE.popitem(last=False)
 
 
 def _compile(pattern: str) -> re.Pattern[str]:
@@ -100,9 +123,9 @@ def _origin(url: str) -> tuple[str, str]:
 def robots_text(origin: str, settings: Settings) -> str | None:
     """Return robots.txt text, "" when absent, or None when it could not be read."""
     now = time.time()
-    cached = _CACHE.get(origin)
-    if cached and now - cached[0] < _CACHE_TTL_SECONDS:
-        return cached[1]
+    found, cached = _cache_get(origin, now)
+    if found:
+        return cached
     try:
         result = safe_get(
             origin.rstrip("/") + "/robots.txt",
@@ -113,7 +136,7 @@ def robots_text(origin: str, settings: Settings) -> str | None:
         text = result.text if result.status < 400 else ""
     except FetchError:
         text = None
-    _CACHE[origin] = (now, text)
+    _cache_put(origin, now, text)
     return text
 
 

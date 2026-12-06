@@ -3,8 +3,8 @@
 一个以 **TypeScript + React 19 + Vite** 构建的中文 AI 资讯工作台：左侧是可折叠的玻璃质感导航栏，中间是分类文章列（平台聚合 / 频道），右侧是阅读器，另有「日报」「订阅」两个可视化面板。
 
 > 这是 Discovery One 工作台的前端源码（vendor 在本仓库 `web/`）。
-> 构建：仓库根目录 `make web-app`（产物拷到 `site/app`，由 API/站点服务提供）。
-> 开发：`npm run dev`，`/api` 代理到 :8080、`/data` 代理到 :8000。
+> 构建：仓库根目录 `make web-app`（产物拷到 `site/app`，由 API 在 `/app/` 提供）。
+> 开发：`npm run dev`，`/api` 代理到 :8080。
 
 ## UI 约定（列表行）
 
@@ -37,7 +37,7 @@ npm run singlefile
 
 ## 数据与资源
 
-- 所有新闻、频道、股票行情与信号源数据都是本地演示数据，位于 `src/` 下的 TS 模块中，没有后端请求。
+- 新闻、频道、股票行情与信号源数据默认是本地演示数据（`src/` 下的 TS 模块）；API 可用时，订阅、推送等写操作走同源 `/api`。
 - 字体：Host Grotesk、Newsreader（OFL 许可证，见 `public/fonts`）。
 - 企业 logo 仅作示例展示，商标归各自公司所有。
 

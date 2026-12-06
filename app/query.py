@@ -95,7 +95,11 @@ def _parse_since(value: str | int | None, settings: Settings) -> int | None:
     text = str(value).strip().lower()
     if text.isdigit():
         number = int(text)
-        return number if number > 1e11 else now_ms() - number * 86400000
+        if number > 1e12:  # epoch milliseconds
+            return number
+        if number > 1e9:  # epoch seconds
+            return number * 1000
+        return now_ms() - number * 86400000  # a window in days
     if text.endswith("h") and text[:-1].isdigit():
         return now_ms() - int(text[:-1]) * 3600000
     if text.endswith("d") and text[:-1].isdigit():

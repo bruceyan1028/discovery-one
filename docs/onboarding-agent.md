@@ -119,13 +119,12 @@ curl -X POST http://localhost:8080/api/onboarding/sources \
 - 保存时只校验 URL，不会自动验证配置能跑通；所以默认 disabled，必须试跑。
 - 没有内置的删除/下架自动化；收到来源方要求时，手动禁用源并删除对应条目。
 
-## 8. 前端信源工作台
+## 8. 源管理与工作台
 
-生成站点后打开 `sources.html`（顶部导航「信源」）。它是一个纯前端模块：
+源管理通过接入 Agent 与种子文件完成：
 
-- 管理已有源：搜索、按类型/层级/状态筛选、批量启停、编辑；
-- 新增源：填写 URL 后自动识别 X / YouTube / Substack / feed，并给出依赖与替代方案；
-- 草稿只写浏览器 `localStorage`，不调用 API；「导出」得到种子数组，再运行 `seed` 应用；
+- 管理已有源：`python -m app.cli sources apply <file>`（`--dry-run` / `--prune` / `--keep-enabled`）；
+- 新增源：`python -m app.cli onboard <url>`，先用 `--trial N` 试跑，再 `--save N --confirm-license`；
 - 依赖提示示例：
   - X → `X_BEARER_TOKEN`；替代：Grok Bot 常驻服务转发，或手动录入。
   - YouTube → `YOUTUBE_API_KEY`；已知 `channel_id` 时改用频道 RSS，无需 key。
@@ -133,4 +132,4 @@ curl -X POST http://localhost:8080/api/onboarding/sources \
   - browser → `pip install -e ".[browser]"` + `playwright install chromium`；替代：Jina。
   - 403 / Cloudflare / 网络超时 → Jina、浏览器或代理；Lite 不内置绕过方案。
 
-页面不会替用户申请凭证，也不会尝试绕过登录、验证码或 robots.txt。
+工具不会替用户申请凭证，也不会尝试绕过登录、验证码或 robots.txt。

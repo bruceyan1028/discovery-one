@@ -93,7 +93,6 @@ class Settings:
     browser_wait_ms: int
     browser_headless: bool
     browser_executable_path: str
-    public_base_url: str
     tz: str
     daily_cron: str
     fetch_timeout: int
@@ -148,7 +147,6 @@ class Settings:
             browser_wait_ms=_int("BROWSER_WAIT_MS", 2500),
             browser_headless=_bool("BROWSER_HEADLESS", True),
             browser_executable_path=_env("BROWSER_EXECUTABLE_PATH"),
-            public_base_url=_env("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"),
             tz=_env("TZ", "Asia/Shanghai"),
             daily_cron=_env("DAILY_CRON", "0 8 * * *"),
             fetch_timeout=_int("FETCH_TIMEOUT_SECONDS", 15),

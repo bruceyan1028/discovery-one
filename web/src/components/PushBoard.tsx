@@ -20,10 +20,16 @@ const MARK_IMG: Record<string, string | undefined> = {
 };
 
 const NAV_ICONS: Record<string, string> = {
-  daily_report: "日报正文、热词与评分榜",
-  search_sources: "搜索已接入的信号源",
-  subscribe_channel: "订阅或暂停一个频道",
-  read_article: "读取一篇信号的正文",
+  search_signals: "按频道 / 地区 / 主题 / 时间检索信号",
+  get_signal: "读取一条信号的摘要与频道归属",
+  list_channels: "列出频道及信号数量",
+  get_channel: "读取一个频道的最新信号",
+  stats: "按频道 / 地区 / 类型 / 主题聚合计数",
+  list_sources: "列出信源与抓取状态",
+  get_brief: "读取最新日报或周报",
+  list_briefs: "列出最近的日报与周报",
+  list_entities: "列出词表实体与信号数量",
+  get_tracked_entity: "读取一个实体的最新信号",
 };
 
 const eye = (

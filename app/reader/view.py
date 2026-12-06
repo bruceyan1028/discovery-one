@@ -76,14 +76,17 @@ def _essay_blocks(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, A
         elif block.get("t") == "quote":
             out.append({"t": "quote", "text": block.get("text") or "", "text_zh": zh})
         elif block.get("t") == "img":
-            out.append(
-                {
-                    "t": "img",
-                    "src": str(block.get("src") or ""),
-                    "alt": str(block.get("alt") or ""),
-                    "caption": str(block.get("caption") or ""),
-                }
-            )
+            src = str(block.get("src") or "")
+            # 仅允许 http(s) 或同站相对路径；JSON 会交给 React 渲染，不在此转义
+            if src and (src.startswith(("http://", "https://", "/"))):
+                out.append(
+                    {
+                        "t": "img",
+                        "src": src,
+                        "alt": str(block.get("alt") or ""),
+                        "caption": str(block.get("caption") or ""),
+                    }
+                )
         else:
             out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
     return out
@@ -113,13 +116,15 @@ def _paper_blocks(blocks: list[dict[str, Any]], prefix: str = "") -> list[dict[s
                 }
             )
         elif block.get("t") == "img":
-            out.append(
-                {
-                    "t": "img",
-                    "src": str(block.get("src") or ""),
-                    "caption": str(block.get("caption") or ""),
-                }
-            )
+            src = str(block.get("src") or "")
+            if src and (src.startswith(("http://", "https://", "/"))):
+                out.append(
+                    {
+                        "t": "img",
+                        "src": src,
+                        "caption": str(block.get("caption") or ""),
+                    }
+                )
         elif block.get("t") == "quote":
             out.append({"t": "p", "text": block.get("text") or "", "text_zh": zh})
         else:

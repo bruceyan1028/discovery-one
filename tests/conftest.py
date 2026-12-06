@@ -40,7 +40,6 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         browser_wait_ms=2500,
         browser_headless=True,
         browser_executable_path="",
-        public_base_url="http://testserver",
         tz="Asia/Shanghai",
         daily_cron="0 8 * * *",
         fetch_timeout=5,

@@ -2,25 +2,7 @@ from __future__ import annotations
 
 import json
 
-from app.site import build_site
-from app.snapshot import CATS, MCP_TOOLS, SCHEMA, VERSION, build_snapshot
-
-
-def test_build_site_writes_snapshot(seeded_db, settings):
-    build_site(seeded_db, settings)
-    path = settings.site_dir / "data" / "discovery-one.json"
-    assert path.is_file()
-    data = json.loads(path.read_text(encoding="utf-8"))
-
-    assert data["schema"] == SCHEMA
-    assert data["version"] == VERSION
-    assert data["generated_at"]
-    assert data["snapshot_date"].count("-") == 2
-
-    assert data["counts"]["signals"] == len(data["articles"])
-    assert data["counts"]["signals"] > 0
-    assert data["counts"]["channels"] >= 1
-    assert data["counts"]["sources"] > 0
+from app.snapshot import CATS, build_snapshot, mcp_tools
 
 
 def test_articles_carry_the_card_contract(seeded_db, settings):
@@ -70,13 +52,12 @@ def test_daily_and_agent_surfaces(seeded_db, settings):
         assert isinstance(daily[key], list)
 
     assert data["mcp"]["endpoint"] == "/mcp"
-    assert [tool["name"] for tool in data["mcp"]["tools"]] == [tool["name"] for tool in MCP_TOOLS]
+    assert [tool["name"] for tool in data["mcp"]["tools"]] == [tool["name"] for tool in mcp_tools()]
     assert data["skill"]["scopes"] == ["daily:read", "sources:read", "push:send"]
 
 
 def test_snapshot_is_valid_json_without_script_breakout(seeded_db, settings):
-    build_site(seeded_db, settings)
-    text = (settings.site_dir / "data" / "discovery-one.json").read_text(encoding="utf-8")
+    text = json.dumps(build_snapshot(seeded_db, settings), ensure_ascii=False)
     assert "</script" not in text.lower()
 
 

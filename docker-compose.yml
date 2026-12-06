@@ -61,27 +61,6 @@ services:
       - site-data:/srv/discovery-one/site
       - app-data:/srv/discovery-one/data
 
-  web:
-    restart: unless-stopped
-    build:
-      context: .
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
-    profiles: ["demo", "full"]
-    env_file: .env
-    environment:
-      DB_URL: mysql://discovery:${DB_PASSWORD:-change-me}@mysql:3306/discovery
-    # read-only public site; the API service also mounts site-data, so the
-    # workbench with working write endpoints lives at <api>/app/ (e.g. :8080)
-    command: ["python", "-m", "app.cli", "serve-web", "--host", "0.0.0.0", "--port", "8000"]
-    ports:
-      - "${WEB_PORT:-8000}:8000"
-    depends_on:
-      mysql:
-        condition: service_healthy
-    volumes:
-      - site-data:/srv/discovery-one/site
-
 volumes:
   mysql-data:
   site-data:

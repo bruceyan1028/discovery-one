@@ -24,8 +24,7 @@ Discovery One 关注的是“这条信息对某条业务线是否重要”，而
 
 1. **信源接入 Agent**：输入 URL，检查 robots.txt，探测 RSS/Atom、公开 JSON、HTML 列表和 sitemap，试跑后生成配置。
 2. **频道治理引擎**：专有源 ∪ 共享池规则、排除规则、地区闸门，每条归属都带 `matchedVia`。
-3. **本地优先的工作台**：`sources.html` 管理信源，`channels.html` 编辑频道规则；页面不调用后端，草稿存浏览器，导出种子后再落库。
-   站点统一带一条左侧导航（频道、计数、采集队列），可收起成图标栏；快捷键 `N` 收起，`S` 打开抽屉。
+3. **一体化工作台**：日报、平台聚合、频道、订阅与推送都在 `web/` 的 React 工作台里；`make web-app` 构建到 `site/app`，由 API 在同一来源提供（`/app/`），写操作无需代理。
 4. **可选多渠道交付**：飞书卡片、通用 Webhook、SMTP 邮件；没有凭证也能完整跑规则版。
 
 ## 快速开始（Docker，演示模式）
@@ -41,14 +40,10 @@ docker compose --profile demo up -d --build
 打开：
 
 - <http://localhost:8080/app/> — **Discovery One 工作台**（日报 / 平台聚合 / 频道 / 订阅 / 推送）：与 `/api` 同源，订阅开关、推送面板等写操作在这里可用
-- <http://localhost:8000/app/> — 工作台的静态视图：`web` 服务不带 `/api`，写操作会保持在演示状态
-- <http://localhost:8000> — 静态站，含「打开工作台」入口
-- <http://localhost:8000/sources.html> — 信源工作台
-- <http://localhost:8000/channels.html> — 频道工作室
 - <http://localhost:8080/docs> — REST API / OpenAPI
 - <http://localhost:8080/api/health> — 健康检查
 
-演示模式使用合成信号与公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报与站点，稍等刷新即可。
+演示模式使用合成信号与公开示例源；不需要模型 key，也不需要飞书应用。worker 启动后会生成第一份日报，稍等刷新工作台即可。
 
 没有模型 key 时，评分使用本地确定性打分（模型名 `demo-local`，日报负载带 `demo: true`），首屏仍有评分榜；在 `.env` 填入 key 或从工作台「设置」页保存后重跑管线，即换成真实分数。
 
@@ -60,16 +55,16 @@ docker compose --profile demo up -d --build
 
 ```bash
 make dev        # 建虚拟环境、灌演示数据并跑一轮管线
-make web        # 站点 + 工作台：http://localhost:8000/app/
-make api        # REST API：http://localhost:8080
+make web-app    # 构建工作台前端到 site/app
+make api        # REST API + 工作台：http://localhost:8080/app/
 ```
 
 内容更新后重跑 `make run`；改了前端源码用 `make web-app` 重新构建（首次会先 `npm ci`）。
 
-前端开发模式（热更新，`:8000` 与 `:8080` 都起着时）：
+前端开发模式（热更新，`:8080` 起着时）：
 
 ```bash
-cd web && npm install && npm run dev   # vite 默认 :5173，/api 代理到 :8080，/data 代理到 :8000
+cd web && npm install && npm run dev   # vite 默认 :5173，/api 代理到 :8080
 ```
 
 ### 配置模型 key
@@ -115,8 +110,8 @@ DATA_FILE=seeds/data.full.json
 ```bash
 make install
 make demo        # 20 个公开示例源
-make web         # http://localhost:8000
-make api         # http://localhost:8080/docs
+make web-app     # 构建工作台到 site/app
+make api         # http://localhost:8080/app/
 make doctor      # 环境自检
 ```
 
@@ -126,7 +121,7 @@ make doctor      # 环境自检
 python3.13 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m app.cli demo
-.venv/bin/python -m app.cli serve-web
+.venv/bin/python -m app.cli serve-api
 ```
 
 ### 完整模式
@@ -166,17 +161,16 @@ docker compose exec api python -m app.cli collect
 
 示例源只是起点，不是法律审查。部署者需要自行核对每个发布方的条款与 robots.txt。公开的 20 个 feed 于 2026-11-25 做过 robots 检查；失效的官方 feed 已替换为可用的分类 / 主题 feed。
 
-## 信源与频道工作台
+## 信源与频道
 
-### 信源工作台
+### 信源管理
 
-打开 `sources.html`：
+信源通过接入 Agent、种子文件和工作台的订阅页维护：
 
-- 搜索、筛选、批量启停、编辑已有信源；
-- 新增 RSS / JSON / HTML / Sitemap / Jina / X / YouTube / 浏览器渲染源；
-- X 链接提示 `X_BEARER_TOKEN` 与 Grok Bot 常驻服务替代；YouTube 提示 API key 与免 key 的频道 RSS；
+- 新增 RSS / JSON / HTML / Sitemap / Jina / X / YouTube / 浏览器渲染源：`python -m app.cli onboard URL`；
+- X 需要 `X_BEARER_TOKEN`（或用常驻的 Grok Bot 服务替代）；YouTube 需要 API key，也可改用免 key 的频道 RSS；
 - 列表展示原站链接，而不是 feed/RSS endpoint；播客平台 feed 可用 `config.website` 覆盖；
-- 修改只写 `localStorage`，导出 `sources.json` 后应用：
+- 批量修改用种子文件应用（工作台导出的 `sources.json` 或 CLI 生成的种子）：
 
 ```bash
 python -m app.cli sources apply sources.json --dry-run
@@ -210,21 +204,16 @@ python -m app.cli sources platform --clear arxiv-cs-ai # 清除覆盖，回到�
 
 分类写在 `sources.config.platform`，取值 `article|wechat|paper|video|podcast|x|hn|xhs`；当前 25 个手动分类已固化进 `seeds/sources.full.json`，重新播种即可复现。
 
-### 频道工作室
+### 频道规则
 
-打开 `channels.html`：
-
-- 编辑频道名称、描述、状态、地区闸门、专有源；
-- 可视化编辑 include / exclude 规则、条件类型、词表、优先级和高级 `sourceIds` / `requireInclude`；
-- 用最近信号预览“命中 / 不命中”和命中原因；
-- 导出 `channels.json`，替换 `CHANNELS_FILE` 指向的文件后运行：
+频道规则存放在频道种子文件（`seeds/channels*.json`）中；工作台的频道页可以查看归属并预览命中情况。修改后替换 `CHANNELS_FILE` 指向的文件并运行：
 
 ```bash
 python -m app.cli seed
 make channels
 ```
 
-浏览器里的规则测试是近似实现；最终以 `app/channels/engine.py` 为准。
+规则实现以 `app/channels/engine.py` 为准。
 
 ## 目录结构
 
@@ -237,10 +226,9 @@ app/
   scoring/            五轴 rubric、双评分、门槛、参与方热度、日报负载、gold 校准器
   reader/             正文抽取与七种阅读视图
   channels/           规则引擎与频道归属计算
-  brief.py site.py    日报/周报与静态站生成
-  snapshot.py  工作台快照（articles / channels / sources / daily / delivery）
+  brief.py            日报 / 周报（Markdown + 结构化负载）
+  snapshot.py         工作台快照（articles / channels / sources / daily / delivery）
   subscriptions.py    订阅开关（信源 / 频道）
-  frontend/           信源工作台、频道工作室（本地 HTML/CSS/JS，无 API 调用）
   onboarding/         robots、探测、试跑、保存
   delivery/           飞书 / 钉钉 / 企业微信 / Webhook / 邮件与投递面板
   api.py mcp_server.py
@@ -248,7 +236,7 @@ app/
 web/                  工作台前端源码（React 19 + Vite，`make web-app` 构建到 site/app）
 sql/schema.sql        可移植的 SQLite / MySQL schema
 seeds/                20 个公开示例 + 113 个 full profile + 频道 / 词表 / 合成信号
-tests/                138 个离线测试（SSRF、频道、管线、API、MCP、接入、站点、侧栏、工作台、评分、阅读器、订阅、交付、Jina、X/YouTube、浏览器）
+tests/                离线测试（SSRF、频道、管线、API、MCP、接入、工作台、评分、阅读器、订阅、交付、Jina、X/YouTube、浏览器）
 docs/                 安装、信源、频道、接入 Agent、飞书、架构、发布门槛
 scripts/eval-channels.py
 ```
@@ -257,15 +245,14 @@ scripts/eval-channels.py
 
 | 命令 | 作用 |
 | --- | --- |
-| `python -m app.cli demo` | 离线：示例数据 + 打标 + 频道 + 日报 + 站点 |
+| `python -m app.cli demo` | 离线：示例数据 + 打标 + 频道 + 日报 |
 | `python -m app.cli seed [--refresh]` | 载入 / 刷新示例数据 |
 | `python -m app.cli collect [--source ID]` | 抓取启用的信源（联网） |
 | `python -m app.cli analyze [--force]` | 给未分析信号打标 |
 | `python -m app.cli channels` | 重算频道归属 |
 | `python -m app.cli brief --kind daily\|weekly` | 生成日报 / 周报 |
-| `python -m app.cli site` | 重新生成静态站 |
 | `python -m app.cli run [--collect]` | 跑一次完整管线 |
-| `python -m app.cli serve-api` / `serve-web` | 启动 API / 静态站 |
+| `python -m app.cli serve-api` | 启动 API 与工作台（:8080） |
 | `python -m app.cli mcp` | stdio MCP server |
 | `python -m app.cli doctor [--network] [--json]` | 环境自检 |
 | `python -m app.cli sources apply FILE [--dry-run] [--prune] [--keep-enabled]` | 应用信源种子 |
@@ -375,9 +362,8 @@ Claude Desktop / 其他客户端：
 | `X_BEARER_TOKEN` / `X_API_BASE` | 官方 X API v2；可指向兼容网关 | 空 / `https://api.x.com/2` |
 | `YOUTUBE_API_KEY` / `YOUTUBE_API_BASE` | YouTube Data API v3；只取元数据，不取字幕 | 空 / `https://www.googleapis.com/youtube/v3` |
 | `BROWSER_TIMEOUT_MS` / `BROWSER_WAIT_MS` / `BROWSER_HEADLESS` / `BROWSER_EXECUTABLE_PATH` | Playwright 渲染；无浏览器时回退直连 HTML | 20000 / 2500 / 1 / 空 |
-| `SITE_DIR` / `DATA_DIR` | 输出目录 | `site` / `data` |
+| `SITE_DIR` / `DATA_DIR` | 工作台发布 / 数据目录 | `site` / `data` |
 | `SOURCES_FILE` / `CHANNELS_FILE` / `DATA_FILE` | 种子文件覆盖 | `seeds/*.demo.json` |
-| `PUBLIC_BASE_URL` | feed 与链接使用的绝对地址 | `http://localhost:8000` |
 | `TZ` / `DAILY_CRON` | 时区与 5 段 cron | `Asia/Shanghai` / `0 8 * * *` |
 | `FETCH_TIMEOUT_SECONDS` / `FETCH_MAX_BYTES` / `FETCH_MAX_REDIRECTS` | 抓取限制 | 15 / 2 MiB / 4 |
 | `FETCH_ALLOWED_PORTS` | 允许访问的端口 | `80,443` |

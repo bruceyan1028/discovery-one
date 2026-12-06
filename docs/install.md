@@ -7,7 +7,7 @@
 | Python（本地运行） | 3.11+，推荐 3.13 |
 | Docker（容器运行） | Docker 24+ / Docker Compose v2 |
 | 磁盘 | 2 GB 以上（演示数据很小，日志与数据库会增长） |
-| 端口 | 8000（站点）、8080（API）、3306（仅容器内 MySQL） |
+| 端口 | 8080（API + 工作台）、3306（仅容器内 MySQL） |
 | 网络 | 首次抓取需要出站 80/443；不透传任何代理 |
 
 ## 2. 配置
@@ -42,17 +42,15 @@ docker compose --profile demo up -d --build
 docker compose ps
 ```
 
-启动顺序：MySQL 健康 → API 建表并载入演示数据 → worker 生成日报与站点 → web 提供静态页。
+启动顺序：MySQL 健康 → API 建表并载入演示数据 → worker 生成日报。
 
 打开：
 
-- 站点：<http://localhost:8000>
-- 信源工作台：<http://localhost:8000/sources.html>
-- 频道工作室：<http://localhost:8000/channels.html>
+- 工作台：<http://localhost:8080/app/>
 - API 文档：<http://localhost:8080/docs>
 - 健康检查：<http://localhost:8080/api/health>
 
-首次打开站点如果看到“站点还没有生成”，等 worker 跑完（一般 10–30 秒）后刷新。
+首次打开工作台如果看到占位数据，等 worker 跑完（一般 10–30 秒）后刷新。
 
 ## 4. Docker：完整模式（约 30 分钟）
 
@@ -77,8 +75,8 @@ docker compose exec api python -m app.cli collect
 make install      # 创建 .venv 并安装 [dev]
 make demo         # 20 个公开示例源
 make demo-full    # 113 个完整示例源
-make web          # http://localhost:8000
-make api          # http://localhost:8080/docs
+make web-app      # 构建工作台到 site/app
+make api          # http://localhost:8080/app/
 ```
 
 没有 `uv` 时：
@@ -87,7 +85,7 @@ make api          # http://localhost:8080/docs
 python3.13 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/python -m app.cli demo
-.venv/bin/python -m app.cli serve-web
+.venv/bin/python -m app.cli serve-api
 ```
 
 ## 6. 自检
@@ -104,13 +102,13 @@ demo/正式模式、模型端点、飞书配置、Webhook / 邮件配置、SSRF 
 ## 7. 数据与重置
 
 - SQLite：`data/discovery.db`（WAL 模式，旁边会有 `-wal` / `-shm`）。
-- 站点输出：`site/`（`channels/`、`signals/`、`briefs/` 为生成内容）。
+- 工作台发布：`site/app/`（`make web-app` 生成）；日报 Markdown 在 `site/briefs/`。
 - 演示数据刷新：`make demo` 会重新给合成信号打时间戳。
 - 完全重置：
 
 ```bash
 docker compose --profile demo down -v      # 容器模式（删除数据卷）
-rm -rf data site/channels site/signals site/briefs site/index.html site/feed.xml
+rm -rf data site/app
 ```
 
 > `0.1.x` 没有迁移框架。修改 `sql/schema.sql` 后，开发环境建议重建数据库；
@@ -133,11 +131,11 @@ DB_URL=mysql://user:password@host:3306/discovery
 | 现象 | 原因 / 处理 |
 | --- | --- |
 | `Read-only file system: '/data'` | SQLite 相对路径写成三个斜杠即可；绝对路径要四个斜杠 |
-| 端口被占用 | 改 `WEB_PORT` / `API_PORT`，或 `lsof -i :8000` 停掉旧进程 |
+| 端口被占用 | 改 `API_PORT`，或 `lsof -i :8080` 停掉旧进程 |
 | MySQL 认证失败 | 检查 `DB_PASSWORD` 与 compose 环境变量是否一致；旧数据卷需 `down -v` |
 | 抓取报 `blocked_ip` | 目标解析到私网/回环/云元数据地址，属于预期防护；换公开源 |
 | 抓取报 `blocked_port` | 默认只允许 80/443；确有需要时改 `FETCH_ALLOWED_PORTS` |
-| 页面没有内容 | 先 `make demo` 或 `make run --collect`；再确认 `SITE_DIR` |
+| 工作台打不开 | 先 `make demo` 或 `make run --collect`；确认已 `make web-app`，并访问 <http://localhost:8080/app/> |
 | `FileNotFoundError .../sql/schema.sql` | 非 editable 安装时把 `DISCOVERY_ROOT` 指向仓库根目录，或 `pip install -e .` |
 | 日报为空 | 信号都早于 24 小时窗口；`make demo` 刷新时间戳 |
 | 模型调用失败 | `doctor --network`；补齐 `LLM_BASE_URL` / `LLM_MODEL`；失败会自动退回纯规则打标 |
