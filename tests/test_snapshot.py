@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 
-from app.snapshot import CATS, MCP_TOOLS, SCHEMA, VERSION, build_snapshot
 from app.site import build_site
+from app.snapshot import CATS, MCP_TOOLS, SCHEMA, VERSION, build_snapshot
 
 
 def test_build_site_writes_snapshot(seeded_db, settings):

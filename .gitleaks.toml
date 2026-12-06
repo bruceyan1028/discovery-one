@@ -1,0 +1,16 @@
+# Gitleaks config for Discovery One.
+# Test fixtures use obviously fake keys; allowlist only those literals (they
+# also appear in older commits, which gitleaks scans) so every other file,
+# including docs and seeds, is still checked by the default rules.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "fake credentials used in tests"
+regexes = [
+  '''jina-secret-123456''',
+  '''tok-abcdef-999''',
+  '''yt-1234567890''',
+  '''sk-test-1234567890abcdef''',
+  '''sk-secret-123456789''',
+]

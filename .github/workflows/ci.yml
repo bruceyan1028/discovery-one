@@ -50,4 +50,4 @@ jobs:
       - name: gitleaks
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest \
-            detect --source=/repo --redact -v
+            detect --source=/repo --config=/repo/.gitleaks.toml --redact -v
