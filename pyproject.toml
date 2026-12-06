@@ -32,9 +32,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/bruceyan1028/discovery-lite"
-Repository = "https://github.com/bruceyan1028/discovery-lite"
-Issues = "https://github.com/bruceyan1028/discovery-lite/issues"
+Homepage = "https://github.com/bruceyan1028/discovery-one"
+Repository = "https://github.com/bruceyan1028/discovery-one"
+Issues = "https://github.com/bruceyan1028/discovery-one/issues"
 
 [project.optional-dependencies]
 dev = [

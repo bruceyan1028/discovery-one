@@ -31,8 +31,8 @@ Discovery One 关注的是“这条信息对某条业务线是否重要”，而
 ## 快速开始（Docker，演示模式）
 
 ```bash
-git clone https://github.com/bruceyan1028/discovery-lite
-cd discovery-lite
+git clone https://github.com/bruceyan1028/discovery-one
+cd discovery-one
 cp .env.example .env
 make web-app          # 构建 Discovery One 工作台到 site/app（前端源码在 web/，首次构建需 Node 22 与 npm ci）
 docker compose --profile demo up -d --build
@@ -299,7 +299,7 @@ curl -X POST http://localhost:8080/api/onboarding/probe \
 同一套治理后的信号可通过 MCP 读取（stdio，以及 API 上的 `POST /mcp`）：
 
 ```bash
-claude mcp add discovery-one -- /absolute/path/to/discovery-lite/.venv/bin/python -m app.mcp_server
+claude mcp add discovery-one -- /absolute/path/to/discovery-one/.venv/bin/python -m app.mcp_server
 ```
 
 Claude Desktop / 其他客户端：
@@ -308,9 +308,9 @@ Claude Desktop / 其他客户端：
 {
   "mcpServers": {
     "discovery-one": {
-      "command": "/absolute/path/to/discovery-lite/.venv/bin/python",
+      "command": "/absolute/path/to/discovery-one/.venv/bin/python",
       "args": ["-m", "app.mcp_server"],
-      "env": {"DB_URL": "sqlite:////absolute/path/to/discovery-lite/data/discovery.db"}
+      "env": {"DB_URL": "sqlite:////absolute/path/to/discovery-one/data/discovery.db"}
     }
   }
 }

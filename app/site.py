@@ -951,7 +951,7 @@ def _write_api_page(settings: Settings) -> None:
     "discovery-one": {
       "command": "python",
       "args": ["-m", "app.mcp_server"],
-      "cwd": "/path/to/discovery-lite"
+      "cwd": "/path/to/discovery-one"
     }
   }
 }"""
