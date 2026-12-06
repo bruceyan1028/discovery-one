@@ -1,7 +1,7 @@
 /** The workbench's live data: one JSON document written by the pipeline each run.
  *
- * Resolution order: an inlined `window.__SAFELIGHT_DATA__` (single-file build),
- * then `./data/safelight.json` (served next to the app), then the demo modules.
+ * Resolution order: an inlined `window.__DISCOVERY_ONE_DATA__` (single-file build),
+ * then `./data/discovery-one.json` (served next to the app), then the demo modules.
  */
 import type { Article, CatId } from "../articles";
 import type { Channel } from "../channels";
@@ -55,7 +55,7 @@ export type SnapshotSource = {
 };
 
 export type Snapshot = {
-  schema: "safelight.snapshot";
+  schema: "discovery-one.snapshot";
   version: number;
   generated_at: string;
   snapshot_date: string;
@@ -86,32 +86,34 @@ export type Snapshot = {
 
 declare global {
   interface Window {
-    __SAFELIGHT_DATA__?: unknown;
+    __DISCOVERY_ONE_DATA__?: unknown;
   }
 }
 
 export const isSnapshot = (value: unknown): value is Snapshot =>
   !!value &&
   typeof value === "object" &&
-  (value as { schema?: string }).schema === "safelight.snapshot";
+  (value as { schema?: string }).schema === "discovery-one.snapshot";
 
 export async function loadSnapshot(): Promise<Snapshot | null> {
-  if (typeof window !== "undefined" && isSnapshot(window.__SAFELIGHT_DATA__)) {
-    return window.__SAFELIGHT_DATA__;
+  if (typeof window !== "undefined" && isSnapshot(window.__DISCOVERY_ONE_DATA__)) {
+    return window.__DISCOVERY_ONE_DATA__;
   }
+  const tried: string[] = [];
   try {
     // Try current dir first (for /app/index.html), then parent (for /index.html)
-    let res = await fetch("./data/safelight.json", { cache: "no-store" });
-    if (!res.ok) {
-      res = await fetch("../data/safelight.json", { cache: "no-store" });
+    for (const path of ["./data/discovery-one.json", "../data/discovery-one.json"]) {
+      tried.push(path);
+      const res = await fetch(path, { cache: "no-store" });
+      if (!res.ok) continue;
+      const json: unknown = await res.json();
+      if (isSnapshot(json)) return json;
     }
-    if (!res.ok) return null;
-    const json: unknown = await res.json();
-    return isSnapshot(json) ? json : null;
   } catch {
     // file:// or a server without the snapshot: the demo data stays in place
-    return null;
   }
+  console.warn(`[Discovery One] snapshot not found (tried ${tried.join(", ")}); showing demo content`);
+  return null;
 }
 
 export function toArticles(s: Snapshot): Article[] {
