@@ -88,6 +88,45 @@ python3.13 -m venv .venv
 .venv/bin/python -m app.cli serve-api
 ```
 
+## 5.1 定时抓取（worker 常驻）
+
+`app.worker --loop` 启动后先跑一轮完整管线，之后按 `.env` 的 `TZ` / `DAILY_CRON`
+（默认 `Asia/Shanghai`、每天 08:00）等待下一轮。每轮结束都会写出
+`site/data/discovery-one.json`，本地工作台刷新即可看到当日数据。
+
+Docker 部署时 `worker` 服务已经自动常驻；非 Docker 部署需要自己托管进程：
+
+- macOS（launchd）：把 [deploy/discovery-one-worker.plist.example](../deploy/discovery-one-worker.plist.example)
+  里的路径替换成本机路径，拷到 `~/Library/LaunchAgents/` 后 `launchctl load`。
+  注意电脑关机或深度睡眠期间不会执行，唤醒后会补跑一轮。
+- Linux（systemd）：把 [deploy/discovery-one-worker.service](../deploy/discovery-one-worker.service)
+  里的路径替换好，`systemctl enable --now discovery-one-worker`。
+
+也可以只跑一次或手动补一轮：
+
+```bash
+make run       # 完整管线（含抓取，取决于 DEMO_MODE）
+make export    # 不抓取，只按现有数据库重建工作台快照
+```
+
+## 5.2 发布到 GitHub Pages
+
+仓库内置 [.github/workflows/pages.yml](../.github/workflows/pages.yml)，每天
+00:17 UTC（08:17 北京时间）跑一轮无状态管线，构建工作台并部署到 Pages。
+
+使用步骤：
+
+1. 仓库 Settings → Pages → Source 选择 **GitHub Actions**。
+2. Settings → Secrets and variables → Actions 里按需添加 `LLM_API_KEY`、
+   `JINA_API_KEY`、`X_BEARER_TOKEN`、`YOUTUBE_API_KEY`（模型地址和名称放在 Variables）。
+3. Fork 的仓库默认不启用定时工作流，到 Actions 页手动启用 `pages` 工作流。
+4. 信源清单在 `pages.yml` 的 `SOURCES_FILE` 里，默认 `seeds/sources.full.json`；
+   改成自己的种子文件即可。
+
+> Pages 模式是无状态的"每日一刊"：每次运行从空数据库开始，滚动历史、频道趋势和周报
+> 会比较浅。需要长期累积请用常开主机跑 worker；也可以在 Settings → Pages 使用
+> **Deploy from a branch**，把 `site/` 产物推送到 `gh-pages` 分支自行控制。
+
 ## 6. 自检
 
 ```bash

@@ -1,0 +1,82 @@
+name: pages
+
+# Publish the workbench as a static GitHub Pages site.
+#
+# This is the stateless "newspaper" mode: every run collects from scratch,
+# builds one snapshot and deploys it. Rolling history, channel trends and the
+# weekly brief stay shallow here; run the worker on a host if you need those.
+#
+# Forked repositories have scheduled workflows disabled by default — enable the
+# workflow under the Actions tab, and add the collection secrets in Settings.
+on:
+  workflow_dispatch:
+  schedule:
+    # 00:17 UTC = 08:17 Asia/Shanghai
+    - cron: "17 0 * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DEMO_MODE: "0"
+      TZ: Asia/Shanghai
+      SOURCES_FILE: seeds/sources.full.json
+      CHANNELS_FILE: seeds/channels.full.json
+      DATA_FILE: seeds/data.full.json
+      # delivery is off for a public page; add the keys only where you want push
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build workbench
+        run: |
+          cd web
+          npm ci
+          npm run build
+      - name: Assemble site
+        run: |
+          rm -rf site/app
+          mkdir -p site/app
+          cp -R web/dist/. site/app/
+      - name: Run one pipeline cycle
+        run: python -m app.cli run
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/app
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

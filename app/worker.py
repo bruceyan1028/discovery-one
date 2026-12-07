@@ -27,6 +27,7 @@ from .reader.view import extract_pending
 from .relevance import recompute as recompute_relevance
 from .schedule import next_run
 from .scoring.score import score_pending
+from .snapshot import write_snapshot
 from .util import now_ms, truncate_bytes
 
 log = logging.getLogger("worker")
@@ -82,6 +83,7 @@ def run_pipeline(
         stats["daily"] = build_daily(db, settings)
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
             stats["weekly"] = build_weekly(db, settings)
+        stats["snapshot"] = write_snapshot(db, settings)
 
         if settings.feishu_enabled:
             try:

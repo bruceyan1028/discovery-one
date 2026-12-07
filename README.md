@@ -251,7 +251,8 @@ scripts/eval-channels.py
 | `python -m app.cli analyze [--force]` | 给未分析信号打标 |
 | `python -m app.cli channels` | 重算频道归属 |
 | `python -m app.cli brief --kind daily\|weekly` | 生成日报 / 周报 |
-| `python -m app.cli run [--collect]` | 跑一次完整管线 |
+| `python -m app.cli run [--collect]` | 跑一次完整管线（结束时写出工作台快照） |
+| `python -m app.cli export [--days N]` | 只重建工作台快照 `site/data/discovery-one.json` |
 | `python -m app.cli serve-api` | 启动 API 与工作台（:8080） |
 | `python -m app.cli mcp` | stdio MCP server |
 | `python -m app.cli doctor [--network] [--json]` | 环境自检 |

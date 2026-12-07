@@ -100,3 +100,45 @@ def test_source_rows_carry_a_website(seeded_db, settings):
     for item in items:
         assert "website" in item
         assert "/feed" not in item["website"].rstrip("/").lower()
+
+
+def test_write_snapshot_writes_the_canonical_document(seeded_db, settings, tmp_path):
+    from app.snapshot import write_snapshot
+
+    result = write_snapshot(seeded_db, settings)
+    canonical = settings.site_dir / "data" / "discovery-one.json"
+    assert canonical.is_file()
+    assert result["path"] == str(canonical)
+    assert result["articles"] > 0
+
+    text = canonical.read_text(encoding="utf-8")
+    assert "</script" not in text.lower()
+    data = json.loads(text)
+    assert data["schema"] == "discovery-one.snapshot"
+    assert data["snapshot_date"] == result["snapshot_date"]
+    assert len(data["articles"]) == result["articles"]
+
+
+def test_write_snapshot_also_feeds_a_standalone_app_build(seeded_db, settings):
+    from app.snapshot import write_snapshot
+
+    app_dir = settings.site_dir / "app"
+    app_dir.mkdir(parents=True)
+    (app_dir / "index.html").write_text("<html></html>", encoding="utf-8")
+
+    result = write_snapshot(seeded_db, settings)
+    served = app_dir / "data" / "discovery-one.json"
+    assert served.is_file()
+    assert (settings.site_dir / "data" / "discovery-one.json").is_file()
+    assert result["path"] == str(served)
+    assert json.loads(served.read_text(encoding="utf-8"))["schema"] == "discovery-one.snapshot"
+
+
+def test_export_command_writes_the_snapshot(seeded_db, settings, monkeypatch, capsys):
+    import app.cli as cli
+
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    assert cli.main(["export"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["articles"] > 0
+    assert (settings.site_dir / "data" / "discovery-one.json").is_file()

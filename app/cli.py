@@ -106,6 +106,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_export(args: argparse.Namespace) -> int:
+    from .snapshot import write_snapshot
+
+    db, settings = _db(args)
+    _print(write_snapshot(db, settings, days=args.days))
+    return 0
+
+
 def cmd_serve_api(args: argparse.Namespace) -> int:
     from .api import run_api
 
@@ -355,6 +363,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--refresh-demo", action="store_true")
     run.add_argument("--weekly", action="store_true", default=None)
     run.set_defaults(func=cmd_run)
+
+    export = sub.add_parser("export", help="write the workbench snapshot (site/data/discovery-one.json)")
+    export.add_argument("--days", type=int, default=30, help="window in days (default 30)")
+    export.set_defaults(func=cmd_export)
 
     api = sub.add_parser("serve-api", help="serve REST API + /mcp")
     api.add_argument("--host", default="127.0.0.1")

@@ -8,8 +8,10 @@ HTTP API.
 
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -468,6 +470,39 @@ def build_snapshot(
             "scopes": manifest["scopes"],
             "manifest": "/api/skill/manifest",
         },
+    }
+
+
+def _write_json(path: Path, snapshot: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # "</" is escaped so the document stays safe when inlined into a <script> tag
+    payload = json.dumps(snapshot, ensure_ascii=False, indent=2).replace("</", "<\\/")
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(payload + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def write_snapshot(db: Database, settings: Settings, *, days: int = 30) -> dict[str, Any]:
+    """Write the workbench snapshot next to the app and under site/data.
+
+    The API serves ``site_dir`` as a static root, so ``/app/index.html`` reads
+    ``../data/discovery-one.json``; a standalone build (GitHub Pages) reads
+    ``./data/discovery-one.json`` from ``site_dir/app``. Writing both keeps a
+    single pipeline run usable in either deployment.
+    """
+    snapshot = build_snapshot(db, settings, days=days)
+    canonical = settings.site_dir / "data" / "discovery-one.json"
+    _write_json(canonical, snapshot)
+    path = canonical
+    app_dir = settings.site_dir / "app"
+    if (app_dir / "index.html").is_file():
+        path = app_dir / "data" / "discovery-one.json"
+        _write_json(path, snapshot)
+    return {
+        "path": str(path),
+        "canonical": str(canonical),
+        "snapshot_date": snapshot["snapshot_date"],
+        "articles": len(snapshot["articles"]),
     }
 
 
