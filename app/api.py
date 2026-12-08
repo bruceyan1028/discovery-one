@@ -31,6 +31,12 @@ from .query import (
     stats,
 )
 from .taxonomy import load_taxonomy, taxonomy_summary
+from .insights import (
+    get_model_leaderboard,
+    get_trending_repos,
+    get_funding_events,
+    get_hot_products,
+)
 
 log = logging.getLogger("api")
 
@@ -452,6 +458,22 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         from .audio import resolve
 
         return resolve(url, settings)
+
+    @app.get("/api/insights/models")
+    def insights_models() -> dict[str, Any]:
+        return {"models": get_model_leaderboard()}
+
+    @app.get("/api/insights/repos")
+    def insights_repos() -> dict[str, Any]:
+        return {"repos": get_trending_repos()}
+
+    @app.get("/api/insights/funding")
+    def insights_funding() -> dict[str, Any]:
+        return {"events": get_funding_events()}
+
+    @app.get("/api/insights/products")
+    def insights_products() -> dict[str, Any]:
+        return {"products": get_hot_products()}
 
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
