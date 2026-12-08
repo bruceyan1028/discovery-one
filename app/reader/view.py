@@ -213,7 +213,7 @@ def build_view(
     if kind == "paper":
         paper_body = body_policy("paper", summary, _paper_blocks(_drop_title_heading(blocks, title), row["signal_id"]))
         body_chars = sum(len(str(block.get("text") or "")) for block in paper_body if block.get("t") == "p")
-        if body_chars < 200:
+        if not body_chars:
             # nav crumbs ("Search", "Quick links") are not the paper: show the
             # abstract alone rather than a broken body
             paper_body = []
