@@ -45,6 +45,10 @@ def _collect_sections(
 ) -> tuple[list[dict[str, Any]], set[str]]:
     sections: list[dict[str, Any]] = []
     seen: set[str] = set()
+    from .channels import dedicated_source_map
+
+    # channel-only sources feed their channel page, not the public brief
+    dedicated = set(dedicated_source_map(db))
     for channel in list_channels(db):
         if channel["status"] != "active":
             continue
@@ -57,7 +61,7 @@ def _collect_sections(
             limit=per_channel,
             compact=True,
         )
-        signals = result["signals"]
+        signals = [s for s in result["signals"] if (s.get("source") or {}).get("id") not in dedicated]
         if not signals:
             continue
         sections.append(
@@ -71,11 +75,18 @@ def _collect_sections(
         seen.update(signal["signal_id"] for signal in signals)
 
     # A short "other" section keeps an ungoverned feed from disappearing.
+    exclude_sql = ""
+    exclude_params: list[Any] = []
+    if dedicated:
+        marks = ",".join("?" for _ in dedicated)
+        exclude_sql = f" AND s.source_id NOT IN ({marks})"
+        exclude_params = sorted(dedicated)
     rows = db.query(
         "SELECT s.* FROM signals s WHERE s.published_at >= ? AND s.published_at <= ? "
-        "AND NOT EXISTS (SELECT 1 FROM channel_entries ce WHERE ce.signal_id=s.signal_id) "
-        "ORDER BY s.relevance DESC, s.published_at DESC LIMIT 5",
-        (start, end),
+        "AND NOT EXISTS (SELECT 1 FROM channel_entries ce WHERE ce.signal_id=s.signal_id)"
+        + exclude_sql
+        + " ORDER BY s.relevance DESC, s.published_at DESC LIMIT 5",
+        (start, end, *exclude_params),
     )
     if rows:
         sources = {row["source_id"]: row for row in db.query("SELECT source_id, name, tier FROM sources")}

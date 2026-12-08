@@ -194,7 +194,7 @@ export function ArticleList({
       ? feed.filter((a) => channel.items.includes(a.id))
       : []
     : cats.length
-      ? feed.filter((a) => a.cat === cat)
+      ? feed.filter((a) => a.cat === cat && !a.dedicated?.length)
       : [];
   const label = channelMode ? (channel?.label ?? "频道") : (cats.find((c) => c.id === cat)?.label ?? "平台聚合");
   // the time bar's rim takes the source's colour: blue for 文章, green for 公众号, the channel's own tone otherwise
@@ -263,7 +263,7 @@ export function ArticleList({
   const switchCat = (id: CatId) => {
     setCat(id);
     rowsBox.current?.scrollTo({ top: 0 });
-    const first = firstIn(articles ?? ARTICLES, (a) => a.cat === id);
+    const first = firstIn(articles ?? ARTICLES, (a) => a.cat === id && !a.dedicated?.length);
     onOpen?.(first?.id ?? "");
   };
   const switchChannel = (c: Channel) => {

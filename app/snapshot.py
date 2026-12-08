@@ -226,6 +226,7 @@ def _article(
     cat: str,
     settings: Settings,
     now: int,
+    dedicated: list[str] | None = None,
 ) -> dict[str, Any]:
     published = int(row.get("published_at") or 0)
     analysis = load_json(row.get("analysis"), {})
@@ -260,6 +261,9 @@ def _article(
         "published_at": format_ms(published, settings.tz),
         "content_type": row.get("content_type") or "article",
         "view_type": _VIEW.get(cat, "essay"),
+        # channel-only sources: the platform and daily feeds must skip these,
+        # their channel view keeps them
+        "dedicated": list(dedicated or []),
         "score": row.get("score"),
         "ai_points": [str(p) for p in points][:3] if isinstance(points, list) else [],
         "view": view,
@@ -361,8 +365,9 @@ def _daily(
         payload = {}
     # hot and top point at signal ids; a signal filtered out by the relevance
     # gate is not on the board, and rendering it would fall back to the first
-    # article (the "duplicate hot rows" bug). Only keep entries we can resolve.
-    ids = {article["id"] for article in articles}
+    # article (the "duplicate hot rows" bug). Only keep entries we can resolve,
+    # and never promote a channel-only (dedicated) source into the daily feed.
+    ids = {article["id"] for article in articles if not article.get("dedicated")}
     hot = [item for item in payload.get("hot") or [] if item.get("id") in ids]
     # the brief stores name/mark/tone pills; attach each source's avatar at read time
     top = [item for item in payload.get("top") or [] if item.get("id") in ids]
@@ -378,7 +383,7 @@ def _daily(
         "keywords": payload.get("keywords") or [],
         "top": top,
         "stocks": payload.get("stocks") or [],
-        "today_count": sum(1 for a in articles if a["age"] <= 24),
+        "today_count": sum(1 for a in articles if a["age"] <= 24 and not a.get("dedicated")),
     }
 
 
@@ -436,6 +441,9 @@ def build_snapshot(
         (since, per_cat * len(CATS) * 3),
     )
     sources = {s["source_id"]: s for s in list_sources(db)}
+    from .channels import dedicated_source_map
+
+    dedicated = dedicated_source_map(db)
     articles: list[dict[str, Any]] = []
     seen: dict[str, int] = {cat: 0 for cat, _ in CATS}
     for row in rows:
@@ -443,15 +451,17 @@ def build_snapshot(
         if not source:
             source = {"source_id": row["source_id"], "name": row.get("src_name") or ""}
         cat = _cat_for(source, row.get("content_type") or "article")
+        channel_ids = dedicated.get(row["source_id"], [])
         # the relevance gate: general news from mixed feeds never reaches the
-        # board; papers use their own, stricter quality floor
+        # board; papers use their own, stricter quality floor. Dedicated
+        # sources bypass it — they belong to a channel, whose own rules decide.
         floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
-        if float(row.get("relevance") or 0) < floor:
+        if not channel_ids and float(row.get("relevance") or 0) < floor:
             continue
         if seen.get(cat, 0) >= per_cat:
             continue
         seen[cat] = seen.get(cat, 0) + 1
-        articles.append(_article(row, source, cat, settings, now))
+        articles.append(_article(row, source, cat, settings, now, channel_ids))
 
     return {
         "schema": SCHEMA,

@@ -26,8 +26,10 @@ export type SnapshotArticle = {
   view_type: string;
   score?: number | null;
   ai_points?: string[];
-  /** the reader payload the pipeline built for this story */
+  /** reader payload the pipeline built for this story */
   view?: unknown;
+  /** channel ids this source is dedicated to; those stories stay off the platform feeds */
+  dedicated?: string[] | null;
 };
 
 export type SnapshotChannel = {
@@ -129,6 +131,7 @@ export function toArticles(s: Snapshot): Article[] {
     summary: a.summary || a.ai_points?.[0] || "",
     unread: a.unread,
     url: a.url,
+    dedicated: a.dedicated ?? null,
   }));
 }
 
