@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from typing import Any
@@ -105,7 +106,9 @@ def store_item(
         "entities": "[]",
         "evidence": "[]",
         "relevance": 0.0,
-        "analysis": "{}",
+        # collector extras (podcast enclosure, X media) ride in analysis until
+        # the analyzer merges them with the taxonomy result
+        "analysis": json.dumps(item.extra, ensure_ascii=False, separators=(",", ":")) if item.extra else "{}",
     }
     try:
         db.insert("signals", row)

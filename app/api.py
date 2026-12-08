@@ -177,6 +177,25 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "counts": counts,
         }
 
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/site-manifest")
+    def site_manifest() -> dict[str, list[str]]:
+        """List the built workbench files so mirrors can copy the site exactly."""
+        files: list[str] = []
+        app_dir = settings.site_dir / "app"
+        if app_dir.is_dir():
+            for path in sorted(app_dir.rglob("*")):
+                if path.is_file():
+                    files.append(path.relative_to(app_dir).as_posix())
+        return {"files": files}
+
     @app.get("/api/taxonomy")
     def taxonomy() -> dict[str, Any]:
         return taxonomy_summary(load_taxonomy())
@@ -532,9 +551,55 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     # Serve the built workbench from the same origin as /api, so its write
     # endpoints work without a proxy (the site dir only hosts the workbench).
+    snapshot_cache: dict[str, Any] = {"at": 0.0, "data": b""}
+
+    @app.get("/data/discovery-one.json")
+    @app.get("/app/data/discovery-one.json")
+    def snapshot_data() -> Response:
+        """The newest collected snapshot; a daily upstream wins over the baked one."""
+        upstream = settings.snapshot_upstream
+        if upstream:
+            import time
+            import urllib.error
+            import urllib.request
+
+            if time.time() - float(snapshot_cache["at"]) > 600 or not snapshot_cache["data"]:
+                try:
+                    request = urllib.request.Request(
+                        upstream,
+                        headers={"User-Agent": settings.fetch_user_agent, "Cache-Control": "no-cache"},
+                    )
+                    with urllib.request.urlopen(request, timeout=15) as response:
+                        payload = response.read()
+                    if payload:
+                        snapshot_cache["at"] = time.time()
+                        snapshot_cache["data"] = payload
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                    pass
+            if snapshot_cache["data"]:
+                return Response(
+                    content=snapshot_cache["data"],
+                    media_type="application/json",
+                    headers={"Cache-Control": "public, max-age=300"},
+                )
+        baked = settings.site_dir / "app" / "data" / "discovery-one.json"
+        if baked.is_file():
+            return Response(
+                content=baked.read_bytes(),
+                media_type="application/json",
+                headers={"Cache-Control": "public, max-age=300"},
+            )
+        raise HTTPException(status_code=404, detail="snapshot not found")
+
     index = settings.site_dir / "app" / "index.html"
     if index.is_file():
         from fastapi.staticfiles import StaticFiles
+
+        @app.get("/")
+        def root_index():
+            from fastapi.responses import RedirectResponse
+
+            return RedirectResponse(url="/app/", status_code=307)
 
         @app.get("/app")
         def app_index():

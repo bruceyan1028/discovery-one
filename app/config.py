@@ -128,6 +128,10 @@ class Settings:
     x_daily_cap: int = 2
     collect_concurrency: int = 4
     reader_concurrency: int = 4
+    # the daily collector publishes its snapshot here; when set, the app serves
+    # that document at /app/data/discovery-one.json (with the baked file as
+    # fallback), so content updates need no rebuild
+    snapshot_upstream: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -143,6 +147,7 @@ class Settings:
             feishu_app_secret=_env("FEISHU_APP_SECRET"),
             feishu_chat_id=_env("FEISHU_CHAT_ID"),
             site_dir=_path("SITE_DIR", "site"),
+            snapshot_upstream=_env("SNAPSHOT_UPSTREAM"),
             data_dir=_path("DATA_DIR", "data"),
             sources_file=_path("SOURCES_FILE", "seeds/sources.demo.json"),
             channels_file=_path("CHANNELS_FILE", "seeds/channels.demo.json"),

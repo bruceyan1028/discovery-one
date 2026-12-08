@@ -1,18 +1,27 @@
 name: pages
 
-# Mirror the development workbench as the static GitHub Pages site.
+# Publish the workbench as a static GitHub Pages site.
 #
-# The dev environment (https://discovery-one-dev.modelbest.co) is the source
-# of truth for the front end. Its API exposes a read-only /site-manifest that
-# lists every built file, so this job can copy the exact static site instead
-# of crawling links (lazily loaded chunks and fonts would be missed).
+# This is the stateless "newspaper" mode: every run collects from scratch,
+# builds one snapshot and deploys it. Rolling history, channel trends and the
+# weekly brief stay shallow here; run the worker on a host if you need those.
 #
-# The dev host is on the internal network, so this runs on the repository's
-# self-hosted macOS runner rather than a GitHub-hosted runner.
+# The snapshot produced here is also the dev environment's data source: the
+# dev app serves /app/data/discovery-one.json from this deployment, so a daily
+# collection run reaches dev without a rebuild.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "web/**"
+      - "seeds/**"
+      - "sql/**"
+      - "pyproject.toml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
   schedule:
-    # 08:17 Asia/Shanghai; dev is updated ahead of this run.
+    # 00:17 UTC = 08:17 Asia/Shanghai
     - cron: "17 0 * * *"
 
 permissions:
@@ -25,43 +34,66 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  mirror:
+  build:
+    # runs on the maintainer's Mac so the pipeline can reach the internal LLM
+    # and source endpoints; the Mac must be awake for a run to start
     runs-on: [self-hosted, macOS, ARM64, discovery-one]
     env:
-      DEV_SITE: https://discovery-one-dev.modelbest.co
+      DEMO_MODE: "0"
+      TZ: Asia/Shanghai
+      SOURCES_FILE: seeds/sources.full.json
+      CHANNELS_FILE: seeds/channels.full.json
+      DATA_FILE: seeds/data.full.json
+      # delivery is off for a public page; add the keys only where you want push
+      # bound model spend for a stateless daily run: rules cover everything,
+      # the newest signals get title/summary enrichment and translated views
+      ANALYZE_BUDGET: "200"
+      TRANSLATE_BUDGET: "60"
+      SCORING_BUDGET: "200"
+      LLM_CONCURRENCY: "6"
+      # Jina is unreachable from this runner; fail these sources fast
+      JINA_TIMEOUT: "8"
+      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
+      LLM_MODEL: ${{ vars.LLM_MODEL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     steps:
-      - name: Download the dev workbench
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        # this runner is the maintainer's Mac; use the Homebrew toolchain
+        # instead of actions/setup-* (their hosted-toolcache paths differ)
         run: |
-          set -euo pipefail
-          rm -rf site manifest.json
-          mkdir -p site
-          curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/site-manifest" -o manifest.json
-          python3 - <<'PY'
-          import json, os, pathlib, urllib.request
-
-          base = os.environ["DEV_SITE"]
-          with open("manifest.json", encoding="utf-8") as fh:
-              files = json.load(fh)["files"]
-          if not files:
-              raise SystemExit("empty manifest")
-          for rel in files:
-              parts = pathlib.PurePosixPath(rel).parts
-              if rel.startswith("/") or ".." in parts:
-                  raise SystemExit(f"unsafe path: {rel}")
-              dest = pathlib.Path("site", rel)
-              dest.parent.mkdir(parents=True, exist_ok=True)
-              with urllib.request.urlopen(f"{base}/app/{rel}", timeout=120) as src:
-                  dest.write_bytes(src.read())
-          print(f"mirrored {len(files)} files")
-          PY
-          test -s site/index.html
+          python3.13 --version
+          node --version
+          npm --version
+      - name: Install
+        run: |
+          python3.13 -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/pip install -e .
+      - name: Seed sources and channels
+        run: .venv/bin/python -m app.cli seed --no-signals
+      - name: Build workbench
+        run: |
+          cd web
+          npm ci
+          npm run build
+      - name: Assemble site
+        run: |
+          rm -rf site/app
+          mkdir -p site/app
+          cp -R web/dist/. site/app/
+      - name: Run one pipeline cycle
+        run: .venv/bin/python -m app.cli run
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: site/app
 
   deploy:
-    needs: mirror
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
