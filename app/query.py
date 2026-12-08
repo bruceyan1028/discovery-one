@@ -170,7 +170,8 @@ def search_signals(
     total_row = db.query_one(f"SELECT COUNT(*) AS n FROM signals s{join} WHERE {clause}", tuple(params))
     total = int(total_row["n"]) if total_row else 0
     rows = db.query(
-        f"SELECT s.* FROM signals s{join} WHERE {clause} ORDER BY s.published_at {direction} LIMIT ? OFFSET ?",
+        f"SELECT s.* FROM signals s{join} WHERE {clause} "
+        f"ORDER BY s.published_at / 60000 {direction}, s.signal_id LIMIT ? OFFSET ?",
         tuple(params) + (limit, offset),
     )
     sources = _source_map(db)

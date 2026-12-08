@@ -431,7 +431,7 @@ def build_snapshot(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, "
         "src.tier AS src_tier, src.config AS src_config "
         "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
-        "WHERE s.published_at >= ? ORDER BY s.published_at DESC, "
+        "WHERE s.published_at >= ? ORDER BY s.published_at / 60000 DESC, "
         "COALESCE(s.score, 0) DESC, s.signal_id ASC LIMIT ?",
         (since, per_cat * len(CATS) * 3),
     )

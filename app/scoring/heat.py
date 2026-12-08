@@ -14,6 +14,7 @@ from typing import Any
 
 from ..config import Settings
 from ..db import Database
+from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..util import load_json, now_ms, sha256
 
 WINDOW_HOURS = 48
@@ -78,7 +79,7 @@ def participant_key(row: dict[str, Any]) -> str:
 
 def _window_rows(db: Database, since: int) -> list[dict[str, Any]]:
     return db.query(
-        "SELECT s.signal_id, s.title, s.published_at, s.source_id, "
+        "SELECT s.signal_id, s.title, s.published_at, s.source_id, s.relevance, "
         "src.name AS src_name, src.config AS src_config "
         "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
         "WHERE s.published_at >= ? ORDER BY s.published_at ASC",
@@ -201,9 +202,15 @@ def hot_clusters(
         eligible = [c for c in clusters if c["participants"]]
     out = []
     for cluster in eligible[:limit]:
+        # the entry must point at a story the board will actually show; the
+        # cluster root is often a low-relevance item filtered from the snapshot
+        members = cluster.get("members") or []
+        rep = max(members, key=lambda row: float(row.get("relevance") or 0)) if members else None
+        if not rep or float(rep.get("relevance") or 0) < RELEVANCE_FLOOR:
+            continue
         out.append(
             {
-                "id": cluster["root_signal_id"],
+                "id": rep["signal_id"],
                 "heat": round(cluster["heat"], 2),
                 "badge": _badge(db, cluster, now),
                 "participants": len(cluster["participants"]),
