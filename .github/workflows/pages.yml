@@ -9,6 +9,15 @@ name: pages
 # Forked repositories have scheduled workflows disabled by default — enable the
 # workflow under the Actions tab, and add the collection secrets in Settings.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "web/**"
+      - "seeds/**"
+      - "sql/**"
+      - "pyproject.toml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
   schedule:
     # 00:17 UTC = 08:17 Asia/Shanghai

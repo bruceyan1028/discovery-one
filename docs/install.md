@@ -109,25 +109,54 @@ make run       # 完整管线（含抓取，取决于 DEMO_MODE）
 make export    # 不抓取，只按现有数据库重建工作台快照
 ```
 
-## 5.2 发布到 GitHub Pages
+## 5.2 两种部署形态
 
-仓库内置 [.github/workflows/pages.yml](../.github/workflows/pages.yml)，每天
-00:17 UTC（08:17 北京时间）跑一轮无状态管线，构建工作台并部署到 Pages。
+同一套代码支持两种互不影响的用法，先确定你要哪一种：
 
-使用步骤：
+| | 公共展示站（维护者） | 用户自部署（开源使用者） |
+| --- | --- | --- |
+| 运行位置 | GitHub Actions + Pages | 用户自己的机器 / 服务器 |
+| 数据来源 | 每次运行从信源重新采集 | 用户自己的 `data/discovery.db` |
+| 密钥位置 | 仓库 Settings → Actions Secrets/Variables | 用户自己的 `.env`（已在 `.gitignore`） |
+| 同步方式 | 推送到 `main` 后自动重新构建发布 | `worker --loop` + `DAILY_CRON` |
 
-1. 仓库 Settings → Pages → Source 选择 **GitHub Actions**。
-2. Settings → Secrets and variables → Actions 里按需添加 `LLM_API_KEY`、
-   `JINA_API_KEY`、`X_BEARER_TOKEN`、`YOUTUBE_API_KEY`（模型地址和名称放在 Variables：
-   `LLM_BASE_URL`、`LLM_MODEL`）。没有模型时，标题翻译、AI 摘要和评分榜都不会生成；
-   没有 X / YouTube token 时，这两类信源会记 `auth` 错误并跳过。
-3. Fork 的仓库默认不启用定时工作流，到 Actions 页手动启用 `pages` 工作流。
-4. 信源清单在 `pages.yml` 的 `SOURCES_FILE` 里，默认 `seeds/sources.full.json`；
-   改成自己的种子文件即可。
+### 公共展示站（维护者视角）
 
-> Pages 模式是无状态的"每日一刊"：每次运行从空数据库开始，滚动历史、频道趋势和周报
-> 会比较浅。需要长期累积请用常开主机跑 worker；也可以在 Settings → Pages 使用
-> **Deploy from a branch**，把 `site/` 产物推送到 `gh-pages` 分支自行控制。
+仓库内置 [.github/workflows/pages.yml](../.github/workflows/pages.yml)：
+
+- `push` 到 `main`（`app/`、`web/`、`seeds/`、`sql/` 等路径变化）会自动重跑管线并发布，代码改完推送即同步，不需要手动操作。
+- 每天 00:17 UTC（08:17 北京时间）定时重跑一次。
+- `workflow_dispatch` 可手动触发。
+
+密钥只放在 Actions 里，不写进代码、`.env.example` 或页面：
+
+```bash
+gh secret set LLM_API_KEY --repo OWNER/REPO
+gh variable set LLM_BASE_URL --repo OWNER/REPO
+gh variable set LLM_MODEL --repo OWNER/REPO
+gh secret set JINA_API_KEY --repo OWNER/REPO
+gh secret set X_BEARER_TOKEN --repo OWNER/REPO
+gh secret set YOUTUBE_API_KEY --repo OWNER/REPO
+```
+
+没有模型时，标题翻译、AI 摘要和评分榜都为空；没有 X / YouTube token 时，这两类信源记
+`auth` 错误并跳过。快照里的推送配置已经过 `panel_view` 打码，公开页面不会带出密钥。
+fork 的仓库默认不启用定时工作流，需要到 Actions 页手动启用。
+
+### 用户自部署
+
+克隆仓库，复制 `.env.example` 为 `.env`，填自己的信源与密钥，然后：
+
+```bash
+make install
+make seed-full        # 载入完整示例信源
+make run              # 跑一轮管线（抓取 + 快照）
+make api              # 本地工作台 http://localhost:8080/app/
+```
+
+需要每天自动跑时，用 `python -m app.worker --loop` 常驻（Docker 的 `worker` 服务，
+或 [deploy/](../deploy/) 里的 launchd / systemd 模板）。用户的 `.env`、数据库和快照都在
+本机，不进入仓库。
 
 ## 6. 自检
 
