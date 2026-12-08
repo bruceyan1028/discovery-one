@@ -4,7 +4,7 @@
 
 中文 | [English](README.en.md)
 
-[![Discovery One](.github/assets/readme-cover-v5.png)](https://bruceyan1028.github.io/discovery-one/)
+[![Discovery One](.github/assets/readme-cover-v6.png)](https://bruceyan1028.github.io/discovery-one/)
 
 [![在线演示](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-Live_Demo-2EA44F?style=for-the-badge&logo=githubpages&logoColor=white)](https://bruceyan1028.github.io/discovery-one/)
 
