@@ -46,6 +46,28 @@ def _summary_only(blocks: list[dict[str, Any]], summary: str) -> bool:
     return len(text) <= len(ref) * 1.25 and (ref.startswith(text[:80]) or text.startswith(ref[:80]))
 
 
+def _norm_heading(text: str) -> str:
+    return re.sub(r"[^0-9a-z一-鿿]+", "", (text or "").lower())
+
+
+def _drop_title_heading(blocks: list[dict[str, Any]], title: str) -> list[dict[str, Any]]:
+    """Most sites open the body with the article title as an <h1>.
+
+    That heading repeats the reader's own title and is not a section, so it
+    must not become TOC entry 01.
+    """
+    if not blocks or blocks[0].get("t") != "h":
+        return blocks
+    heading = _norm_heading(str(blocks[0].get("text") or ""))
+    wanted = _norm_heading(title)
+    if heading and wanted and (
+        heading == wanted
+        or (len(heading) >= 8 and heading in wanted and len(heading) >= len(wanted) * 0.6)
+    ):
+        return blocks[1:]
+    return blocks
+
+
 def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:
     toc = []
     for index, block in enumerate(block for block in blocks if block.get("t") == "h"):
@@ -187,7 +209,7 @@ def build_view(
     kind = VIEW_KINDS.get(cat, "essay")
 
     if kind == "paper":
-        paper_body = body_policy("paper", summary, _paper_blocks(blocks, row["signal_id"]))
+        paper_body = body_policy("paper", summary, _paper_blocks(_drop_title_heading(blocks, title), row["signal_id"]))
         paper_info = analysis.get("paper") if isinstance(analysis.get("paper"), dict) else {}
         return {
             "kind": "paper",
@@ -294,6 +316,7 @@ def build_view(
             "toc": [],
         }
     summary_only = _summary_only(blocks, summary)
+    body_blocks = _drop_title_heading(blocks, title)
     # the deck already carries the summary: only real AI points earn a 摘要 box
     # (otherwise it would repeat the deck, untranslated)
     return {
@@ -308,8 +331,8 @@ def build_view(
         "author": name,
         "meta": f"{ago} · 约 {minutes} 分钟",
         "ai": {"points": strict_points},
-        "blocks": _essay_blocks(blocks, row["signal_id"]),
-        "toc": _toc(blocks, row["signal_id"]),
+        "blocks": _essay_blocks(body_blocks, row["signal_id"]),
+        "toc": _toc(body_blocks, row["signal_id"]),
         "filed": topics[:6] or [name],
     }
 
