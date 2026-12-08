@@ -21,8 +21,11 @@ COPY seeds ./seeds
 COPY site ./site-src
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN pip install --upgrade pip \
-    && pip install -e .
+ARG PIP_INDEX_URL=https://repo.huaweicloud.com/repository/pypi/simple
+
+RUN pip install --upgrade pip --index-url "${PIP_INDEX_URL}" --timeout 120 --retries 5 \
+    && pip install --prefer-binary --timeout 120 --retries 5 \
+       --index-url "${PIP_INDEX_URL}" --extra-index-url https://pypi.org/simple -e .
 
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
     && useradd --create-home --uid 10001 discovery \
