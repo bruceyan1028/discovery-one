@@ -118,7 +118,9 @@ make export    # 不抓取，只按现有数据库重建工作台快照
 
 1. 仓库 Settings → Pages → Source 选择 **GitHub Actions**。
 2. Settings → Secrets and variables → Actions 里按需添加 `LLM_API_KEY`、
-   `JINA_API_KEY`、`X_BEARER_TOKEN`、`YOUTUBE_API_KEY`（模型地址和名称放在 Variables）。
+   `JINA_API_KEY`、`X_BEARER_TOKEN`、`YOUTUBE_API_KEY`（模型地址和名称放在 Variables：
+   `LLM_BASE_URL`、`LLM_MODEL`）。没有模型时，标题翻译、AI 摘要和评分榜都不会生成；
+   没有 X / YouTube token 时，这两类信源会记 `auth` 错误并跳过。
 3. Fork 的仓库默认不启用定时工作流，到 Actions 页手动启用 `pages` 工作流。
 4. 信源清单在 `pages.yml` 的 `SOURCES_FILE` 里，默认 `seeds/sources.full.json`；
    改成自己的种子文件即可。

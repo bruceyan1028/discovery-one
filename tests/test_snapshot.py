@@ -142,3 +142,38 @@ def test_export_command_writes_the_snapshot(seeded_db, settings, monkeypatch, ca
     out = json.loads(capsys.readouterr().out)
     assert out["articles"] > 0
     assert (settings.site_dir / "data" / "discovery-one.json").is_file()
+
+
+def test_daily_drops_entries_missing_from_the_board(seeded_db, settings):
+    from app.snapshot import build_snapshot
+
+    first = build_snapshot(seeded_db, settings)
+    keep = first["articles"][0]["id"]
+    seeded_db.insert(
+        "briefs",
+        {
+            "brief_id": "audit-brief",
+            "kind": "daily",
+            "day": "2099-01-01",
+            "title": "audit",
+            "markdown": "",
+            "html_path": None,
+            "created_at": 1,
+            "payload": json.dumps(
+                {
+                    "date": "2099-01-01",
+                    "hot": [{"id": keep, "heat": 1.0}, {"id": "missing-signal", "heat": 2.0}],
+                    "keywords": [],
+                    "top": [
+                        {"id": keep, "score": 9, "why": "", "sources": []},
+                        {"id": "missing-signal", "score": 8, "why": "", "sources": []},
+                    ],
+                    "stocks": [],
+                }
+            ),
+        },
+    )
+
+    data = build_snapshot(seeded_db, settings)
+    assert [item["id"] for item in data["daily"]["hot"]] == [keep]
+    assert [item["id"] for item in data["daily"]["top"]] == [keep]

@@ -359,8 +359,13 @@ def _daily(
     payload = load_json(row.get("payload"), {}) if row else {}
     if not isinstance(payload, dict):
         payload = {}
+    # hot and top point at signal ids; a signal filtered out by the relevance
+    # gate is not on the board, and rendering it would fall back to the first
+    # article (the "duplicate hot rows" bug). Only keep entries we can resolve.
+    ids = {article["id"] for article in articles}
+    hot = [item for item in payload.get("hot") or [] if item.get("id") in ids]
     # the brief stores name/mark/tone pills; attach each source's avatar at read time
-    top = payload.get("top") or []
+    top = [item for item in payload.get("top") or [] if item.get("id") in ids]
     logos = {str(s["name"]): _logo(s) for s in list_sources(db)}
     for item in top:
         for src in item.get("sources") or []:
@@ -369,7 +374,7 @@ def _daily(
     return {
         "date": payload.get("date") or today,
         "demo": bool(payload.get("demo", False)),
-        "hot": payload.get("hot") or [],
+        "hot": hot,
         "keywords": payload.get("keywords") or [],
         "top": top,
         "stocks": payload.get("stocks") or [],
@@ -426,7 +431,8 @@ def build_snapshot(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, "
         "src.tier AS src_tier, src.config AS src_config "
         "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
-        "WHERE s.published_at >= ? ORDER BY s.published_at DESC LIMIT ?",
+        "WHERE s.published_at >= ? ORDER BY s.published_at DESC, "
+        "COALESCE(s.score, 0) DESC, s.signal_id ASC LIMIT ?",
         (since, per_cat * len(CATS) * 3),
     )
     sources = {s["source_id"]: s for s in list_sources(db)}

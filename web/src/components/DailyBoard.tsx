@@ -11,7 +11,7 @@ import {
 } from "react";
 import { zhTitle } from "../articles";
 import type { Snapshot } from "../data/snapshot";
-import { findArticle } from "../library";
+import { findArticle, hasLiveArticle } from "../library";
 import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId } from "../daily";
 import { eIO, lerp } from "../lib/math";
 import { buildView } from "../readerContent";
@@ -195,19 +195,22 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
 
   // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
   const live = daily ?? null;
-  const hotItems = useMemo(
-    () => (live?.hot?.length ? live.hot.map((h) => ({ id: h.id, heat: h.heat })) : rotate(HOT, offset)),
-    [live, offset],
-  );
+  const hotItems = useMemo(() => {
+    // a snapshot without a resolvable article would render as the first story; drop it instead
+    if (!live) return rotate(HOT, offset);
+    return live.hot
+      .filter((h) => hasLiveArticle(h.id))
+      .map((h) => ({ id: h.id, heat: h.heat }));
+  }, [live, offset]);
   const keywords = useMemo<Keyword[]>(
     () =>
-      live?.keywords?.length
+      live
         ? live.keywords.map((k) => ({ term: k.term_zh || k.term, heat: k.heat, delta: k.delta }))
         : rotate(KEYWORDS, offset),
     [live, offset],
   );
   const topList = useMemo(
-    () => (live?.top?.length ? live.top : rotate(TOP, offset)),
+    () => (live ? live.top : rotate(TOP, offset)),
     [live, offset],
   );
 

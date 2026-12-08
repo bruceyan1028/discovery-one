@@ -25,6 +25,9 @@ export const findArticle = (id: string): Article =>
   live[0] ??
   ARTICLES[0];
 
+/** true only for stories the live snapshot actually carries on the board */
+export const hasLiveArticle = (id: string): boolean => live.some((a) => a.id === id);
+
 /** where a story came from: the source's own page, an X profile, or a search for the title */
 export const originalHref = (a: Article): string | null => {
   if (a.url) return a.url;

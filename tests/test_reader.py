@@ -244,3 +244,30 @@ def test_arxiv_html_math_tables_and_figures():
     assert tables and tables[0]["head"][:2] == ["Model", "AUC"]
     imgs = [b for b in blocks if b["t"] == "img"]
     assert imgs and imgs[0]["src"].startswith("https://arxiv.org/html/2612.04890v1/")
+
+
+def test_pick_pending_respects_floors_and_fairness():
+    from app.reader.view import _pick_pending
+
+    def row(sid, content_type, relevance, source_type="rss"):
+        return {
+            "signal_id": sid,
+            "source_id": f"src-{sid}",
+            "src_name": sid,
+            "src_type": source_type,
+            "src_config": "{}",
+            "content_type": content_type,
+            "relevance": relevance,
+        }
+
+    rows = [
+        row("paper-1", "paper", 0.9),
+        row("paper-2", "paper", 0.9),
+        row("article-1", "article", 0.9),
+        row("article-low", "article", 0.01),
+    ]
+    picked = _pick_pending(rows, 2)
+    assert picked == ["article-1", "paper-1"]
+
+    # the low-relevance row never wins a slot, even with budget left over
+    assert "article-low" not in _pick_pending(rows, 10)

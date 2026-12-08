@@ -8,7 +8,9 @@ from typing import Any
 
 from ..config import Settings
 from ..db import Database
-from ..snapshot import _cat_for, _logo, _mark, _tone
+from ..papers import FLOOR as PAPER_FLOOR
+from ..relevance import FLOOR as RELEVANCE_FLOOR
+from ..snapshot import CATS, _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, now_ms, truncate
 from .extract import extract, summary_blocks
 from .platforms import body_policy, clean_summary
@@ -388,6 +390,42 @@ def ensure_view(
     return view
 
 
+def _pick_pending(rows: list[dict[str, Any]], limit: int) -> list[str]:
+    """Choose extraction targets the way the snapshot chooses articles.
+
+    The old query spent its whole budget on the newest signals regardless of
+    whether they would ever reach the board, so most extracted bodies were
+    filtered out by the relevance gate and papers never got a turn. Here rows
+    are filtered with the same category floors as ``build_snapshot`` and then
+    dealt round-robin across categories, so every platform (papers included)
+    gets a fair share of the daily budget.
+    """
+    groups: dict[str, list[str]] = {cat: [] for cat, _ in CATS}
+    for row in rows:
+        source = {
+            "source_id": row.get("source_id") or "",
+            "name": row.get("src_name") or "",
+            "type": row.get("src_type") or "",
+            "config": load_json(row.get("src_config"), {}),
+        }
+        cat = _cat_for(source, row.get("content_type") or "article")
+        floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
+        if float(row.get("relevance") or 0) < floor:
+            continue
+        groups.setdefault(cat, []).append(row["signal_id"])
+
+    picked: list[str] = []
+    order = [cat for cat, _ in CATS] + [cat for cat in groups if cat not in dict(CATS)]
+    while len(picked) < limit and any(groups.get(cat) for cat in order):
+        for cat in order:
+            if len(picked) >= limit:
+                break
+            bucket = groups.get(cat) or []
+            if bucket:
+                picked.append(bucket.pop(0))
+    return picked
+
+
 def extract_pending(
     db: Database,
     settings: Settings,
@@ -397,13 +435,17 @@ def extract_pending(
 ) -> dict[str, Any]:
     since = now_ms() - days * 86400000
     rows = db.query(
-        "SELECT signal_id FROM signals WHERE published_at >= ? "
-        "AND (extract_status IS NULL OR extract_status = '' OR extract_status = 'failed') "
-        "ORDER BY published_at DESC LIMIT ?",
-        (since, limit),
+        "SELECT s.signal_id, s.source_id, s.content_type, s.relevance, "
+        "src.name AS src_name, src.type AS src_type, src.config AS src_config "
+        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "WHERE s.published_at >= ? "
+        "AND (s.extract_status IS NULL OR s.extract_status = '' OR s.extract_status = 'failed') "
+        "ORDER BY s.published_at DESC",
+        (since,),
     )
+    picked = _pick_pending(rows, limit)
     done = 0
-    for row in rows:
-        ensure_view(db, settings, row["signal_id"])
+    for signal_id in picked:
+        ensure_view(db, settings, signal_id)
         done += 1
     return {"extracted": done, "demo": settings.demo_mode}
