@@ -115,6 +115,7 @@ class Settings:
     scoring_budget: int = 200
     analyze_budget: int = 2000
     translate_budget: int = 120
+    llm_concurrency: int = 6
     llm_fallback_model: str = ""
     auto_admin_token: bool = True
 
@@ -174,6 +175,7 @@ class Settings:
             scoring_budget=_int("SCORING_BUDGET", 200),
             analyze_budget=_int("ANALYZE_BUDGET", 2000),
             translate_budget=_int("TRANSLATE_BUDGET", 120),
+            llm_concurrency=_int("LLM_CONCURRENCY", 6),
             llm_fallback_model=_env("LLM_FALLBACK_MODEL"),
             auto_admin_token=_bool("ADMIN_TOKEN_AUTO", True),
         )

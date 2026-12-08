@@ -14,6 +14,7 @@ from .. import llm
 from ..config import Settings
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
+from ..util import map_concurrent
 
 CJK = re.compile(r"[一-鿿]")
 MAX_BATCH_CHARS = 2200
@@ -59,8 +60,7 @@ def translate_blocks(blocks: list[dict[str, Any]], settings: Settings) -> bool:
     if not todo:
         return False
 
-    changed = False
-    for batch in _batches(todo, blocks):
+    def _one_batch(batch: list[int]) -> tuple[list[int], dict[str, Any]]:
         lines = [f'{n}. {str(blocks[i].get("text") or "")[:1200]}' for n, i in enumerate(batch)]
         messages = [
             {
@@ -82,8 +82,11 @@ def translate_blocks(blocks: list[dict[str, Any]], settings: Settings) -> bool:
             if parsed:
                 break
         raw = (parsed or {}).get("translations")
-        if not isinstance(raw, dict):
-            continue
+        return batch, raw if isinstance(raw, dict) else {}
+
+    # batches are independent network calls; the blocks are written back here
+    changed = False
+    for batch, raw in map_concurrent(_one_batch, _batches(todo, blocks), settings.llm_concurrency):
         for n, idx in enumerate(batch):
             zh = str(raw.get(str(n)) or "").strip()
             if zh:

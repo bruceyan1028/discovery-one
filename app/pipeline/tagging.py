@@ -10,6 +10,7 @@ from .. import llm
 from ..config import Settings
 from ..db import Database
 from ..taxonomy import Taxonomy, load_taxonomy, tag_text
+from ..util import map_concurrent
 
 log = logging.getLogger("pipeline.tagging")
 
@@ -21,11 +22,13 @@ def analyze_signal(
     settings: Settings,
     *,
     use_llm: bool = True,
+    llm_result: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     title = signal.get("title") or ""
     summary = signal.get("summary") or ""
     base = tag_text(title, summary, taxonomy)
-    llm_result = llm.enrich(title, summary, taxonomy, settings) if use_llm else None
+    if use_llm and llm_result is None:
+        llm_result = llm.enrich(title, summary, taxonomy, settings)
 
     topic_map = {item["id"]: item for item in base["topics"]}
     entity_map = {item["id"]: item for item in base["entities"]}
@@ -84,10 +87,20 @@ def analyze_pending(
     done = 0
     llm_used = 0
     budget = max(0, settings.analyze_budget)
-    for index, row in enumerate(rows):
-        # rules run for every row; the model enriches only the newest budget
-        use_llm = settings.llm_enabled and index < budget
-        analyze_signal(db, row, taxonomy, settings, use_llm=use_llm)
+    targets = [(row, settings.llm_enabled and index < budget) for index, row in enumerate(rows)]
+    # model calls are network-bound: fetch them concurrently, then write in order
+    enrich_rows = [row for row, use_llm in targets if use_llm]
+    enriched = map_concurrent(
+        lambda row: llm.enrich(
+            row.get("title") or "", row.get("summary") or "", taxonomy, settings
+        ),
+        enrich_rows,
+        settings.llm_concurrency,
+    )
+    fetched = iter(enriched)
+    for row, use_llm in targets:
+        result = next(fetched) if use_llm else None
+        analyze_signal(db, row, taxonomy, settings, use_llm=use_llm, llm_result=result)
         if use_llm:
             llm_used += 1
         done += 1

@@ -15,7 +15,7 @@ from ..config import Settings
 from ..db import Database
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
-from ..util import format_ms, load_json, now_ms, sha256
+from ..util import format_ms, load_json, map_concurrent, now_ms, sha256
 from . import rubric
 
 log = logging.getLogger("scoring")
@@ -51,6 +51,27 @@ def _source_of(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _call_attempt(
+    settings: Settings,
+    row: dict[str, Any],
+    published: str,
+    cat: str,
+) -> tuple[dict[str, Any] | None, str]:
+    """One scoring model call with fallbacks; (parsed, model) or (None, "")."""
+    for model_name in model_choices(settings) or [""]:
+        parsed = llm.complete_json(
+            rubric.build_messages(row.get("title") or "", row.get("summary") or "", published, cat),
+            settings,
+            temperature=0.2,
+            max_tokens=2048,
+            timeout=120,
+            model=model_name,
+        )
+        if parsed is not None:
+            return parsed, model_name
+    return None, ""
+
+
 def score_signal(
     db: Database,
     settings: Settings,
@@ -58,8 +79,14 @@ def score_signal(
     *,
     run_id: str,
     calls: int | None = None,
+    prepared: dict[int, tuple[dict[str, Any] | None, str]] | None = None,
 ) -> dict[str, Any] | None:
-    """Score one signal; returns None when every call failed."""
+    """Score one signal; returns None when every call failed.
+
+    ``prepared`` carries attempt results fetched ahead of time (network only),
+    so the pipeline can run the model calls concurrently and keep every
+    database write in this thread.
+    """
     if not effective_model(settings)["enabled"]:
         return None
     calls = max(1, int(calls or settings.scoring_calls))
@@ -81,20 +108,10 @@ def score_signal(
             totals.append(int(got[attempt]["total"]))
             content_type = got[attempt].get("content_type") or content_type
             continue
-        parsed = None
-        used_model = ""
-        for model_name in model_choices(settings) or [""]:
-            parsed = llm.complete_json(
-                rubric.build_messages(row.get("title") or "", row.get("summary") or "", published, cat),
-                settings,
-                temperature=0.2,
-                max_tokens=2048,
-                timeout=120,
-                model=model_name,
-            )
-            if parsed is not None:
-                used_model = model_name
-                break
+        if prepared is not None:
+            parsed, used_model = prepared.get(attempt, (None, ""))
+        else:
+            parsed, used_model = _call_attempt(settings, row, published, cat)
         total = _clamp((parsed or {}).get("attentionScore"))
         if total is None:
             continue
@@ -182,8 +199,37 @@ def score_pending(
         (since, FAILED, pv, DEMO_PROMPT_VERSION, budget),
     )
     scored = failed = 0
-    for row in rows:
-        if score_signal(db, settings, row, run_id=run_id):
+    # phase 1: one model call per missing attempt, run concurrently (network only)
+    jobs: list[tuple[int, int]] = []
+    contexts: list[tuple[str, str]] = []
+    for index, row in enumerate(rows):
+        source = _source_of(row)
+        cat = _cat_of(source, row.get("content_type") or "article")
+        published = format_ms(int(row.get("published_at") or 0), settings.tz)
+        contexts.append((published, cat))
+        prior = {
+            int(item["attempt"])
+            for item in db.query(
+                "SELECT attempt FROM signal_scores WHERE signal_id=? AND prompt_version=?",
+                (row["signal_id"], pv),
+            )
+        }
+        for attempt in range(1, max(1, int(settings.scoring_calls)) + 1):
+            if attempt not in prior:
+                jobs.append((index, attempt))
+
+    results = map_concurrent(
+        lambda job: _call_attempt(settings, rows[job[0]], contexts[job[0]][0], contexts[job[0]][1]),
+        jobs,
+        settings.llm_concurrency,
+    )
+    prepared: dict[int, dict[int, tuple[dict[str, Any] | None, str]]] = {}
+    for (index, attempt), result in zip(jobs, results, strict=True):
+        prepared.setdefault(index, {})[attempt] = result
+
+    # phase 2: every database write stays on this thread
+    for index, row in enumerate(rows):
+        if score_signal(db, settings, row, run_id=run_id, prepared=prepared.get(index, {})):
             scored += 1
         else:
             failed += 1

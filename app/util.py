@@ -7,13 +7,33 @@ import html
 import json
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable, Iterable, TypeVar
 from zoneinfo import ZoneInfo
 
 _TAG_RE = re.compile(r"<[^>]*>")
 _WS_RE = re.compile(r"\s+")
 _UTM_RE = re.compile(r"([?&])(utm_[^=&]*|ref|fbclid|gclid)=[^&]*", re.I)
+
+T = TypeVar("T")
+R = TypeVar("R")
+
+
+def map_concurrent(fn: Callable[[T], R], items: Iterable[T], workers: int) -> list[R]:
+    """Apply ``fn`` over ``items`` with a small thread pool, preserving order.
+
+    Callers use this for network-bound work (model calls); database writes
+    stay in the calling thread.
+    """
+    values = list(items)
+    if not values:
+        return []
+    limit = max(1, min(int(workers or 1), len(values)))
+    if limit == 1:
+        return [fn(value) for value in values]
+    with ThreadPoolExecutor(max_workers=limit) as pool:
+        return list(pool.map(fn, values))
 
 
 def now_ms() -> int:
