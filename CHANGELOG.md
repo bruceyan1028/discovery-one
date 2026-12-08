@@ -1,0 +1,312 @@
+# Changelog
+
+All notable changes are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/), versioning follows SemVer.
+
+## [Unreleased]
+
+### Added
+
+- The 系统配置 page now lists only the dependencies; the model API lives
+  solely in 模型与链路 (its duplicate server-model card in 系统配置 is gone).
+  When the page is served without the API, the panel still shows the full
+  field checklist read-only with a 未连接本地 API hint and a retry button, so
+  Jina / X / YouTube / 行情 are visible before the server is running.
+- The settings page is split into three tabs — 系统配置 / 模型与链路 /
+  用量与偏好 — instead of one long scroll. 系统配置 lists every dependency the
+  pipeline needs: Jina base + key, X API base + bearer token, YouTube API key,
+  the 行情 API base/key for AI 概念股, and the server model API (base URL,
+  model, key, save + test). Values save to `data/dependencies.json` (0600)
+  and overlay `.env` immediately; secrets are masked and an empty save keeps
+  the stored one. `GET/POST /api/settings/dependencies` back it.
+- A general reading-view navigation rule: every reading view with sections
+  shows a collapsible 全文导航 at the top-left of the reading column — a small
+  "目录" pill that expands into a floating panel of chapters (numbers + labels,
+  active chapter highlighted), jumping on click and collapsing afterwards; the
+  open state is remembered for the session. Driven by each view's `toc`
+  payload, so papers (now with anchor ids on their headings), essays and any
+  future kind share it; views without sections show nothing.
+- The reader's 原文 jump lives on the source itself: the source mark and name
+  in the reading bar, and the essay byline's avatar + author, open the original
+  page in a new tab; the separate 原文 button is gone.
+- Paper abstracts are bilingual now: the Chinese summary (translated at
+  tagging time, arXiv announce prefixes stripped in both languages) leads the
+  ABSTRACT section with the English original muted underneath. LaTeXML's
+  duplicated list items (li + p copies) are dropped at view build, so bullets
+  no longer repeat.
+- Figures and tables sit at their document position in the paper body, and
+  images are size-capped and centred: min(100%, 560px) × min(420px, 48vh) in
+  papers (essays min(100%, 640px) × min(480px, 52vh)), so they scale down with
+  the viewport and never dwarf the text.
+- Equations are typeset with KaTeX: `eq` blocks render as display math (a cell
+  that LaTeXML joined from several equations is split into lines), inline
+  `$…$` math in paper paragraphs and table cells renders in place, and a
+  segment that cannot be typeset falls back to its raw LaTeX. Verified on
+  RoBlock: 10 display equations and 94 inline formulas typeset in the reader.
+- Papers now read arXiv's LaTeXML HTML first (arxiv.org/html/<id>): sections
+  keep their heading levels, display math becomes `eq` blocks carrying the
+  original LaTeX (from the MathML `<annotation>`), tables come through as
+  structured grids, and figures are the paper's own PNGs with captions. The
+  block pass caps each kind (headings 24 / paragraphs 40 / equations 14 /
+  tables 8 / images 12) and keeps document order, so equations can no longer
+  starve the prose. The PDF route stays as the fallback (pdfplumber +
+  pypdfium2 vector-figure crops); the abs page is the last resort. Every
+  arXiv paper was rebuilt from HTML: RoBlock carries 24 headings, 40
+  paragraphs, 14 LaTeX equations, 8 tables and 11 figures.
+- Formula typesetting is still literal LaTeX text; a heavy backend (Docling
+  MIT, MinerU Apache-based, Marker GPL) is the documented upgrade path, and
+  the platform rules module keeps that swap local.
+- Papers read their own PDFs: arXiv abs links are rewritten to the PDF
+  (app/reader/pdf.py, 40 MB budget), sections come from heading detection, and
+  repeated page headers plus digit-heavy figure dumps are dropped (≤40 blocks).
+  Paper bodies are no longer just the abstract and stay in English (paper
+  views skip body translation); the abstract itself stays as the cleaned feed
+  text. Backfilled every arXiv paper and rebuilt the paper views.
+- List-row rule written down and enforced structurally: `web/README.md` records
+  that a row's meta line is two tracks (source left, time far right) and that
+  new rows must reuse `ArticleList`'s `.meta`; the class now uses a
+  `minmax(0,1fr) auto` grid with the time track auto-sized, so the offset the
+  user kept seeing cannot come back.
+- Per-platform text rules live in one place (`app/reader/platforms.py`) and
+  run on the path every new item takes: feed chrome is stripped from summaries
+  (arXiv `arXiv:… Announce Type: … Abstract:` prefixes, HTML, "The post …
+  appeared first on …", read-more tails, 作者/编辑 bylines), and platform
+  policies decide the body — a paper body that merely repeats its abstract is
+  dropped, paper authors are no longer a fixed placeholder, and paper views
+  only show an AI-summary box for real AI points. Papers (arXiv feeds) also
+  carry a relevance prior (≥0.9) so English AI research is never gated out.
+  Rebuilt the views and the snapshot: 317 articles, papers back to 120,
+  RoBlock's abstract clean and its 18-section body kept.
+- Papers get their own inclusion rules instead of a blanket "arXiv ⇒ AI"
+  prior: `app/papers.py` scores each paper from the arXiv API (primary
+  category, acceptance comment, journal reference) plus optional OpenAlex (citation
+  count, venue, retraction — historical papers only; fresh preprints are not
+  indexed yet), with the AI lexicon as a small bonus; retracted
+  works drop to zero. Relevance becomes `0.3 + 0.7 × quality`, and papers
+  pass the snapshot only at ≥0.55 (76 of 120 in the first run, venue-accepted
+  and vocabulary-matching papers kept). the generic relevance recompute skips arXiv rows so the score
+  is not flattened, and the worker runs the qualification daily
+  (`app.cli papers qualify`). Paper views show the acceptance venue and
+  citation count under the authors.
+- An AIHOT-style relevance gate decides what reaches the board: a lexicon +
+  taxonomy pass (title hits weigh double, entities boost) auto-keeps obvious
+  AI stories and auto-drops obvious general news, and only the ambiguous
+  middle (0.15–0.6) goes to the model for a 0–1 verdict — written to
+  `signals.relevance`. The snapshot keeps items at or above 0.35, so mixed
+  feeds like 钛媒体's general business stories stop appearing; demo seeds are
+  floored at 0.5. `app.cli relevance [--no-llm] [--days N]` recomputes it.
+- The essay reader stops repeating itself: the deck uses the Chinese summary
+  (`analysis.summary_zh`, backfilled for every stored signal), a subtitle is
+  only shown when the translation actually differs from the title, and the AI
+  summary box appears only when real AI points exist — so a summary-only page
+  no longer shows the same text twice. Pages that only expose a feed summary
+  (e.g. Cloudflare-protected MarkTechPost) carry a small note saying the body
+  is the summary and the original link has the rest.
+- Switching a platform tab or a channel clears the reader instead of opening
+  the first item (and no longer falls back to the demo essay).
+- Article bodies keep their content images: the extractor emits `img` blocks
+  (figure images with captions, lazy `data-src` images, standalone pictures;
+  icons, tracking pixels and data URIs are skipped, up to 12 per article) and
+  the essay reader renders them lazily with `referrerPolicy="no-referrer"` on
+  rounded figures. Ads and QR codes are filtered without any vision model:
+  src/alt patterns (`qrcode`, `扫码关注`, `广告`…), wide-short banner strips,
+  matches inside boilerplate containers, and uncaptioned images that trail the
+  article's last real paragraph. No vision model is involved — images cost
+  bandwidth only; this follows Folo's approach (its `packages/readability` for
+  extraction and a ProxiedImage/referer handler for hotlink-protected hosts,
+  plus blurhash placeholders), while this build keeps direct hotlinks with no
+  proxy.
+- The article row's timestamp is pinned to the far right (`margin-left: auto`
+  as a safety net beside the existing space-between).
+- Extraction no longer swallows page furniture: containers whose class/id mark
+  them as related/recommend/sidebar/footer modules, link-dense blocks and
+  copyright or CTA lines are dropped, and the 文章/公众号 bodies were
+  re-extracted with the new rules (the 雷峰网 piece now ends with its own
+  conclusion instead of a list of unrelated headlines).
+- Fallback views stop inventing content: an item without an extracted body
+  shows only its real deck/abstract — no synthetic 背景/判断 sections, made-up
+  analysis timestamps, transcripts, comment picks, like counts or filler AI
+  bullets; an empty AI summary hides itself. Summary points are capped at 90
+  characters and prefer the Chinese summary when one exists.
+- Every stored signal now has a body: a full pass filled 562 missing ones
+  (article kinds fetched with an 8-way pool and the slow Jina fallback capped;
+  video/podcast/thread items take their own summary as the body), translated
+  the lot (488 bodies gained translations) and rebuilt 575 views — the
+  snapshot carries 420 real views across all five kinds, each with its source
+  logo. The pipeline itself no longer page-fetches non-article kinds and
+  extracts up to 120 bodies a day instead of 40.
+- The daily word cloud auto-scales: the layout re-runs at larger sizes while
+  every word still fits, so short translated terms fill the panel instead of
+  collapsing into a small cluster in the middle.
+- The reading column stays blank until a real story is clicked; the demo
+  "Slow light" essay is no longer used as a default selection (board and
+  platform switches no longer auto-open the first item).
+- Bodies are translated at extraction time, not on click: the extractor asks the
+  model for each foreign paragraph (candidates tried in order, Chinese
+  paragraphs skipped) and stores `text_zh` with the block, so the reader opens
+  already translated. A 对照 / 译文 / 原文 toggle in the reader bar switches
+  between the bilingual default (Chinese paragraph with the original under it),
+  Chinese only, and the original; the choice is remembered per browser. Google
+  Translate's unofficial endpoints and browser extensions are runtime-only and
+  were not used. The cloud's topic terms get Chinese labels the same way, with
+  a `data/keyword_zh.json` cache so each term is translated once.
+- Every reader surface now carries the source's real logo: the essay byline,
+  the thread and video author marks, the reading-bar tile, and the settings
+  page's provider marks (Anthropic/OpenAI/Gemini/DeepSeek) all render the logo
+  on a white rounded-square plate instead of the letter tile.
+- The daily board is event-level now: top stories merge duplicates from
+  different outlets (same URL, title similarity ≥0.55, a shared model/number
+  token with a shared long word for cross-language pairs such as
+  "Meet MiniMax M4 …" / "MiniMax M4模型上架百度词元所", then a model pass that
+  groups the remaining candidates with strict coverage validation and falls
+  back to the cheap clusters on any failure). 热点 keeps the top five events.
+- Titles are bilingual: tagging asks the model for `title_zh` (with per-model
+  fallbacks), every collected title was translated (Chinese titles kept as
+  they are), and cached reader views overlay the current translation — lists
+  show Chinese, the reader shows the Chinese title with the original English
+  underneath.
+- Logo tiles are a uniform white rounded-square plate (source list, article
+  rows, reader bar, daily pills) so dark and black artwork reads in both
+  themes, with the letter tile as the fallback.
+- Real collection across six platforms (网页, 公众号, 论文, 视频, 播客, X;
+  Hacker News and 小红书 have no subscribed sources yet): 895 signals fetched
+  through RSS and the YouTube/X APIs (those two via the local forward proxy
+  with the deployment's credentials), tagged and double-scored with the
+  configured model, channels recomputed, and the daily brief rebuilt from real
+  items — the 20 synthetic demo signals were removed. Reader payloads now
+  carry each platform's own text: essays the extracted body, papers their
+  sections, threads the post text, and the video/podcast views gained
+  简介 / 节目简介 from the description or show notes, rendered in a notes
+  block before the AI summary.
+- High-resolution source logos and rounded-square marks everywhere: site icon
+  links, JSON-LD `logo` and header brand art refetched for the small batch
+  (93/125 logos now vector or ≥128px), the daily score pills lost their
+  circular crop, the reader's top bar shows the article's own source as a
+  22px tile, and the AI 概念股 logos are relative again so they load under
+  `/app/` (they had been 404ing and the onError handler hid them).
+- Every source in the 平台信号源 list now opens its reader-facing site in a new
+  tab (the row's name and avatar are a link; 接入/断开 stays a separate button).
+  The snapshot carries `website` per source: an explicit `config.website` wins,
+  feed endpoints are reduced to the site root (`rss.arxiv.org/rss/cs.AI` →
+  `arxiv.org/list/cs.AI`), and profile/channel URLs are kept as they are; a
+  handful of coarse roots (Sequoia, TechCrunch category, DeepMind blog, …) are
+  pinned in the seeds.
+- Source avatars throughout the workbench: every source's icon (exported from
+  the AI-Signal production image store, favicon or channel picture fetched for
+  the ones it lacked) ships under `web/public/logos/sources/` and is recorded
+  as `sources.config.logo`; 125 of 129 seeded sources have one (four sites —
+  legalreader, rdi.berkeley.edu, ict.go.ke, alignmentforum — expose no
+  fetchable icon and keep the letter tile). The snapshot carries it on source
+  rows, articles and daily source pills. The 推送 page's
+  Feishu/DingTalk/WeCom logos now use relative paths (they were absolute
+  `/logos/…`, which 404s when the workbench is served from `/app/`).
+- The 25 platform pins from the workbench review are baked into
+  `seeds/sources.full.json` (11 公众号, 9 播客, 5 论文), so a fresh full seed
+  reproduces the classification exactly (verified against the live database,
+  113/113 match). The workbench's 手动分类 table was removed once the review
+  was done; `POST /api/sources/{id}/platform` and `app.cli sources platform`
+  remain for future corrections.
+- A demo install reached over the loopback interface skips the admin token for
+  writes: the auto-generated token now only guards docker, LAN and real
+  deployments, so the local workbench's switches and 手动分类 buttons save on
+  the first click. An explicitly configured `ADMIN_TOKEN` is still enforced
+  everywhere, and remote clients keep the bearer-token flow.
+- Manual platform classification for sources: `POST /api/sources/{id}/platform`
+  pins a source to one of the eight platform groups (or clears the pin back to
+  the URL/type guess) via `sources.config.platform`, which the snapshot already
+  honours everywhere; `GET /api/sources` now carries `platform`,
+  `platform_auto` and `platform_override`. `app.cli sources platform` lists
+  every source by group and pins/releases with `--set ID=PLATFORM` /
+  `--clear ID`. The workbench's 订阅 board gains a 手动分类 table: one row per
+  source with 自动 / 平台 buttons that save on click and re-group the flow view;
+  a refused write (missing admin token) opens an inline token field and retries
+  the same classification once it is saved.
+- The workbench's frontend source is vendored in `web/` (React 19 + Vite, with
+  the package lock): `make web-app` builds it from there and runs `npm ci`
+  first when `node_modules` is missing, so a clone can rebuild `site/app`
+  without an external project. `npm run dev` proxies `/api` to :8080 and
+  `/data` to :8000.
+- Subscription switches behind the workbench, persisted server-side: sources use
+  `sources.enabled` (individually or a whole platform at once) and channels use
+  `channels.status`, so pausing a channel keeps its memberships. `GET /api/subscriptions`
+  reads them; the write endpoints require `ADMIN_TOKEN`.
+- A delivery panel: per-channel config in `delivery_config`, one row per send in
+  `delivery_logs`, masked secrets that survive an empty resubmit, test sends, a manual
+  push and a send log (`GET /api/delivery`, `/api/delivery/logs`,
+  `POST /api/delivery/{channel}/config|test`, `POST /api/delivery/push`).
+- Channel configs now take effect from the panel: Feishu reads App ID / Secret / chat_id,
+  DingTalk signs its webhook when a secret is set, and the generic webhook sends a Bearer
+  token.
+- The snapshot's `delivery` block reads the database (secrets masked) and carries each
+  channel's last send, so the workbench shows the persisted state offline.
+- The API app mounts the generated site on the same origin when it exists, so the
+  workbench at `/app/` can write to `/api` without a proxy.
+- A left sidebar on every generated page (`app/site.py`, `app/frontend/sidebar.js` / `.css`):
+  the menu (Signals, Sources, Channels, Briefs, API / MCP) with counts from the database,
+  Rolls (the channels), the lab queue (the two most recently updated sources, with progress
+  rings), and the "Load a new roll" call to action.
+- The rail collapses to an 88 px icon column (remembered per browser), narrows below 1180 px,
+  and becomes a drawer on phones and portrait tablets. Tooltips name a collapsed row's
+  destination; `N` toggles the rail, `S` the drawer, `Esc` closes it.
+- The pages' content moves into a `.shell` grid so the main column reflows with the rail
+  instead of sitting under it; a page's text box keeps its width either way.
+- `tests/test_sidebar.py`: the rail is on every page, carries the counts and the queue, and
+  marks the current page.
+
+### Changed
+
+- The top bar keeps only the brand (and, on phones, the menu button): navigation lives in
+  the sidebar, and the tab row would otherwise duplicate it.
+
+## [0.1.0] - 2026-11-24
+
+Initial pre-release skeleton.
+
+### Added
+
+- Offline demo mode: synthetic signals, three example channels, daily brief and static site.
+- Portable SQLite / MySQL storage layer with a single schema file.
+- SSRF-safe fetcher: scheme/port allow-list, public-IP validation, pinned connections,
+  per-hop redirect validation, size/time/redirect caps.
+- Collectors: RSS/Atom, public JSON lists, CSS-described HTML lists, sitemaps.
+- URL/guid/title dedupe with unique keys and idempotent writes.
+- Rule-based taxonomy: topics, entities, regions, evidence, relevance; optional OpenAI-compatible
+  LLM enrichment that degrades gracefully.
+- Channel engine: dedicated sources, OR-ed include rules, AND-ed conditions, exclusions, region
+  gates, `requireInclude` gates, explainable `matchedVia`.
+- Daily/weekly briefs (Markdown + HTML), static site, RSS feed.
+- REST API with structured filters, stats and briefs; OpenAPI docs.
+- Read-only MCP server (stdio + `POST /mcp`) with 10 tools.
+- Source onboarding agent: robots.txt, probing, trial runs, license confirmation, disabled-by-default
+  saves.
+- robots.txt enforced for probing, saving and every collection run (no override).
+- Example sources re-curated to 20 public feeds on 2026-11-25; all checked against robots.txt.
+  DeepMind, Microsoft and NIST point at working official topic feeds.
+- Configurable `SOURCES_FILE` / `CHANNELS_FILE` / `DATA_FILE` for private source profiles kept out of git.
+- Optional Feishu card delivery (self-built app required).
+- `doctor` self-check and `job_runs` records.
+- Channel evaluation script with precision/recall/noise reporting.
+- Jina Reader collector for JS/anti-bot list pages, with optional `JINA_API_KEY` (BYO key; anonymous is rate-limited).
+- Direct HTML site parser for Zhipu research; Qwen uses its official blog RSS as an alternate URL.
+- Official X API v2 and YouTube Data API v3 collectors (metadata, titles and links only; BYO credentials).
+- Optional Playwright browser collector for JS list pages, with raw-HTML fallback and a request-level SSRF guard.
+- Per-source RSS fetch limits (`config.max_bytes` / `config.timeout`) for large podcast feeds and slow hosts.
+- Local-first source workbench at `sources.html`: browser-only draft editing, bulk enable/disable, import/export,
+  original-website links (with `config.website` for podcast platform feeds), and dependency guidance
+  (X / YouTube / Jina / Playwright) with key-free alternatives where available.
+- Source seeding now honors `enabled: false` for newly inserted sources.
+- `sources apply` with dry-run/prune/keep-enabled, OPML import, and source health reporting.
+- Local-first Channel Studio at `channels.html`: channel/rule editing, sample-signal rule test, and seed export.
+- Generic Webhook and SMTP email delivery alongside optional Feishu; `deliver` CLI and worker wiring.
+- 113-source full example profile (`seeds/*.full.json`) with `make demo-full`.
+- Bounded worker retries and a Docker demo smoke job in CI.
+- 102 offline tests covering SSRF, robots, channels, pipeline, API, MCP, onboarding, site output, workbenches, delivery, Jina, platform APIs and browser rendering.
+- Documentation: install, sources, channels, onboarding agent, Feishu, architecture, legal gate.
+
+### Known limitations
+
+- No schema migrations in 0.1.x.
+- No remote admin UI; onboarding is CLI/API, plus a local-only browser draft workbench (`sources.html`).
+- MCP remote/hosted provider is not implemented.
+- Example source URLs must be reviewed per deployment.
+- HTML onboarding cannot handle JS-rendered pages, logins, captchas or anti-bot pages.

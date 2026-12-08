@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd template for a macOS self-host. Replace /path/to/discovery-one
+  with the checkout path, then:
+    cp deploy/discovery-one-worker.plist.example ~/Library/LaunchAgents/one.discovery.worker.plist
+    launchctl load ~/Library/LaunchAgents/one.discovery.worker.plist
+  Logs go to ~/Library/Logs/DiscoveryOne/.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>one.discovery.worker</string>
+  <key>WorkingDirectory</key>
+  <string>/path/to/discovery-one</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/discovery-one/.venv/bin/python</string>
+    <string>-m</string>
+    <string>app.worker</string>
+    <string>--loop</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/REPLACE_ME/Library/Logs/DiscoveryOne/worker.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/REPLACE_ME/Library/Logs/DiscoveryOne/worker.err.log</string>
+</dict>
+</plist>

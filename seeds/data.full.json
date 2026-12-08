@@ -1,0 +1,202 @@
+[
+  {
+    "signal_id": "demo-001",
+    "source_id": "openai-news",
+    "title": "OpenAI releases an agent framework for enterprise workflows",
+    "summary": "The framework adds tool-calling guardrails, audit logs, and a policy layer for regulated industries. Pricing was not disclosed.",
+    "url": "https://example.com/demo/openai-agent-framework",
+    "content_type": "article",
+    "published_offset_hours": -2,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-002",
+    "source_id": "techcrunch-ai",
+    "title": "Anthropic publishes guidance on building reliable tool-using agents",
+    "summary": "The guidance covers evaluation, sandboxing, human approval gates, and failure recovery for production agents.",
+    "url": "https://example.com/demo/anthropic-agent-guidance",
+    "content_type": "article",
+    "published_offset_hours": -5,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-003",
+    "source_id": "digitalpolicyalert-org-feed-xml",
+    "title": "European Commission clarifies AI Act enforcement timeline for general-purpose models",
+    "summary": "The Commission published a revised timeline and compliance checklist for providers of general-purpose AI models operating in the EU.",
+    "url": "https://example.com/demo/eu-ai-act-timeline",
+    "content_type": "policy",
+    "published_offset_hours": -8,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-004",
+    "source_id": "legaltechwatch-com",
+    "title": "NIST updates its AI risk management framework with agentic system guidance",
+    "summary": "The United States standards agency added a profile for agentic systems, covering autonomy levels, tool permissions, and incident reporting.",
+    "url": "https://example.com/demo/nist-ai-rmf-agentic",
+    "content_type": "policy",
+    "published_offset_hours": -11,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-005",
+    "source_id": "techcrunch-ai",
+    "title": "Harvey raises a Series E to expand legal AI agents into Asia",
+    "summary": "The legal AI company said the funding will support offices in Singapore and Tokyo and deeper integrations with law firm systems.",
+    "url": "https://example.com/demo/harvey-series-e",
+    "content_type": "article",
+    "published_offset_hours": -14,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-006",
+    "source_id": "tmtpost-com",
+    "title": "工信部就生成式人工智能内容标识办法征求意见",
+    "summary": "征求意见稿要求生成式人工智能服务提供者对生成内容添加显式或隐式标识，并保留日志备查。",
+    "url": "https://example.com/demo/cn-ai-labeling",
+    "content_type": "policy",
+    "published_offset_hours": -17,
+    "lang": "zh"
+  },
+  {
+    "signal_id": "demo-007",
+    "source_id": "nvidia-blog",
+    "title": "NVIDIA unveils next-generation inference chips for agent workloads",
+    "summary": "The company says the new parts target long-context reasoning and high-concurrency tool calls in data centers.",
+    "url": "https://example.com/demo/nvidia-inference-chips",
+    "content_type": "article",
+    "published_offset_hours": -20,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-008",
+    "source_id": "google-deepmind-blog",
+    "title": "Google DeepMind demonstrates a robotics model that learns from video",
+    "summary": "The research team reports that the model generalizes to new household tasks after training on human demonstration video.",
+    "url": "https://example.com/demo/deepmind-robotics-video",
+    "content_type": "article",
+    "published_offset_hours": -23,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-009",
+    "source_id": "techcrunch-ai",
+    "title": "Mistral open-sources a compact model for on-device assistants",
+    "summary": "The release includes quantized weights and an evaluation suite for latency and tool-calling accuracy on consumer hardware.",
+    "url": "https://example.com/demo/mistral-compact-model",
+    "content_type": "product",
+    "published_offset_hours": -27,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-010",
+    "source_id": "meta-newsroom-ai",
+    "title": "Meta AI releases a new image generation model with provenance watermarks",
+    "summary": "The model embeds an invisible watermark and metadata that downstream platforms can verify.",
+    "url": "https://example.com/demo/meta-image-watermark",
+    "content_type": "article",
+    "published_offset_hours": -31,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-011",
+    "source_id": "digitalpolicyalert-org-feed-xml",
+    "title": "UK regulator opens consultation on AI copyright licensing",
+    "summary": "The consultation asks creators, model developers, and platforms for evidence on licensing markets and opt-out mechanisms.",
+    "url": "https://example.com/demo/uk-copyright-consultation",
+    "content_type": "policy",
+    "published_offset_hours": -36,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-012",
+    "source_id": "law-asia-china",
+    "title": "Japan publishes AI safety guidelines for enterprise deployment",
+    "summary": "The guidelines recommend risk assessments, red-team testing, and incident disclosure for high-impact enterprise use cases.",
+    "url": "https://example.com/demo/japan-ai-safety-guidelines",
+    "content_type": "policy",
+    "published_offset_hours": -40,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-013",
+    "source_id": "arxiv-cs-cl",
+    "title": "Hugging Face ships an evaluation harness for agent benchmarks",
+    "summary": "The harness standardizes tool-use traces, scoring, and reproducibility metadata across agent benchmarks.",
+    "url": "https://example.com/demo/agent-eval-harness",
+    "content_type": "product",
+    "published_offset_hours": -45,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-014",
+    "source_id": "legaltechwatch-com",
+    "title": "Singapore launches an AI assurance pilot for financial institutions",
+    "summary": "The pilot pairs banks with independent auditors to test model governance, explainability, and third-party risk controls.",
+    "url": "https://example.com/demo/singapore-ai-assurance",
+    "content_type": "article",
+    "published_offset_hours": -52,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-015",
+    "source_id": "arxiv-cs-ai",
+    "title": "A memory architecture for long-horizon tool-using agents",
+    "summary": "The paper proposes a hierarchical memory store with retrieval policies evaluated on multi-day workflows and reports fewer task resets.",
+    "url": "https://example.com/demo/agent-memory-paper",
+    "content_type": "paper",
+    "published_offset_hours": -60,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-016",
+    "source_id": "microsoft-research",
+    "title": "Microsoft announces Copilot updates with an agent mode for spreadsheets",
+    "summary": "The update lets Copilot plan multi-step spreadsheet tasks, ask for approval before edits, and cite source cells.",
+    "url": "https://example.com/demo/copilot-agent-mode",
+    "content_type": "product",
+    "published_offset_hours": -68,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-017",
+    "source_id": "digitalpolicyalert-org-feed-xml",
+    "title": "欧洲议会通过人工智能责任规则的新修正案",
+    "summary": "修正案明确了高风险系统的举证责任与开发者信息披露义务，仍需与成员国磋商。",
+    "url": "https://example.com/demo/eu-liability-amendment",
+    "content_type": "policy",
+    "published_offset_hours": -76,
+    "lang": "zh"
+  },
+  {
+    "signal_id": "demo-018",
+    "source_id": "qbitai",
+    "title": "国内大模型厂商发布多智能体协作平台",
+    "summary": "平台支持任务拆解、工具调用与人工审批节点，面向企业知识库和流程自动化场景。",
+    "url": "https://example.com/demo/cn-multi-agent-platform",
+    "content_type": "product",
+    "published_offset_hours": -84,
+    "lang": "zh"
+  },
+  {
+    "signal_id": "demo-019",
+    "source_id": "openai-news",
+    "title": "OpenAI and Anthropic publish a joint evaluation report on model capabilities",
+    "summary": "The report compares frontier model performance on reasoning, safety, and tool use, and proposes shared evaluation practices.",
+    "url": "https://example.com/demo/joint-eval-report",
+    "content_type": "article",
+    "published_offset_hours": -96,
+    "lang": "en"
+  },
+  {
+    "signal_id": "demo-020",
+    "source_id": "techcrunch-ai",
+    "title": "Show HN: An open-source router for multi-agent workflows",
+    "summary": "A small team released a router that dispatches tasks across models and tools with retries and cost limits.",
+    "url": "https://example.com/demo/agent-router",
+    "content_type": "product",
+    "published_offset_hours": -110,
+    "lang": "en"
+  }
+]

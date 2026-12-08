@@ -1,0 +1,12 @@
+{
+  "us": ["united states", "u.s.", "white house", "washington", "federal trade commission", "美国", "白宫"],
+  "eu": ["european union", "european commission", "european parliament", "brussels", "欧盟", "欧洲议会", "布鲁塞尔"],
+  "cn": ["china", "beijing", "中国", "北京", "工信部", "网信办", "国务院"],
+  "uk": ["united kingdom", "britain", "london", "英国", "伦敦"],
+  "jp": ["japan", "tokyo", "日本", "东京"],
+  "kr": ["south korea", "korea", "seoul", "韩国", "首尔"],
+  "sg": ["singapore", "新加坡"],
+  "in": ["india", "新德里", "印度"],
+  "de": ["germany", "berlin", "德国", "柏林"],
+  "fr": ["france", "paris", "法国", "巴黎"]
+}

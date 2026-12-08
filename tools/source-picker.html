@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discovery One · 示例源选择器</title>
+<meta name="description" content="从已核验的公开源中勾选 Discovery One 示例源，并导出 sources.demo.json。">
+<style>
+  :root {
+    --bg: #f1f4f2;
+    --panel: #ffffff;
+    --panel-2: #f7f9f8;
+    --ink: #111a20;
+    --muted: #5d6a6f;
+    --line: #dce3de;
+    --rail: #0d181e;
+    --rail-2: #14262e;
+    --rail-text: #eaf1ed;
+    --rail-muted: #91a3a6;
+    --check: #1d6f63;
+    --good: #1b7a52;
+    --good-bg: #e3f2ea;
+    --warn: #986512;
+    --warn-bg: #fbefd5;
+    --bad: #a33a34;
+    --bad-bg: #f8e3e0;
+    --cat-official: #2f63c8;
+    --cat-research: #7350ad;
+    --cat-community: #167b73;
+    --cat-policy: #a87418;
+    --cat-chinese: #b9523b;
+    --cat-media: #4e7b47;
+    --shadow: 0 10px 30px rgba(13, 24, 30, 0.09);
+    --display: "Arial Narrow", "Helvetica Neue", "Roboto Condensed", "PingFang SC", "Noto Sans SC", sans-serif;
+    --body: "Avenir Next", "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    --mono: "SFMono-Regular", "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b1418;
+      --panel: #101e23;
+      --panel-2: #14262c;
+      --ink: #e8f0ec;
+      --muted: #9fb0b2;
+      --line: #263a41;
+      --rail: #071115;
+      --rail-2: #102027;
+      --rail-text: #e8f0ec;
+      --rail-muted: #90a3a7;
+      --check: #63d6c4;
+      --good: #63d6a4;
+      --good-bg: #14392b;
+      --warn: #e6b45c;
+      --warn-bg: #3a2c12;
+      --bad: #f08a80;
+      --bad-bg: #3d1d1b;
+      --cat-official: #8ab0f5;
+      --cat-research: #c3a6f5;
+      --cat-community: #63d6c8;
+      --cat-policy: #e5b45c;
+      --cat-chinese: #f0a08a;
+      --cat-media: #9fcb8f;
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b1418;
+    --panel: #101e23;
+    --panel-2: #14262c;
+    --ink: #e8f0ec;
+    --muted: #9fb0b2;
+    --line: #263a41;
+    --rail: #071115;
+    --rail-2: #102027;
+    --rail-text: #e8f0ec;
+    --rail-muted: #90a3a7;
+    --check: #63d6c4;
+    --good: #63d6a4;
+    --good-bg: #14392b;
+    --warn: #e6b45c;
+    --warn-bg: #3a2c12;
+    --bad: #f08a80;
+    --bad-bg: #3d1d1b;
+    --cat-official: #8ab0f5;
+    --cat-research: #c3a6f5;
+    --cat-community: #63d6c8;
+    --cat-policy: #e5b45c;
+    --cat-chinese: #f0a08a;
+    --cat-media: #9fcb8f;
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 14px;
+    line-height: 1.55;
+    padding-bottom: 116px;
+  }
+  a { color: inherit; text-decoration-color: color-mix(in srgb, var(--check) 55%, transparent); text-underline-offset: 3px; }
+  a:hover { color: var(--check); }
+  code, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  ::selection { background: color-mix(in srgb, var(--cat-policy) 30%, transparent); }
+  :focus-visible { outline: 2px solid var(--cat-policy); outline-offset: 2px; border-radius: 5px; }
+  [hidden] { display: none !important; }
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+
+  .wrap { max-width: 1420px; margin: 0 auto; padding: 0 28px; }
+  .topbar { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 20; }
+  .topbar-inner { min-height: 56px; display: flex; align-items: center; gap: 14px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; letter-spacing: -0.02em; font-size: 15px; text-decoration: none; }
+  .mark { display: inline-grid; grid-template-columns: repeat(3, 4px); gap: 3px; align-items: end; }
+  .mark i { width: 4px; height: 12px; border-radius: 2px; background: var(--cat-community); display: block; }
+  .mark i:nth-child(2) { height: 18px; background: var(--cat-policy); }
+  .mark i:nth-child(3) { height: 9px; background: var(--cat-official); }
+  .brand .slash { color: var(--muted); font-weight: 500; letter-spacing: 0.02em; }
+  .topbar-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; }
+  .topbar-meta b { color: var(--ink); font-weight: 700; }
+  .theme-toggle { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-family: var(--mono); font-size: 10px; }
+
+  .intro { display: grid; grid-template-columns: minmax(0, 1.5fr) 330px; gap: 28px; align-items: end; padding: 30px 0 24px; border-bottom: 1px solid var(--line); }
+  .kicker { margin: 0 0 8px; font-family: var(--mono); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--cat-community); }
+  h1 { margin: 0 0 10px; font-family: var(--display); font-weight: 800; font-size: clamp(2.1rem, 4.4vw, 3.5rem); line-height: 1; letter-spacing: -0.045em; }
+  .lede { margin: 0; max-width: 68ch; color: var(--muted); font-size: 13.5px; }
+  .lede code { font-size: 11.5px; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+
+  .meter-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .meter-count { font-family: var(--display); font-size: 42px; font-weight: 800; line-height: 0.9; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .meter-count span:last-child { font-size: 0.36em; color: var(--muted); letter-spacing: 0; }
+  .meter-pill { font-family: var(--mono); font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid; }
+  .meter-pill.good { color: var(--good); background: var(--good-bg); border-color: color-mix(in srgb, var(--good) 35%, var(--line)); }
+  .meter-pill.warn { color: var(--warn); background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); }
+  .meter-pill.bad { color: var(--bad); background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
+  .range { position: relative; height: 10px; margin: 16px 0 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); }
+  .range-band { position: absolute; top: -3px; bottom: -3px; left: 48.4%; width: 16.1%; border: 1px dashed color-mix(in srgb, var(--good) 55%, transparent); border-radius: 5px; }
+  .range-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 999px; background: var(--check); transition: width 180ms ease, background 180ms ease; }
+  .range-marker { position: absolute; top: -6px; width: 3px; height: 20px; border-radius: 2px; background: var(--ink); transform: translateX(-1.5px); transition: left 180ms ease; }
+  .range-labels { position: relative; height: 12px; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .range-labels span { position: absolute; top: 0; transform: translateX(-50%); }
+  .range-labels span:nth-child(1) { left: 0; transform: none; }
+  .range-labels span:nth-child(2) { left: 48.4%; }
+  .range-labels span:nth-child(3) { left: 64.5%; }
+  .range-labels span:nth-child(4) { right: 0; transform: none; }
+  .meter-note { margin: 7px 0 0; font-size: 11px; color: var(--muted); }
+
+  .shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 18px; padding: 20px 0 30px; align-items: start; min-width: 0; }
+  .rail { position: sticky; top: 74px; background: var(--rail); color: var(--rail-text); border-radius: 16px; padding: 16px 13px; box-shadow: var(--shadow); min-width: 0; }
+  .rail-title { margin: 0 4px 10px; font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--rail-muted); }
+  .rail-list { display: flex; flex-direction: column; gap: 3px; max-width: 100%; }
+  .rail-btn { display: flex; align-items: center; gap: 9px; width: 100%; border: 1px solid transparent; background: transparent; color: var(--rail-text); padding: 8px 9px; border-radius: 9px; text-align: left; font-size: 12.5px; white-space: nowrap; }
+  .rail-btn:hover { background: rgba(255, 255, 255, 0.07); }
+  .rail-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.12); }
+  .rail-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--c, var(--rail-muted)); flex: none; }
+  .rail-count { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--rail-muted); white-space: nowrap; }
+  .rail-btn[aria-pressed="true"] .rail-count { color: var(--rail-text); }
+  .rail-sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 10px 4px; }
+  .switch-row { display: flex; align-items: center; gap: 9px; padding: 8px 9px; font-size: 12px; color: var(--rail-text); cursor: pointer; }
+  .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+  .switch { width: 32px; height: 18px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.16); position: relative; flex: none; transition: background 140ms ease; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left 140ms ease; }
+  .switch-row input:checked + .switch { background: var(--check); border-color: var(--check); }
+  .switch-row input:checked + .switch::after { left: 16px; }
+  .switch-row input:focus-visible + .switch { outline: 2px solid var(--cat-policy); outline-offset: 2px; }
+  .rail-note { margin: 12px 4px 0; padding-top: 11px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: var(--rail-muted); font-size: 10.5px; line-height: 1.5; }
+  .rail-note b { color: var(--rail-text); font-weight: 700; }
+
+  .main { min-width: 0; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 0 0 12px; }
+  .search { position: relative; flex: 1 1 280px; max-width: 460px; }
+  .search input { width: 100%; height: 38px; padding: 0 34px 0 35px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 13px; outline: none; }
+  .search input:focus { border-color: var(--check); }
+  .search .icon { position: absolute; left: 12px; top: 10px; color: var(--muted); font-size: 14px; }
+  .search .clear { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 15px; }
+  .toolbar-actions { display: flex; gap: 7px; flex-wrap: wrap; margin-left: auto; }
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+  .btn:hover { border-color: var(--ink); }
+  .btn.ghost { background: transparent; color: var(--muted); }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .btn.primary:hover { opacity: 0.9; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .toolbar-note { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-left: 2px; }
+
+  .group { border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--panel); margin-bottom: 13px; }
+  .group-head { display: flex; align-items: center; gap: 9px; padding: 10px 13px; background: var(--rail); color: var(--rail-text); }
+  .group-head .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--c); flex: none; }
+  .group-head h2 { margin: 0; font-size: 12.5px; letter-spacing: 0.01em; }
+  .group-meta { font-family: var(--mono); font-size: 9.5px; color: var(--rail-muted); }
+  .group-toggle { margin-left: auto; border: 1px solid rgba(255, 255, 255, 0.24); background: transparent; color: var(--rail-text); border-radius: 7px; padding: 3px 8px; font-family: var(--mono); font-size: 9.5px; }
+  .group-toggle:hover { border-color: rgba(255, 255, 255, 0.6); }
+  .rows { display: block; }
+
+  .row { display: grid; grid-template-columns: 28px 36px minmax(0, 1fr) 92px 78px 100px 48px; gap: 10px; align-items: center; padding: 9px 13px; border-top: 1px solid var(--line); background: transparent; transition: background 120ms ease; }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--panel-2); }
+  .row.selected { background: color-mix(in srgb, var(--c) 7%, var(--panel)); }
+  .row.selected:hover { background: color-mix(in srgb, var(--c) 10%, var(--panel)); }
+  .row.excluded { opacity: 0.82; }
+  .row.excluded:hover { background: var(--panel-2); }
+  .check { position: relative; display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; }
+  .check input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .box { width: 19px; height: 19px; border-radius: 6px; border: 1.5px solid var(--line); background: var(--panel); display: inline-flex; align-items: center; justify-content: center; transition: background 120ms ease, border-color 120ms ease; }
+  .check input:checked + .box { background: var(--check); border-color: var(--check); }
+  .check input:checked + .box::after { content: "✓"; color: var(--panel); font-size: 12px; font-weight: 800; line-height: 1; }
+  .check input:focus-visible + .box { outline: 2px solid var(--cat-policy); outline-offset: 2px; }
+  .lock { width: 19px; height: 19px; border-radius: 6px; border: 1px dashed var(--line); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+  .monogram { width: 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--c) 14%, var(--panel)); color: var(--c); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
+  .src { min-width: 0; }
+  .src-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13.5px; font-weight: 700; line-height: 1.25; }
+  .src-name a { text-decoration: none; }
+  .badge { font-family: var(--mono); font-size: 8.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+  .badge.default { color: var(--cat-community); border-color: color-mix(in srgb, var(--cat-community) 35%, var(--line)); background: color-mix(in srgb, var(--cat-community) 9%, transparent); }
+  .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: var(--warn-bg); }
+  .ext { color: var(--muted); font-size: 11px; text-decoration: none; }
+  .src-meta { margin-top: 2px; color: var(--muted); font-family: var(--mono); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .src-meta code { color: var(--ink); }
+  .cell { font-size: 11px; color: var(--muted); min-width: 0; }
+  .tier { display: inline-flex; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-family: var(--mono); font-size: 9.5px; white-space: nowrap; }
+  .num { text-align: right; font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+  .num small { display: block; font-size: 8.5px; color: var(--muted); font-weight: 400; }
+  .robots { font-family: var(--mono); font-size: 9.5px; white-space: nowrap; }
+  .robots.good { color: var(--good); }
+  .robots.bad { color: var(--bad); }
+  .more { justify-self: end; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 6px; padding: 3px 6px; font-family: var(--mono); font-size: 9px; }
+  .more:hover { border-color: var(--ink); color: var(--ink); }
+  .mobile-facts { display: none; }
+
+  .row-details { border-top: 1px dashed var(--line); background: var(--panel-2); padding: 11px 13px 12px 87px; }
+  .details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 22px; }
+  .detail { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; font-size: 11px; }
+  .detail dt { margin: 0; color: var(--muted); font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .detail dd code { font-size: 10.5px; }
+  .details-note { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+  .reason { color: var(--bad); font-weight: 650; }
+
+  .empty { padding: 36px 18px; text-align: center; color: var(--muted); font-size: 12.5px; background: var(--panel); border: 1px solid var(--line); border-radius: 13px; }
+  .list-foot { margin: 12px 2px 0; color: var(--muted); font-family: var(--mono); font-size: 9.5px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  .summary { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); box-shadow: 0 -8px 30px rgba(13, 24, 30, 0.08); }
+  .summary-inner { max-width: 1420px; margin: 0 auto; padding: 10px 28px; display: flex; align-items: center; gap: 18px; }
+  .sum-count { display: flex; align-items: baseline; gap: 8px; flex: none; }
+  .sum-count b { font-family: var(--display); font-size: 30px; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .sum-count span { color: var(--muted); font-size: 10.5px; }
+  .sum-status { font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+  .sum-status.good { color: var(--good); background: var(--good-bg); border-color: color-mix(in srgb, var(--good) 30%, var(--line)); }
+  .sum-status.warn { color: var(--warn); background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 30%, var(--line)); }
+  .sum-status.bad { color: var(--bad); background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 30%, var(--line)); }
+  .sum-middle { min-width: 0; flex: 1; display: grid; gap: 5px; }
+  .sum-segments { display: flex; height: 7px; border-radius: 999px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--line); }
+  .sum-segments span { display: block; height: 100%; background: var(--c); }
+  .sum-cats { display: flex; gap: 9px; flex-wrap: wrap; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+  .sum-cats b { color: var(--ink); }
+  .sum-actions { display: flex; gap: 7px; flex-wrap: wrap; flex: none; }
+
+  dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); width: min(760px, calc(100vw - 32px)); padding: 0; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.3); }
+  dialog::backdrop { background: rgba(4, 10, 13, 0.55); backdrop-filter: blur(2px); }
+  .dialog-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .dialog-head h3 { margin: 0; font-size: 14px; }
+  .dialog-head span { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+  .dialog-close { margin-left: auto; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; width: 26px; height: 26px; }
+  .dialog-body { padding: 14px 16px; }
+  .dialog-warning { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 11px; }
+  .json { margin: 0; max-height: 52vh; overflow: auto; background: var(--rail); color: #dcebe6; border-radius: 10px; padding: 14px; font-family: var(--mono); font-size: 10.5px; line-height: 1.55; white-space: pre; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+
+  .toast { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%) translateY(8px); z-index: 50; background: var(--rail); color: var(--rail-text); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px; padding: 8px 14px; font-size: 11.5px; max-width: calc(100vw - 28px); text-align: center; line-height: 1.4; opacity: 0; pointer-events: none; transition: opacity 160ms ease, transform 160ms ease; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 1100px) {
+    .intro { grid-template-columns: 1fr; align-items: start; }
+    .meter-card { max-width: 420px; }
+    .shell { grid-template-columns: 1fr; }
+    .rail { position: static; min-width: 0; }
+    .rail-list { flex-direction: row; flex-wrap: wrap; overflow: visible; padding-bottom: 0; max-width: 100%; }
+    .rail-btn { width: auto; flex: none; }
+    .rail-count { margin-left: 2px; }
+    .rail-note { display: none; }
+    .rail-sep { display: none; }
+    .switch-row { padding-left: 2px; }
+    .row { grid-template-columns: 28px 36px minmax(0, 1fr) 90px 44px; }
+    .row .cell.tier, .row .cell.robots { display: none; }
+    .mobile-facts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .mobile-facts span { font-family: var(--mono); font-size: 9px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
+    .row-details { padding-left: 87px; }
+  }
+  @media (max-width: 720px) {
+    body { padding-bottom: 172px; }
+    .wrap { padding: 0 16px; }
+    .topbar-meta .hide-sm { display: none; }
+    .intro { padding: 22px 0 18px; }
+    h1 { font-size: 34px; }
+    .meter-card { max-width: none; }
+    .toolbar { align-items: stretch; }
+    .search { max-width: none; flex-basis: 100%; }
+    .toolbar-actions { margin-left: 0; width: 100%; }
+    .toolbar-actions .btn { flex: 1; }
+    .toolbar-note { width: 100%; }
+    .row { grid-template-columns: 26px 32px minmax(0, 1fr) 40px; gap: 8px; padding: 9px 10px; }
+    .row .cell.num, .row .cell.tier, .row .cell.robots { display: none; }
+    .row-details { padding: 10px 12px; }
+    .details-grid { grid-template-columns: 1fr; }
+    .summary-inner { padding: 9px 16px; flex-wrap: wrap; gap: 8px 12px; }
+    .sum-middle { order: 3; flex-basis: 100%; }
+    .sum-actions { margin-left: auto; }
+    .sum-actions .btn { padding: 6px 8px; font-size: 11px; }
+    .sum-actions .btn.ghost { display: none; }
+    .toast { bottom: 150px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#" aria-label="Discovery One 示例源选择器">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      Discovery One <span class="slash">/ 示例源选择器</span>
+    </a>
+    <div class="topbar-meta">
+      <span class="hide-sm">核验 <b>2026-11-25</b></span>
+      <span class="hide-sm"><b>31</b> 可核验 · <b>14</b> 已排除</span>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换深浅色">◐ 深色</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro" aria-labelledby="pageTitle">
+    <div>
+      <p class="kicker">Source picker · 15–20 recommended</p>
+      <h1 id="pageTitle">勾选你的示例源</h1>
+      <p class="lede">
+        只列出 2026-11-25 实测可用的公开源：robots.txt 允许、HTTP 200、可解析出条目。
+        勾选后导出 <code>sources.demo.json</code>，直接替换仓库里的示例源文件。
+      </p>
+    </div>
+    <aside class="meter-card" aria-label="选择进度">
+      <div class="meter-top">
+        <div class="meter-count"><span id="heroCount">20</span><span>/ 31 可核验</span></div>
+        <span class="meter-pill good" id="heroPill">推荐区间内</span>
+      </div>
+      <div class="range" aria-hidden="true">
+        <div class="range-band"></div>
+        <div class="range-fill" id="rangeFill"></div>
+        <div class="range-marker" id="rangeMarker"></div>
+      </div>
+      <div class="range-labels"><span>0</span><span>15</span><span>20</span><span>31</span></div>
+      <p class="meter-note" id="heroNote">当前选择覆盖 6 个类别；方案建议 15–20 个。</p>
+    </aside>
+  </section>
+
+  <div class="shell">
+    <aside class="rail" aria-label="筛选">
+      <p class="rail-title">筛选</p>
+      <nav class="rail-list" id="railList"></nav>
+      <div class="rail-sep"></div>
+      <label class="switch-row">
+        <input type="checkbox" id="onlySelected">
+        <span class="switch" aria-hidden="true"></span>
+        只看已选
+      </label>
+      <p class="rail-note">
+        <b>核验口径</b><br>
+        robots.txt allow · HTTP 200 · 至少解析出 8 条。条款仍需自行确认；已排除项不可勾选。
+      </p>
+    </aside>
+
+    <section class="main" aria-label="源列表">
+      <div class="toolbar">
+        <div class="search">
+          <span class="icon" aria-hidden="true">⌕</span>
+          <input id="searchInput" type="search" autocomplete="off" placeholder="搜索名称、source_id、域名…" aria-label="搜索示例源">
+          <button class="clear" id="clearSearch" type="button" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn" id="selectAll" type="button">全选已验证</button>
+          <button class="btn ghost" id="clearAll" type="button">清空</button>
+          <button class="btn ghost" id="resetDefault" type="button">恢复默认 20</button>
+        </div>
+        <span class="toolbar-note" id="visibleCount">显示 31 / 31</span>
+      </div>
+      <div id="list"></div>
+      <p class="list-foot">
+        <span>默认清单 = 当前 seeds 的 20 个源；备选项不勾选就不会进入导出。</span>
+        <span>导出顺序：官方 → 研究 → 社区与产品 → 政策 → 中文 → 媒体</span>
+      </p>
+    </section>
+  </div>
+</main>
+
+<footer class="summary" aria-label="选择汇总与导出">
+  <div class="summary-inner">
+    <div class="sum-count"><b id="sumCount">20</b><span>已选 / 31</span></div>
+    <span class="sum-status good" id="sumStatus">推荐区间内</span>
+    <div class="sum-middle">
+      <div class="sum-segments" id="sumSegments" aria-hidden="true"></div>
+      <div class="sum-cats" id="sumCats"></div>
+    </div>
+    <div class="sum-actions">
+      <button class="btn ghost" id="resetDefaultBottom" type="button">恢复默认</button>
+      <button class="btn" id="previewJson" type="button">预览 JSON</button>
+      <button class="btn" id="copyJson" type="button">复制</button>
+      <button class="btn primary" id="downloadJson" type="button">下载 JSON</button>
+    </div>
+  </div>
+</footer>
+
+<dialog id="jsonDialog" aria-labelledby="dialogTitle">
+  <div class="dialog-head">
+    <h3 id="dialogTitle">sources.demo.json</h3>
+    <span id="dialogCount">20 个源</span>
+    <button class="dialog-close" id="dialogClose" type="button" aria-label="关闭">×</button>
+  </div>
+  <div class="dialog-body">
+    <p class="dialog-warning" id="dialogWarning" hidden></p>
+    <pre class="json" id="jsonPreview" tabindex="-1"></pre>
+  </div>
+  <div class="dialog-actions">
+    <button class="btn" id="dialogCopy" type="button">复制 JSON</button>
+    <button class="btn primary" id="dialogDownload" type="button">下载文件</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  const CATEGORIES = [
+    { id: 'official', label: '官方', color: 'var(--cat-official)' },
+    { id: 'research', label: '研究', color: 'var(--cat-research)' },
+    { id: 'community', label: '社区与产品', color: 'var(--cat-community)' },
+    { id: 'policy', label: '政策', color: 'var(--cat-policy)' },
+    { id: 'chinese', label: '中文', color: 'var(--cat-chinese)' },
+    { id: 'media', label: '媒体', color: 'var(--cat-media)' }
+  ];
+  const CAT = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+  const SOURCES = [
+    { id: 'openai-news', name: 'OpenAI News', url: 'https://openai.com/news/rss.xml', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 1430, license: 'terms-review-required', note: 'Official news feed; titles, excerpts and links only.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'deepmind-blog', name: 'Google DeepMind', url: 'https://blog.google/technology/google-deepmind/rss/', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 20, license: 'terms-review-required', note: 'Official Google DeepMind category feed; the old deepmind.google/blog/rss.xml is malformed.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'microsoft-ai-blog', name: 'Microsoft AI (Source)', url: 'https://news.microsoft.com/source/topics/ai/feed/', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 10, license: 'terms-review-required', note: 'Official Microsoft AI topic feed; the old blogs.microsoft.com/ai/feed/ returns 410.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'nvidia-blog', name: 'NVIDIA Blog', url: 'https://blogs.nvidia.com/feed/', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 18, license: 'terms-review-required', note: 'Official NVIDIA blog feed; AI items are selected by channels.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'apple-ml', name: 'Apple Machine Learning Research', url: 'https://machinelearning.apple.com/rss.xml', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 10, license: 'terms-review-required', note: 'Apple Machine Learning Research feed.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'google-ai-blog', name: 'Google AI Blog', url: 'https://blog.google/technology/ai/rss/', type: 'rss', format: 'RSS', tier: 'official', category: 'official', items: 20, license: 'terms-review-required', note: 'Official Google AI blog feed; overlaps with the DeepMind category feed.', config: { content_type: 'article', max_items: 30 }, default: false },
+
+    { id: 'nature-mi', name: 'Nature Machine Intelligence', url: 'https://www.nature.com/natmachintell.rss', type: 'rss', format: 'RSS', tier: 'research', category: 'research', items: 8, license: 'terms-review-required', note: 'Nature Machine Intelligence feed; titles and abstracts only.', config: { content_type: 'paper', max_items: 20 }, default: true },
+    { id: 'berkeley-bair', name: 'Berkeley AI Research', url: 'https://bair.berkeley.edu/blog/feed.xml', type: 'rss', format: 'RSS', tier: 'research', category: 'research', items: 10, license: 'terms-review-required', note: 'Berkeley AI Research blog feed.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'lilianweng', name: 'Lilian Weng', url: 'https://lilianweng.github.io/index.xml', type: 'rss', format: 'RSS', tier: 'research', category: 'research', items: 53, license: 'terms-review-required', note: 'Independent research blog feed.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'alignment-forum', name: 'Alignment Forum', url: 'https://www.alignmentforum.org/feed.xml', type: 'rss', format: 'RSS', tier: 'research', category: 'research', items: 10, license: 'terms-review-required', note: 'AI safety research forum feed.', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'amazon-science', name: 'Amazon Science', url: 'https://www.amazon.science/index.rss', type: 'rss', format: 'RSS', tier: 'industry', category: 'research', items: 25, license: 'terms-review-required', note: 'Amazon Science feed; broad science and engineering research.', config: { content_type: 'article', max_items: 25 }, default: false },
+    { id: 'ms-research-blog', name: 'Microsoft Research Blog', url: 'https://www.microsoft.com/en-us/research/blog/feed/', type: 'rss', format: 'RSS', tier: 'official', category: 'research', items: 10, license: 'terms-review-required', note: 'Microsoft Research blog feed.', config: { content_type: 'article', max_items: 20 }, default: false },
+    { id: 'lesswrong', name: 'LessWrong', url: 'https://www.lesswrong.com/feed.xml', type: 'rss', format: 'RSS', tier: 'community', category: 'research', items: 10, license: 'terms-review-required', note: 'AI safety community feed; broad community posts.', config: { content_type: 'article', max_items: 20 }, default: false },
+
+    { id: 'huggingface-blog', name: 'Hugging Face Blog', url: 'https://huggingface.co/blog/feed.xml', type: 'rss', format: 'RSS', tier: 'industry', category: 'community', items: 916, license: 'terms-review-required', note: 'Hugging Face blog feed; large archive, capped by max_items.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'producthunt', name: 'Product Hunt', url: 'https://www.producthunt.com/feed', type: 'rss', format: 'RSS', tier: 'community', category: 'community', items: 50, license: 'terms-review-required', note: 'Public product launch feed; broad, filtered by channels.', config: { content_type: 'product', max_items: 20 }, default: true },
+    { id: 'hackernews-ai', name: 'Hacker News (AI)', url: 'https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&hitsPerPage=50', type: 'jsonapi', format: 'JSON API', tier: 'community', category: 'community', items: 50, license: 'hn-api-terms', note: 'Public Algolia HN API; link-only summaries.', config: { items_path: 'hits', title_field: 'title', url_field: 'url', url_template: 'https://news.ycombinator.com/item?id={objectID}', summary_field: 'story_text', published_field: 'created_at', guid_field: 'objectID', content_type: 'article', max_items: 30 }, default: true },
+    { id: 'github-blog', name: 'GitHub Blog', url: 'https://github.blog/feed/', type: 'rss', format: 'RSS', tier: 'code', category: 'community', items: 10, license: 'terms-review-required', note: 'GitHub Blog feed; broad developer news, filtered by channels.', config: { content_type: 'article', max_items: 20 }, default: false },
+    { id: 'pypi', name: 'PyPI New Packages', url: 'https://pypi.org/rss/packages.xml', type: 'rss', format: 'RSS', tier: 'code', category: 'community', items: 36, license: 'terms-review-required', note: 'PyPI new package feed; not AI-specific and noisy, use only for package releases.', config: { content_type: 'product', max_items: 20 }, default: false, warn: true },
+
+    { id: 'nist-news', name: 'NIST IT News', url: 'https://www.nist.gov/news-events/information%20technology/rss.xml', type: 'rss', format: 'RSS', tier: 'government', category: 'policy', items: 40, license: 'public-domain', note: 'NIST Information Technology feed; broad IT/cyber items are filtered by channel rules.', config: { content_type: 'policy', max_items: 30 }, default: true },
+    { id: 'eu-ai-act-news', name: 'EU AI Act News', url: 'https://artificialintelligenceact.eu/feed/', type: 'rss', format: 'RSS', tier: 'policy', category: 'policy', items: 28, license: 'terms-review-required', note: 'EU AI Act policy feed.', config: { content_type: 'policy', max_items: 30 }, default: true },
+    { id: 'uk-dsit', name: 'UK DSIT', url: 'https://www.gov.uk/government/organisations/department-for-science-innovation-and-technology.atom', type: 'rss', format: 'Atom', tier: 'government', category: 'policy', items: 20, license: 'ogl-3.0', note: 'UK DSIT Atom feed; broad science/tech policy, filtered by channels.', config: { content_type: 'policy', max_items: 30 }, default: true },
+
+    { id: 'sspai', name: '少数派', url: 'https://sspai.com/feed', type: 'rss', format: 'RSS', tier: 'media', category: 'chinese', items: 10, license: 'terms-review-required', note: '中文公开 RSS；仅标题、摘要与链接。', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'qbitai', name: '量子位', url: 'https://www.qbitai.com/feed', type: 'rss', format: 'RSS', tier: 'media', category: 'chinese', items: 10, license: 'terms-review-required', note: '中文 AI 媒体 RSS；仅标题、摘要与链接。', config: { content_type: 'article', max_items: 20 }, default: true },
+    { id: 'ifanr', name: '爱范儿', url: 'https://www.ifanr.com/feed', type: 'rss', format: 'RSS', tier: 'media', category: 'chinese', items: 20, license: 'terms-review-required', note: '中文科技媒体 RSS；仅标题、摘要与链接。', config: { content_type: 'article', max_items: 20 }, default: false },
+    { id: 'geekpark', name: '极客公园', url: 'https://www.geekpark.net/rss', type: 'rss', format: 'RSS', tier: 'media', category: 'chinese', items: 30, license: 'terms-review-required', note: '中文科技媒体 RSS；仅标题、摘要与链接。', config: { content_type: 'article', max_items: 20 }, default: false },
+
+    { id: 'sciencedaily-ai', name: 'ScienceDaily AI', url: 'https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 60, license: 'terms-review-required', note: 'Science media feed; AI section only.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'techcrunch-ai', name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 20, license: 'terms-review-required', note: 'Public feed; headline and excerpt only; never republish full text.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'the-verge-ai', name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 10, license: 'terms-review-required', note: 'Public feed; headline and excerpt only; never republish full text.', config: { content_type: 'article', max_items: 30 }, default: true },
+    { id: 'physorg-ai', name: 'Phys.org AI', url: 'https://phys.org/rss-feed/technology-news/machine-learning-ai/', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 30, license: 'terms-review-required', note: 'Phys.org AI section feed.', config: { content_type: 'article', max_items: 30 }, default: false },
+    { id: 'mit-tr-ai', name: 'MIT Technology Review AI', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 10, license: 'terms-review-required', note: 'MIT Technology Review AI feed.', config: { content_type: 'article', max_items: 30 }, default: false },
+    { id: 'wired-ai', name: 'WIRED AI', url: 'https://www.wired.com/feed/tag/ai/latest/rss', type: 'rss', format: 'RSS', tier: 'media', category: 'media', items: 10, license: 'terms-review-required', note: 'WIRED AI feed.', config: { content_type: 'article', max_items: 30 }, default: false }
+  ];
+
+  const EXCLUDED = [
+    { id: 'arxiv-cs-ai', name: 'arXiv cs.AI', url: 'https://export.arxiv.org/rss/cs.AI', reason: 'robots.txt 全站 Disallow' },
+    { id: 'arxiv-cs-cl', name: 'arXiv cs.CL', url: 'https://export.arxiv.org/rss/cs.CL', reason: 'robots.txt 全站 Disallow' },
+    { id: 'github-transformers', name: 'Transformers Releases', url: 'https://github.com/huggingface/transformers/releases.atom', reason: 'robots.txt 全站 Disallow' },
+    { id: 'lobsters', name: 'Lobsters', url: 'https://lobste.rs/rss', reason: 'robots.txt 全站 Disallow' },
+    { id: 'anthropic-news', name: 'Anthropic News', url: 'https://www.anthropic.com/news/rss.xml', reason: '未找到可用 RSS（404）' },
+    { id: 'meta-ai-blog', name: 'Meta AI Blog', url: 'https://ai.meta.com/blog/rss/', reason: '未找到可用 RSS（404）' },
+    { id: 'mistral-news', name: 'Mistral News', url: 'https://mistral.ai/news/rss.xml', reason: 'feed 超时 / 无可用 RSS' },
+    { id: 'deepmind-old', name: 'DeepMind old feed', url: 'https://deepmind.google/blog/rss.xml', reason: '原 XML 已损坏，改用 Google Blog 分类 feed' },
+    { id: 'microsoft-old', name: 'Microsoft AI old feed', url: 'https://blogs.microsoft.com/ai/feed/', reason: '原地址返回 410，改用 Source AI 主题 feed' },
+    { id: 'stanford-hai', name: 'Stanford HAI', url: 'https://hai.stanford.edu/news/rss.xml', reason: 'feed XML 损坏' },
+    { id: 'jiqizhixin', name: '机器之心', url: 'https://www.jiqizhixin.com/rss', reason: 'feed XML 损坏' },
+    { id: '36kr', name: '36氪', url: 'https://36kr.com/feed', reason: 'feed XML 损坏' },
+    { id: 'oecd-ai', name: 'OECD.AI', url: 'https://oecd.ai/en/wonk/rss', reason: 'feed 超时' },
+    { id: 'venturebeat-ai', name: 'VentureBeat AI', url: 'https://venturebeat.com/category/ai/feed/', reason: 'HTTP 429（限流）' }
+  ];
+
+  const DEFAULT_IDS = SOURCES.filter(s => s.default).map(s => s.id);
+  const STORAGE_KEY = 'dl-source-picker-v1';
+  const ALL_IDS = SOURCES.map(s => s.id);
+  const state = {
+    selected: new Set(DEFAULT_IDS),
+    category: 'all',
+    query: '',
+    onlySelected: false,
+    expanded: new Set()
+  };
+
+  const $ = selector => document.querySelector(selector);
+  const $$ = selector => Array.from(document.querySelectorAll(selector));
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function domain(url) {
+    try { return new URL(url).hostname.replace(/^www\./, ''); } catch (error) { return url; }
+  }
+  function initials(name) {
+    const trimmed = String(name || '?').trim();
+    return trimmed ? trimmed[0].toUpperCase() : '?';
+  }
+  function num(value) { return Number(value || 0).toLocaleString('en-US'); }
+  function catOf(source) { return CAT[source.category] || CAT.media; }
+  function selectedSources() { return SOURCES.filter(s => state.selected.has(s.id)); }
+  function rangeStatus(count) {
+    if (count === 0) return { tone: 'bad', text: '尚未选择任何源' };
+    if (count < 15) return { tone: 'warn', text: `低于推荐下限 ${15 - count} 个` };
+    if (count <= 20) return { tone: 'good', text: '推荐区间内' };
+    return { tone: 'warn', text: `超出上限 ${count - 20} 个 · seeds 测试会失败` };
+  }
+  function matches(source) {
+    const query = state.query.trim().toLowerCase();
+    if (!query) return true;
+    return [source.name, source.id, source.url, source.tier, source.format, source.license, source.note, source.reason, CAT[source.category]?.label || '']
+      .some(value => String(value || '').toLowerCase().includes(query));
+  }
+  function loadStored() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const ids = JSON.parse(raw);
+      if (Array.isArray(ids)) {
+        state.selected = new Set(ids.filter(id => ALL_IDS.includes(id)));
+      }
+    } catch (error) { /* ignore */ }
+  }
+  function saveStored() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...state.selected])); } catch (error) { /* ignore */ }
+  }
+
+  function renderRail() {
+    const items = [{ id: 'all', label: '全部', color: 'var(--rail-muted)' }, ...CATEGORIES, { id: 'excluded', label: '已排除', color: 'var(--bad)' }];
+    $('#railList').innerHTML = items.map(item => `
+      <button class="rail-btn" type="button" data-category="${item.id}" aria-pressed="${state.category === item.id}" style="--c:${item.color}">
+        <span class="rail-dot"></span><span>${esc(item.label)}</span>
+        <span class="rail-count" data-count="${item.id}"></span>
+      </button>`).join('');
+  }
+
+  function groupCount(rows) {
+    const selected = rows.filter(s => state.selected.has(s.id)).length;
+    return `${rows.length} 个源 · 已选 ${selected}`;
+  }
+
+  function rowHtml(source) {
+    const cat = catOf(source);
+    const checked = state.selected.has(source.id);
+    const expanded = state.expanded.has(source.id);
+    const warn = source.warn ? '<span class="badge warn" title="非 AI 专用，噪音高">噪音</span>' : '';
+    const defaultBadge = source.default ? '<span class="badge default" title="属于当前 seeds 的默认 20 个">默认</span>' : '';
+    return `
+      <div class="row ${checked ? 'selected' : ''}" data-id="${esc(source.id)}" style="--c:${cat.color}" role="listitem">
+        <label class="check" title="${checked ? '取消选择' : '选择'} ${esc(source.name)}">
+          <input type="checkbox" data-id="${esc(source.id)}" ${checked ? 'checked' : ''} aria-label="${checked ? '取消选择' : '选择'} ${esc(source.name)}">
+          <span class="box" aria-hidden="true"></span>
+        </label>
+        <span class="monogram" aria-hidden="true">${esc(initials(source.name))}</span>
+        <div class="src">
+          <div class="src-name">
+            <a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.name)}</a>
+            <span class="ext" aria-hidden="true">↗</span>
+            ${defaultBadge}${warn}
+          </div>
+          <div class="src-meta"><code>${esc(source.id)}</code> · ${esc(domain(source.url))}</div>
+          <div class="mobile-facts">
+            <span>${esc(source.tier)}</span><span>${num(source.items)} items</span><span>robots ✓</span>
+          </div>
+        </div>
+        <div class="cell tier"><span class="tier">${esc(source.tier)}</span></div>
+        <div class="cell num">${num(source.items)}<small>items</small></div>
+        <div class="cell robots good" title="robots.txt allow · HTTP 200 · 2026-11-25 核验">✓ allow</div>
+        <button class="more" type="button" data-more="${esc(source.id)}" aria-expanded="${expanded}">${expanded ? '收起' : '详情'}</button>
+      </div>
+      ${expanded ? detailsHtml(source, cat) : ''}`;
+  }
+
+  function detailsHtml(source, cat) {
+    const config = JSON.stringify(source.config, null, 0);
+    return `
+      <div class="row-details" style="--c:${cat.color}" role="listitem">
+        <div class="details-grid">
+          <div class="detail"><dt>URL</dt><dd><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></dd></div>
+          <div class="detail"><dt>类型</dt><dd>${esc(source.format)} · content_type <code>${esc(source.config.content_type || '—')}</code></dd></div>
+          <div class="detail"><dt>层级</dt><dd>${esc(source.tier)} · 许可 <code>${esc(source.license)}</code></dd></div>
+          <div class="detail"><dt>每次上限</dt><dd><code>max_items: ${esc(source.config.max_items || '—')}</code> · 实测 ${num(source.items)} 条</dd></div>
+          <div class="detail"><dt>核验</dt><dd>robots allow · HTTP 200 · 2026-11-25</dd></div>
+          <div class="detail"><dt>配置</dt><dd><code>${esc(config)}</code></dd></div>
+          <div class="details-note">${esc(source.note)} 条款仍需自行确认。</div>
+        </div>
+      </div>`;
+  }
+
+  function excludedRowHtml(source) {
+    return `
+      <div class="row excluded" data-id="${esc(source.id)}" role="listitem">
+        <span class="lock" aria-hidden="true">✕</span>
+        <span class="monogram" aria-hidden="true" style="color:var(--muted);background:var(--panel-2)">${esc(initials(source.name))}</span>
+        <div class="src">
+          <div class="src-name">${esc(source.name)} <span class="badge warn">已排除</span></div>
+          <div class="src-meta"><code>${esc(source.id)}</code> · ${esc(domain(source.url))}</div>
+          <div class="mobile-facts"><span class="reason">${esc(source.reason)}</span></div>
+        </div>
+        <div class="cell tier"><span class="tier">不可选</span></div>
+        <div class="cell num">—<small>items</small></div>
+        <div class="cell robots bad">✕ blocked</div>
+        <button class="more" type="button" data-more="${esc(source.id)}" aria-expanded="${state.expanded.has(source.id)}">${state.expanded.has(source.id) ? '收起' : '原因'}</button>
+      </div>
+      ${state.expanded.has(source.id) ? `
+      <div class="row-details">
+        <div class="details-grid">
+          <div class="detail"><dt>原因</dt><dd class="reason">${esc(source.reason)}</dd></div>
+          <div class="detail"><dt>URL</dt><dd><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(source.url)}</a></dd></div>
+          <div class="details-note">这个源不进入导出；保留在这里是为了记录为什么被排除。</div>
+        </div>
+      </div>` : ''}`;
+  }
+
+  function renderList() {
+    const list = $('#list');
+    if (state.category === 'excluded') {
+      const rows = EXCLUDED.filter(matches);
+      list.innerHTML = rows.length ? `
+        <section class="group" aria-label="已排除的源">
+          <div class="group-head" style="--c:var(--bad)">
+            <span class="dot"></span><h2>已排除</h2><span class="group-meta">${rows.length} 个候选 · 不可勾选</span>
+          </div>
+          <div class="rows" role="list">${rows.map(excludedRowHtml).join('')}</div>
+        </section>` : '<div class="empty">没有匹配的排除项。</div>';
+      updateSummary();
+      return;
+    }
+
+    const groups = CATEGORIES
+      .filter(cat => state.category === 'all' || state.category === cat.id)
+      .map(cat => {
+        let rows = SOURCES.filter(source => source.category === cat.id && matches(source));
+        if (state.onlySelected) rows = rows.filter(source => state.selected.has(source.id));
+        return { cat, rows };
+      })
+      .filter(group => group.rows.length > 0);
+
+    if (!groups.length) {
+      list.innerHTML = '<div class="empty">当前筛选下没有源。清空搜索或切换分类试试。</div>';
+      updateSummary();
+      return;
+    }
+
+    list.innerHTML = groups.map(({ cat, rows }) => `
+      <section class="group" aria-label="${esc(cat.label)}">
+        <div class="group-head" style="--c:${cat.color}">
+          <span class="dot"></span><h2>${esc(cat.label)}</h2>
+          <span class="group-meta">${groupCount(rows)}</span>
+          <button class="group-toggle" type="button" data-group="${cat.id}">${rows.every(s => state.selected.has(s.id)) ? '取消本组' : '全选本组'}</button>
+        </div>
+        <div class="rows" role="list">${rows.map(rowHtml).join('')}</div>
+      </section>`).join('');
+    updateSummary();
+  }
+
+  function updateSummary() {
+    const count = state.selected.size;
+    const status = rangeStatus(count);
+    const selected = selectedSources();
+
+    $('#heroCount').textContent = count;
+    $('#sumCount').textContent = count;
+    $('#heroPill').textContent = status.text;
+    $('#heroPill').className = `meter-pill ${status.tone}`;
+    $('#sumStatus').textContent = status.text;
+    $('#sumStatus').className = `sum-status ${status.tone}`;
+
+    const pct = Math.min(100, count / ALL_IDS.length * 100);
+    $('#rangeFill').style.width = `${pct}%`;
+    $('#rangeFill').style.background = status.tone === 'good' ? 'var(--good)' : status.tone === 'warn' ? 'var(--warn)' : 'var(--bad)';
+    $('#rangeMarker').style.left = `${pct}%`;
+    $('#heroNote').textContent = `已覆盖 ${new Set(selected.map(s => s.category)).size} 个类别；方案建议 15–20 个。`;
+
+    const byCat = CATEGORIES.map(cat => ({ cat, count: selected.filter(s => s.category === cat.id).length }));
+    $('#sumCats').innerHTML = byCat.filter(item => item.count).map(item => `<span>${esc(item.cat.label)} <b>${item.count}</b></span>`).join('');
+    $('#sumSegments').innerHTML = byCat.filter(item => item.count).map(item => `<span style="--c:${item.cat.color};flex:${item.count}"></span>`).join('');
+
+    const railCounts = { all: `${count}/${ALL_IDS.length}`, excluded: String(EXCLUDED.length) };
+    CATEGORIES.forEach(cat => {
+      const total = SOURCES.filter(s => s.category === cat.id).length;
+      const selectedCount = selected.filter(s => s.category === cat.id).length;
+      railCounts[cat.id] = `${selectedCount}/${total}`;
+    });
+    $$('.rail-count').forEach(node => { node.textContent = railCounts[node.dataset.count] || ''; });
+
+    const exportable = count > 0;
+    $('#previewJson').disabled = !exportable;
+    $('#copyJson').disabled = !exportable;
+    $('#downloadJson').disabled = !exportable;
+    $('#dialogCopy').disabled = !exportable;
+    $('#dialogDownload').disabled = !exportable;
+    $('#visibleCount').textContent = state.category === 'excluded'
+      ? `显示 ${EXCLUDED.filter(matches).length} / ${EXCLUDED.length} 排除项`
+      : `显示 ${SOURCES.filter(s => (state.category === 'all' || s.category === state.category) && matches(s) && (!state.onlySelected || state.selected.has(s.id))).length} / ${ALL_IDS.length}`;
+  }
+
+  function toggleSource(id) {
+    if (state.selected.has(id)) state.selected.delete(id); else state.selected.add(id);
+    saveStored();
+    renderList();
+    const checkbox = document.querySelector(`input[type="checkbox"][data-id="${CSS.escape(id)}"]`);
+    if (checkbox) checkbox.focus();
+  }
+
+  function setCategory(category) {
+    state.category = category;
+    renderRail();
+    renderList();
+  }
+
+  function buildExport() {
+    const marker = 'robots.txt checked 2026-11-25.';
+    return selectedSources().map(source => ({
+      source_id: source.id,
+      name: source.name,
+      type: source.type,
+      url: source.url,
+      tier: source.tier,
+      license: source.license,
+      notes: source.note.includes('robots.txt checked') ? source.note : `${source.note} ${marker}`.trim(),
+      config: source.config
+    }));
+  }
+
+  function jsonText() {
+    return JSON.stringify(buildExport(), null, 2) + '\n';
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+
+  async function copyText(text, label) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        showToast(`${label}已复制`);
+        return;
+      }
+    } catch (error) { /* fall through to the legacy path */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.focus();
+      area.select();
+      const ok = document.execCommand('copy');
+      area.remove();
+      if (ok) {
+        showToast(`${label}已复制`);
+        return;
+      }
+    } catch (error) { /* fall through to selection */ }
+
+    if (!$('#jsonDialog').open) openPreview();
+    window.setTimeout(() => {
+      const pre = $('#jsonPreview');
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      pre.focus();
+    }, 30);
+    showToast('复制被浏览器拦截，已选中 JSON，请按 Ctrl/⌘+C');
+  }
+
+  function downloadText(text) {
+    const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sources.demo.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已下载 sources.demo.json');
+  }
+
+  function openPreview() {
+    const count = state.selected.size;
+    if (!count) return;
+    const warning = $('#dialogWarning');
+    if (count < 15 || count > 20) {
+      warning.textContent = count < 15
+        ? `当前只有 ${count} 个源，低于方案建议的 15–20。示例覆盖会偏窄。`
+        : `当前 ${count} 个源，超过方案建议的 15–20；tests/test_seeds.py 会失败。`;
+      warning.hidden = false;
+    } else {
+      warning.hidden = true;
+    }
+    $('#dialogCount').textContent = `${count} 个源`;
+    $('#jsonPreview').textContent = jsonText();
+    $('#jsonDialog').showModal();
+  }
+
+  function initTheme() {
+    const root = document.documentElement;
+    const toggle = $('#themeToggle');
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : media.matches;
+    const sync = () => { toggle.textContent = isDark() ? '☀ 浅色' : '◐ 深色'; toggle.setAttribute('aria-pressed', String(isDark())); };
+    try {
+      const stored = localStorage.getItem('dl-source-picker-theme');
+      if (stored === 'dark' || stored === 'light') root.dataset.theme = stored;
+    } catch (error) { /* ignore */ }
+    toggle.addEventListener('click', () => {
+      const next = isDark() ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem('dl-source-picker-theme', next); } catch (error) { /* ignore */ }
+      sync();
+    });
+    media.addEventListener('change', sync);
+    sync();
+  }
+
+  function init() {
+    loadStored();
+    initTheme();
+    renderRail();
+
+    $('#railList').addEventListener('click', event => {
+      const button = event.target.closest('.rail-btn');
+      if (button) setCategory(button.dataset.category);
+    });
+    $('#searchInput').addEventListener('input', event => {
+      state.query = event.target.value;
+      $('#clearSearch').hidden = !state.query;
+      renderList();
+    });
+    $('#clearSearch').addEventListener('click', () => {
+      state.query = '';
+      $('#searchInput').value = '';
+      $('#clearSearch').hidden = true;
+      renderList();
+      $('#searchInput').focus();
+    });
+    $('#onlySelected').addEventListener('change', event => {
+      state.onlySelected = event.target.checked;
+      renderList();
+    });
+    $('#selectAll').addEventListener('click', () => {
+      state.selected = new Set(ALL_IDS);
+      saveStored();
+      renderRail();
+      renderList();
+      showToast(`已选全部 ${ALL_IDS.length} 个源`);
+    });
+    $('#clearAll').addEventListener('click', () => {
+      state.selected.clear();
+      saveStored();
+      renderRail();
+      renderList();
+    });
+    $('#resetDefault').addEventListener('click', resetDefault);
+    $('#resetDefaultBottom').addEventListener('click', resetDefault);
+
+    function resetDefault() {
+      state.selected = new Set(DEFAULT_IDS);
+      saveStored();
+      renderRail();
+      renderList();
+      showToast('已恢复默认 20 个源');
+    }
+
+    $('#list').addEventListener('click', event => {
+      const more = event.target.closest('[data-more]');
+      if (more) {
+        const id = more.dataset.more;
+        if (state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id);
+        renderList();
+        return;
+      }
+      const groupToggle = event.target.closest('.group-toggle');
+      if (groupToggle) {
+        const group = groupToggle.closest('.group');
+        const ids = group
+          ? Array.from(group.querySelectorAll('.row[data-id]')).map(row => row.dataset.id).filter(id => ALL_IDS.includes(id))
+          : [];
+        const allSelected = ids.length > 0 && ids.every(id => state.selected.has(id));
+        ids.forEach(id => { if (allSelected) state.selected.delete(id); else state.selected.add(id); });
+        saveStored();
+        renderRail();
+        renderList();
+        return;
+      }
+      if (event.target.closest('a, button, input, label, summary')) return;
+      const row = event.target.closest('.row');
+      if (row && row.dataset.id && ALL_IDS.includes(row.dataset.id)) {
+        const checkbox = row.querySelector('input[type="checkbox"]');
+        if (checkbox) checkbox.click();
+      }
+    });
+    $('#list').addEventListener('change', event => {
+      const checkbox = event.target.closest('input[type="checkbox"][data-id]');
+      if (checkbox) toggleSource(checkbox.dataset.id);
+    });
+
+    $('#previewJson').addEventListener('click', openPreview);
+    $('#copyJson').addEventListener('click', () => copyText(jsonText(), 'JSON'));
+    $('#downloadJson').addEventListener('click', () => downloadText(jsonText()));
+    $('#dialogCopy').addEventListener('click', () => copyText(jsonText(), 'JSON'));
+    $('#dialogDownload').addEventListener('click', () => downloadText(jsonText()));
+    $('#dialogClose').addEventListener('click', () => $('#jsonDialog').close());
+    $('#jsonDialog').addEventListener('click', event => {
+      if (event.target === $('#jsonDialog')) $('#jsonDialog').close();
+    });
+
+    renderList();
+  }
+
+  init();
+</script>
+</body>
+</html>

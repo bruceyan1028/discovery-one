@@ -1,0 +1,293 @@
+[
+  {
+    "source_id": "openai-news",
+    "name": "OpenAI News",
+    "type": "rss",
+    "url": "https://openai.com/news/rss.xml",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "Official news feed; titles, excerpts and links only. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "website": "https://openai.com/news/",
+      "logo": "logos/sources/openai-news.png"
+    }
+  },
+  {
+    "source_id": "deepmind-blog",
+    "name": "Google DeepMind",
+    "type": "rss",
+    "url": "https://blog.google/technology/google-deepmind/rss/",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "Official Google DeepMind category feed; the old deepmind.google/blog/rss.xml is malformed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "website": "https://blog.google/technology/google-deepmind/",
+      "logo": "logos/sources/deepmind-blog.png"
+    }
+  },
+  {
+    "source_id": "microsoft-ai-blog",
+    "name": "Microsoft AI (Source)",
+    "type": "rss",
+    "url": "https://news.microsoft.com/source/topics/ai/feed/",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "Official Microsoft AI topic feed; the old blogs.microsoft.com/ai/feed/ returns 410. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "website": "https://news.microsoft.com/source/topics/ai/",
+      "logo": "logos/sources/microsoft-ai-blog.png"
+    }
+  },
+  {
+    "source_id": "nvidia-blog",
+    "name": "NVIDIA Blog",
+    "type": "rss",
+    "url": "https://blogs.nvidia.com/feed/",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "Official NVIDIA blog feed; AI items are selected by channels. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/nvidia-blog.png"
+    }
+  },
+  {
+    "source_id": "apple-ml",
+    "name": "Apple Machine Learning Research",
+    "type": "rss",
+    "url": "https://machinelearning.apple.com/rss.xml",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "Apple Machine Learning Research feed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/apple-ml.ico"
+    }
+  },
+  {
+    "source_id": "nature-mi",
+    "name": "Nature Machine Intelligence",
+    "type": "rss",
+    "url": "https://www.nature.com/natmachintell.rss",
+    "tier": "research",
+    "license": "terms-review-required",
+    "notes": "Nature Machine Intelligence feed; titles and abstracts only. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "paper",
+      "max_items": 20,
+      "logo": "logos/sources/nature-mi.svg"
+    }
+  },
+  {
+    "source_id": "berkeley-bair",
+    "name": "Berkeley AI Research",
+    "type": "rss",
+    "url": "https://bair.berkeley.edu/blog/feed.xml",
+    "tier": "research",
+    "license": "terms-review-required",
+    "notes": "Berkeley AI Research blog feed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/berkeley-bair.svg"
+    }
+  },
+  {
+    "source_id": "lilianweng",
+    "name": "Lilian Weng",
+    "type": "rss",
+    "url": "https://lilianweng.github.io/index.xml",
+    "tier": "research",
+    "license": "terms-review-required",
+    "notes": "Independent research blog feed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/lilianweng.png"
+    }
+  },
+  {
+    "source_id": "alignment-forum",
+    "name": "Alignment Forum",
+    "type": "rss",
+    "url": "https://www.alignmentforum.org/feed.xml",
+    "tier": "research",
+    "license": "terms-review-required",
+    "notes": "AI safety research forum feed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20
+    }
+  },
+  {
+    "source_id": "huggingface-blog",
+    "name": "Hugging Face Blog",
+    "type": "rss",
+    "url": "https://huggingface.co/blog/feed.xml",
+    "tier": "industry",
+    "license": "terms-review-required",
+    "notes": "Hugging Face blog feed; large archive, capped by max_items. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "website": "https://huggingface.co/blog",
+      "logo": "logos/sources/huggingface-blog.ico"
+    }
+  },
+  {
+    "source_id": "producthunt",
+    "name": "Product Hunt",
+    "type": "rss",
+    "url": "https://www.producthunt.com/feed",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "Public product launch feed; broad, filtered by channels. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "product",
+      "max_items": 20,
+      "logo": "logos/sources/producthunt.ico"
+    }
+  },
+  {
+    "source_id": "hackernews-ai",
+    "name": "Hacker News (AI)",
+    "type": "jsonapi",
+    "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&query=AI&hitsPerPage=50",
+    "tier": "community",
+    "license": "hn-api-terms",
+    "notes": "Public Algolia HN API; link-only summaries. robots.txt checked 2026-11-25.",
+    "config": {
+      "items_path": "hits",
+      "title_field": "title",
+      "url_field": "url",
+      "url_template": "https://news.ycombinator.com/item?id={objectID}",
+      "summary_field": "story_text",
+      "published_field": "created_at",
+      "guid_field": "objectID",
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/hackernews-ai.png"
+    }
+  },
+  {
+    "source_id": "nist-news",
+    "name": "NIST IT News",
+    "type": "rss",
+    "url": "https://www.nist.gov/news-events/information%20technology/rss.xml",
+    "tier": "government",
+    "license": "public-domain",
+    "notes": "NIST Information Technology feed; broad IT/cyber items are filtered by channel rules. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "policy",
+      "max_items": 30,
+      "logo": "logos/sources/nist-news.svg"
+    }
+  },
+  {
+    "source_id": "eu-ai-act-news",
+    "name": "EU AI Act News",
+    "type": "rss",
+    "url": "https://artificialintelligenceact.eu/feed/",
+    "tier": "policy",
+    "license": "terms-review-required",
+    "notes": "EU AI Act policy feed. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "policy",
+      "max_items": 30,
+      "logo": "logos/sources/eu-ai-act-news.png"
+    }
+  },
+  {
+    "source_id": "uk-dsit",
+    "name": "UK DSIT",
+    "type": "rss",
+    "url": "https://www.gov.uk/government/organisations/department-for-science-innovation-and-technology.atom",
+    "tier": "government",
+    "license": "ogl-3.0",
+    "notes": "UK DSIT Atom feed; broad science/tech policy, filtered by channels. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "policy",
+      "max_items": 30,
+      "logo": "logos/sources/uk-dsit.ico"
+    }
+  },
+  {
+    "source_id": "sspai",
+    "name": "少数派",
+    "type": "rss",
+    "url": "https://sspai.com/feed",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "中文公开 RSS；仅标题、摘要与链接。 robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/sspai.png"
+    }
+  },
+  {
+    "source_id": "qbitai",
+    "name": "量子位",
+    "type": "rss",
+    "url": "https://www.qbitai.com/feed",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "中文 AI 媒体 RSS；仅标题、摘要与链接。 robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 20,
+      "logo": "logos/sources/qbitai.ico"
+    }
+  },
+  {
+    "source_id": "sciencedaily-ai",
+    "name": "ScienceDaily AI",
+    "type": "rss",
+    "url": "https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "Science media feed; AI section only. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/sciencedaily-ai.ico"
+    }
+  },
+  {
+    "source_id": "techcrunch-ai",
+    "name": "TechCrunch AI",
+    "type": "rss",
+    "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "Public feed; headline and excerpt only; never republish full text. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "website": "https://techcrunch.com/category/artificial-intelligence/",
+      "logo": "logos/sources/techcrunch-ai.png"
+    }
+  },
+  {
+    "source_id": "the-verge-ai",
+    "name": "The Verge AI",
+    "type": "rss",
+    "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "Public feed; headline and excerpt only; never republish full text. robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/the-verge-ai.png"
+    }
+  }
+]

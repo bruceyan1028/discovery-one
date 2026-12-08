@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration and data
+.env
+.env.local
+.local/
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Built workbench output (regenerate with `make web-app`)
+site/*
+!site/README.md
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local onboarding trial output
+onboarding-reports/

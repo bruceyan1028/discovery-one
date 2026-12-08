@@ -1,0 +1,89 @@
+"""X (Twitter) collector using the official X API v2.
+
+The collector resolves the account, then reads its recent posts. It stores the
+post text (title = first line, summary = post text) and the outbound link only;
+media and full threads are not downloaded.
+
+`X_BEARER_TOKEN` is required. If the deployment cannot reach api.x.com, point
+`X_API_BASE` at an official-API-compatible gateway/proxy; do not scrape the
+HTML timeline.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from urllib.parse import quote, urlencode, urlsplit
+
+from ..config import Settings
+from ..util import truncate
+from . import CollectorError, RawItem, clean_items
+from .platform_http import get_json
+
+
+def _handle(source: dict[str, Any]) -> str:
+    config = source.get("config") or {}
+    handle = str(config.get("handle") or "").strip().lstrip("@")
+    if not handle:
+        parts = urlsplit(str(source.get("url") or ""))
+        segments = [part for part in parts.path.split("/") if part]
+        handle = segments[0].lstrip("@") if segments else ""
+    if not handle or not handle.replace("_", "").isalnum():
+        raise CollectorError("x_api_source: cannot determine X handle from source url/config")
+    return handle
+
+
+def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
+    if not settings.x_bearer_token:
+        raise CollectorError("x_api_auth: set X_BEARER_TOKEN to use official X API v2")
+    handle = _handle(source)
+    config = source.get("config") or {}
+    max_items = max(1, min(int(config.get("max_items", 20) or 20), 100))
+    headers = {
+        "Authorization": f"Bearer {settings.x_bearer_token}",
+        "User-Agent": settings.fetch_user_agent,
+        "Accept": "application/json",
+    }
+    base = settings.x_api_base.rstrip("/")
+
+    user = get_json(
+        f"{base}/users/by/username/{quote(handle)}?user.fields=id,username,name",
+        headers=headers,
+        timeout=settings.x_timeout,
+    )
+    user_id = str((user.get("data") or {}).get("id") or "")
+    if not user_id:
+        raise CollectorError(f"x_api_user: account @{handle} was not found")
+
+    params: dict[str, Any] = {
+        "max_results": max(5, max_items),
+        "tweet.fields": "created_at,lang,public_metrics",
+    }
+    if not config.get("include_replies"):
+        params["exclude"] = "retweets,replies"
+    tweets = get_json(
+        f"{base}/users/{user_id}/tweets?{urlencode(params)}",
+        headers=headers,
+        timeout=settings.x_timeout,
+    )
+    rows = tweets.get("data") or []
+    if not isinstance(rows, list):
+        rows = []
+
+    items: list[RawItem] = []
+    for tweet in rows:
+        text = str(tweet.get("text") or "").strip()
+        tweet_id = str(tweet.get("id") or "")
+        if not text or not tweet_id:
+            continue
+        title = truncate(text.splitlines()[0], 200)
+        items.append(
+            RawItem(
+                title=title,
+                url=f"https://x.com/{handle}/status/{tweet_id}",
+                summary=truncate(text, 600),
+                published=tweet.get("created_at"),
+                content_type="social",
+                guid=tweet_id,
+            )
+        )
+    return clean_items(items, max_items)

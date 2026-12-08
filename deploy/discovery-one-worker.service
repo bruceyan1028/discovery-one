@@ -1,0 +1,19 @@
+# systemd unit template for a Linux self-host.
+# Replace /path/to/discovery-one with the checkout path, then:
+#   sudo cp deploy/discovery-one-worker.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now discovery-one-worker
+[Unit]
+Description=Discovery One daily pipeline worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/path/to/discovery-one
+ExecStart=/path/to/discovery-one/.venv/bin/python -m app.worker --loop
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

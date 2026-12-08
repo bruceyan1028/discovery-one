@@ -1,0 +1,352 @@
+"""Article text extraction: safe fetch, main-text blocks, Jina fallback."""
+
+from __future__ import annotations
+
+import re
+import urllib.error
+import urllib.request
+from typing import Any
+from urllib.parse import urljoin
+
+from bs4 import BeautifulSoup
+
+from ..config import Settings
+from ..fetch import FetchError, safe_get
+from ..util import truncate
+
+MAX_BLOCKS = 48
+
+
+def _clean(text: str) -> str:
+    return " ".join((text or "").split())
+
+
+BOILERPLATE = re.compile(
+    r"(related|recommend|hot[-_]?list|ranking|rank[-_]?list|sidebar|comment|share|social|"
+    r"footer|promo|advert|ads?[-_]|breadcrumb|pagination|nav[-_]?list|read[-_]?more|"
+    r"article[-_]?list|news[-_]?list)",
+    re.IGNORECASE,
+)
+
+
+NOISE = re.compile(
+    r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
+    r"点击(阅读|查看)原文|扫码关注|长按识别)",
+    re.IGNORECASE,
+)
+
+
+def _link_ratio(el: Any) -> float:
+    total = len(_clean(el.get_text(" ", strip=True)))
+    if not total:
+        return 1.0
+    linked = sum(len(_clean(a.get_text(" ", strip=True))) for a in el.find_all("a"))
+    return linked / total
+
+
+_IMG_SKIP = re.compile(
+    r"(avatar|logo|emoji|sprite|icon|pixel|1x1|spacer|qrcode|qr[-_]?code|erweima|"
+    r"guanggao|/ads?/|advert|sponsor|promo|banner|/qr\b)",
+    re.IGNORECASE,
+)
+_IMG_TEXT_SKIP = re.compile(r"(二维码|扫码|长按|关注公众号|关注我们|广告|推广|赞助|点击(查看|购买))")
+
+
+def _image_block(img: Any, base: str) -> dict[str, Any] | None:
+    src = str(img.get("data-src") or img.get("data-original") or img.get("src") or "").strip()
+    if not src or src.startswith("data:"):
+        return None
+    src = urljoin(base, src) if base else src
+    if not src.lower().startswith(("http://", "https://")):
+        return None
+    if _IMG_SKIP.search(src):
+        return None
+    alt = _clean(img.get("alt") or "")
+    if _IMG_TEXT_SKIP.search(alt):
+        return None
+    width = str(img.get("width") or "").strip().rstrip("px")
+    height = str(img.get("height") or "").strip().rstrip("px")
+    for value in (width, height):
+        if value.isdigit() and int(value) < 40:
+            return None
+    # wide, short strips are banners, not content
+    if width.isdigit() and height.isdigit() and int(height) < 160 and int(width) > 2.5 * int(height):
+        return None
+    return {
+        "t": "img",
+        "src": src[:1500],
+        "alt": alt[:200],
+    }
+
+
+def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> list[dict[str, Any]]:
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
+        tag.decompose()
+    # link lists, recommendations and side bars are furniture: drop the whole container
+    for el in soup.find_all(True):
+        if not el.attrs or el.name in ("html", "body", "article", "main"):
+            continue
+        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
+        if marker and BOILERPLATE.search(marker):
+            el.decompose()
+    root = soup.find("article") or soup.find("main") or soup.body or soup
+    # arXiv/LaTeXML math: the TeX annotation is the most readable form
+    for math in root.find_all("math"):
+        annotation = math.find("annotation")
+        tex = (annotation.get_text() if annotation is not None else "").strip()
+        math.replace_with(f"${tex}$" if tex else math.get_text(" ", strip=True))
+    blocks: list[dict[str, Any]] = []
+    counts = {"h": 0, "p": 0, "quote": 0, "eq": 0, "table": 0, "img": 0}
+    caps = {"h": 24, "p": 40, "quote": 6, "eq": 14, "table": 8, "img": 12}
+
+    def room(kind: str) -> bool:
+        return counts[kind] < caps[kind] and len(blocks) < limit
+
+    def push(kind: str, block: dict[str, Any]) -> None:
+        blocks.append(block)
+        if kind in counts:
+            counts[kind] += 1
+
+    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"]):
+        if el.name != "table" and el.find_parent("table") is not None:
+            continue
+        if el.name == "img" and el.find_parent(["p", "figure", "li"]) is not None:
+            continue  # already represented by its container
+        if el.name == "table":
+            if not room("table"):
+                continue
+            rows = []
+            for tr in el.find_all("tr"):
+                cells = [_clean(td.get_text(" ", strip=True))[:120] for td in tr.find_all(["td", "th"])]
+                cells = [cell for cell in cells if cell]
+                if cells:
+                    rows.append(cells)
+            rows = [row for row in rows if any(cell for cell in row)]
+            classes = " ".join(el.get("class") or [])
+            if "ltx_equation" in classes or "ltx_eqn" in classes:
+                equations = " ".join(cell for row in rows for cell in row).strip()
+                if equations and room("eq"):
+                    push("eq", {"t": "eq", "text": truncate(equations, 400)})
+                continue
+            if len(rows) >= 2 and max(len(row) for row in rows) >= 2:
+                push("table", {"t": "table", "head": rows[0][:8], "rows": [row[:8] for row in rows[1:12]], "caption": ""})
+            continue
+        if el.name == "figure":
+            img = el.find("img")
+            if img is not None and room("img"):
+                block = _image_block(img, base)
+                if block:
+                    caption = el.find("figcaption")
+                    if caption is not None:
+                        block["caption"] = _clean(caption.get_text(" ", strip=True))[:300]
+                    push("img", block)
+            continue
+        text = _clean(el.get_text(" ", strip=True))
+        heading = el.name in ("h1", "h2", "h3")
+        if len(text) < (2 if heading else 20):
+            img = el.find("img") if el.name in ("p", "li", "img") else None
+            if img is not None and room("img"):
+                block = _image_block(img, base)
+                if block:
+                    push("img", block)
+            continue
+        # a block that is mostly anchor text is a link list, not prose
+        if not heading and _link_ratio(el) > 0.5:
+            continue
+        if NOISE.search(text):
+            continue
+        if heading:
+            kind = "h"
+        elif el.name == "blockquote":
+            kind = "quote"
+        elif text.startswith("$") and text.endswith("$") and text.count("$") == 2:
+            kind = "eq"
+        else:
+            kind = "p"
+        if room(kind):
+            stripped = text.lstrip("•·-—– ").strip()
+            previous = next((b for b in reversed(blocks) if b.get("t") in ("p", "h", "quote")), None)
+            if previous is not None and kind == "p":
+                before = str(previous.get("text") or "").lstrip("•·-—– ").strip()
+                if before and (stripped == before or stripped.startswith(before[:120]) and len(before) > 40):
+                    continue
+            push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
+    return _trim_trailing_images(blocks)
+
+
+def _trim_trailing_images(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ads and 公众号 QR codes sit after the article's own text: drop images
+    that come after the last real paragraph."""
+    last_text = -1
+    for index, block in enumerate(blocks):
+        if block.get("t") in ("p", "quote") and len(str(block.get("text") or "")) >= 60:
+            last_text = index
+    if last_text < 0:
+        return blocks
+    # a captioned figure after the last paragraph is still content
+    return [
+        block
+        for index, block in enumerate(blocks)
+        if not (block.get("t") == "img" and index > last_text and not block.get("caption"))
+    ]
+
+
+def summary_blocks(summary: str, *, limit: int = 12) -> list[dict[str, Any]]:
+    text = _clean(summary)
+    if not text:
+        return []
+    parts = [
+        part.strip()
+        for part in re.split(r"(?<=[。！？!?])|(?<=\.)\s+", text)
+        if len(part.strip()) >= 12
+    ]
+    if not parts:
+        parts = [text]
+    return [{"t": "p", "text": truncate(part, 1200)} for part in parts[:limit]]
+
+
+def jina_blocks(url: str, settings: Settings) -> list[dict[str, Any]]:
+    base = settings.jina_base_url.rstrip("/")
+    headers = {"Accept": "text/plain"}
+    if settings.jina_api_key:
+        headers["Authorization"] = f"Bearer {settings.jina_api_key}"
+    request = urllib.request.Request(f"{base}/{url}", headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=settings.jina_timeout) as response:
+            text = response.read().decode("utf-8", errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return []
+    blocks: list[dict[str, Any]] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("!["):
+            continue
+        if line.startswith("#"):
+            blocks.append({"t": "h", "text": line.lstrip("# ").strip()})
+        elif line.startswith(">"):
+            blocks.append({"t": "quote", "text": line.lstrip("> ").strip()})
+        elif len(line) >= 40:
+            blocks.append({"t": "p", "text": truncate(line, 2000)})
+        if len(blocks) >= MAX_BLOCKS:
+            break
+    return blocks
+
+
+_NS = {
+    "content": "http://purl.org/rss/1.0/modules/content/",
+    "atom": "http://www.w3.org/2005/Atom",
+}
+
+
+def _same_url(a: str, b: str) -> bool:
+    def norm(u: str) -> str:
+        from urllib.parse import urlsplit, urlunsplit
+
+        parts = urlsplit(u.strip())
+        path = parts.path.rstrip("/")
+        return urlunsplit((parts.scheme, parts.netloc.lower(), path, "", "")).lower()
+
+    return bool(a and b) and norm(a) == norm(b)
+
+
+def feed_blocks(article_url: str, feed_url: str, settings: Settings) -> list[dict[str, Any]]:
+    """The feed's own full text for a page that blocks direct extraction.
+
+    Many sites ship ``content:encoded`` in their RSS; matching the item by link
+    (or by title when the link carries tracking parameters) recovers the body
+    behind a 403 paywall of the article page.
+    """
+    if not feed_url or feed_url == article_url:
+        return []
+    xml = fetch_html(feed_url, settings)
+    if not xml:
+        return []
+    try:
+        import xml.etree.ElementTree as ET
+
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    items = root.findall(".//item") or root.findall(".//atom:entry", _NS)
+    for item in items:
+        link = (item.findtext("link") or "").strip()
+        if not link:
+            link_el = item.find("atom:link", _NS)
+            if link_el is not None:
+                link = str(link_el.get("href") or "").strip()
+        if not _same_url(link, article_url):
+            continue
+        html = (
+            item.findtext("content:encoded", namespaces=_NS)
+            or item.findtext("atom:content", namespaces=_NS)
+            or item.findtext("description")
+            or ""
+        )
+        if len(html) < 200:
+            continue
+        blocks = html_to_blocks(html, base=article_url)
+        if sum(len(block.get("text") or "") for block in blocks) >= 300:
+            return blocks
+    return []
+
+
+def fetch_html(url: str, settings: Settings) -> str | None:
+    try:
+        result = safe_get(url, settings=settings, timeout=settings.fetch_timeout)
+    except (FetchError, OSError, ValueError):
+        return None
+    if result.status >= 400:
+        return None
+    content_type = (result.content_type or "").lower()
+    if content_type and not any(part in content_type for part in ("html", "xml", "text")):
+        return None
+    return result.text
+
+
+def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "") -> dict[str, Any] | None:
+    """Return {blocks, via} for a public article URL, or None."""
+    from .pdf import arxiv_pdf_url, extract_pdf_blocks
+
+    # arXiv papers: the LaTeXML HTML has real sections, MathML formulas, figures
+    # and tables; the PDF is the fallback when a paper has no HTML yet
+    if arxiv_pdf_url(url):
+        import re as _re
+
+        match = _re.search(r"arxiv\.org/(?:abs|pdf)/([^?#/]+)", url)
+        if match:
+            html_url = f"https://arxiv.org/html/{match.group(1)}"
+            html = fetch_html(html_url, settings)
+            if html:
+                html_blocks = html_to_blocks(html, base=html_url, limit=120)
+                chars = sum(len(block.get("text") or "") for block in html_blocks)
+                if len(html_blocks) >= 8 and chars >= 1200:
+                    return {"blocks": html_blocks, "via": "arxiv_html", "chars": chars}
+
+    pdf_blocks = extract_pdf_blocks(url, settings, signal_id=signal_id)
+    if pdf_blocks:
+        return {
+            "blocks": pdf_blocks,
+            "via": "pdf",
+            "chars": sum(len(block.get("text") or "") for block in pdf_blocks),
+        }
+
+    html = fetch_html(url, settings)
+    blocks = html_to_blocks(html, base=url) if html else []
+    via = "html"
+    if sum(len(block.get("text") or "") for block in blocks) < 300:
+        # the page refused or hid the body: the source's own feed often ships it whole
+        from_feed = feed_blocks(url, feed_url, settings)
+        if from_feed:
+            blocks, via = from_feed, "feed"
+    if sum(len(block.get("text") or "") for block in blocks) < 300:
+        fallback = jina_blocks(url, settings)
+        if fallback:
+            blocks, via = fallback, "jina"
+    if not blocks:
+        return None
+    return {
+        "blocks": blocks,
+        "via": via,
+        "chars": sum(len(block.get("text") or "") for block in blocks),
+    }
