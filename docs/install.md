@@ -143,6 +143,10 @@ gh secret set YOUTUBE_API_KEY --repo OWNER/REPO
 `auth` 错误并跳过。快照里的推送配置已经过 `panel_view` 打码，公开页面不会带出密钥。
 fork 的仓库默认不启用定时工作流，需要到 Actions 页手动启用。
 
+每次运行的成本由 `ANALYZE_BUDGET`、`TRANSLATE_BUDGET`、`SCORING_BUDGET` 控制：规则分析
+覆盖全部信号，模型只处理最新的预算内条目（Pages 工作流默认 200 / 60 / 200）。本地常开
+部署可以把它们调大，让历史条目也获得翻译和评分。
+
 ### 用户自部署
 
 克隆仓库，复制 `.env.example` 为 `.env`，填自己的信源与密钥，然后：

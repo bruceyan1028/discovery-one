@@ -338,6 +338,7 @@ def ensure_view(
     signal_id: str,
     *,
     force: bool = False,
+    translate: bool = True,
 ) -> dict[str, Any] | None:
     row = _row_with_source(db, signal_id)
     if not row:
@@ -371,7 +372,7 @@ def ensure_view(
         )
 
     # paper bodies stay in English (academic text); other kinds get translated
-    if not settings.demo_mode and cat != "paper":
+    if translate and not settings.demo_mode and cat != "paper":
         from .translate import translate_blocks
 
         if translate_blocks(blocks, settings):
@@ -445,7 +446,13 @@ def extract_pending(
     )
     picked = _pick_pending(rows, limit)
     done = 0
+    translated = 0
+    budget = max(0, settings.translate_budget)
     for signal_id in picked:
-        ensure_view(db, settings, signal_id)
+        # translation is the expensive model step; spend it on the first views
+        allow = translated < budget
+        ensure_view(db, settings, signal_id, translate=allow)
+        if allow:
+            translated += 1
         done += 1
-    return {"extracted": done, "demo": settings.demo_mode}
+    return {"extracted": done, "translated": translated, "demo": settings.demo_mode}

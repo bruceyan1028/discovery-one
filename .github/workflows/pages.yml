@@ -42,6 +42,11 @@ jobs:
       CHANNELS_FILE: seeds/channels.full.json
       DATA_FILE: seeds/data.full.json
       # delivery is off for a public page; add the keys only where you want push
+      # bound model spend for a stateless daily run: rules cover everything,
+      # the newest signals get title/summary enrichment and translated views
+      ANALYZE_BUDGET: "200"
+      TRANSLATE_BUDGET: "60"
+      SCORING_BUDGET: "200"
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}

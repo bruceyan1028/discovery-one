@@ -82,8 +82,14 @@ def analyze_pending(
             (limit,),
         )
     done = 0
-    for row in rows:
-        analyze_signal(db, row, taxonomy, settings, use_llm=settings.llm_enabled)
+    llm_used = 0
+    budget = max(0, settings.analyze_budget)
+    for index, row in enumerate(rows):
+        # rules run for every row; the model enriches only the newest budget
+        use_llm = settings.llm_enabled and index < budget
+        analyze_signal(db, row, taxonomy, settings, use_llm=use_llm)
+        if use_llm:
+            llm_used += 1
         done += 1
-    log.info("analyzed %s signals (llm=%s)", done, settings.llm_enabled)
-    return {"analyzed": done, "llm": settings.llm_enabled}
+    log.info("analyzed %s signals (llm=%s, llm_budget=%s)", done, llm_used, budget)
+    return {"analyzed": done, "llm": llm_used}
