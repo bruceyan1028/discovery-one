@@ -1,26 +1,15 @@
 name: pages
 
-# Publish the workbench as a static GitHub Pages site.
+# Mirror the development workbench as the static GitHub Pages site.
 #
-# This is the stateless "newspaper" mode: every run collects from scratch,
-# builds one snapshot and deploys it. Rolling history, channel trends and the
-# weekly brief stay shallow here; run the worker on a host if you need those.
-#
-# Forked repositories have scheduled workflows disabled by default — enable the
-# workflow under the Actions tab, and add the collection secrets in Settings.
+# The dev environment (https://discovery-one-dev.modelbest.co) is the source
+# of truth for the front end. Its API exposes a read-only /site-manifest that
+# lists every built file, so this job can copy the exact static site instead
+# of crawling links (lazily loaded chunks and fonts would be missed).
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "web/**"
-      - "seeds/**"
-      - "sql/**"
-      - "pyproject.toml"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
   schedule:
-    # 00:17 UTC = 08:17 Asia/Shanghai
+    # 08:17 Asia/Shanghai; dev is updated ahead of this run.
     - cron: "17 0 * * *"
 
 permissions:
@@ -33,69 +22,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    # runs on the maintainer's Mac so the pipeline can reach the internal LLM
-    # and source endpoints; the Mac must be awake for a run to start
-    runs-on: [self-hosted, macOS, ARM64, discovery-one]
+  mirror:
+    runs-on: ubuntu-latest
     env:
-      DEMO_MODE: "0"
-      TZ: Asia/Shanghai
-      SOURCES_FILE: seeds/sources.full.json
-      CHANNELS_FILE: seeds/channels.full.json
-      DATA_FILE: seeds/data.full.json
-      # delivery is off for a public page; add the keys only where you want push
-      # bound model spend for a stateless daily run: rules cover everything,
-      # the newest signals get title/summary enrichment and translated views
-      ANALYZE_BUDGET: "200"
-      TRANSLATE_BUDGET: "60"
-      SCORING_BUDGET: "200"
-      LLM_CONCURRENCY: "6"
-      COLLECT_CONCURRENCY: "4"
-      READER_CONCURRENCY: "4"
-      PAPERS_MIN_SIGNAL: "65"
-      # Jina is unreachable from this runner; fail these sources fast
-      JINA_TIMEOUT: "8"
-      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
-      LLM_MODEL: ${{ vars.LLM_MODEL }}
-      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
-      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
-      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      DEV_SITE: https://discovery-one-dev.modelbest.co
     steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain
-        # this runner is the maintainer's Mac; use the Homebrew toolchain
-        # instead of actions/setup-* (their hosted-toolcache paths differ)
+      - name: Download the dev workbench
         run: |
-          python3.13 --version
-          node --version
-          npm --version
-      - name: Install
-        run: |
-          python3.13 -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip
-          .venv/bin/pip install -e .
-      - name: Seed sources and channels
-        run: .venv/bin/python -m app.cli seed --no-signals
-      - name: Build workbench
-        run: |
-          cd web
-          npm ci
-          npm run build
-      - name: Assemble site
-        run: |
-          rm -rf site/app
-          mkdir -p site/app
-          cp -R web/dist/. site/app/
-      - name: Run one pipeline cycle
-        run: .venv/bin/python -m app.cli run
+          set -euo pipefail
+          rm -rf site manifest.json
+          mkdir -p site
+          curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/site-manifest" -o manifest.json
+          jq -er '.files | length > 0' manifest.json >/dev/null
+          jq -r '.files[]' manifest.json | while IFS= read -r rel; do
+            case "$rel" in
+              /*|*../*) echo "unsafe path: $rel" >&2; exit 1 ;;
+            esac
+            mkdir -p "site/$(dirname "$rel")"
+            curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/app/$rel" -o "site/$rel"
+          done
+          test -s site/index.html
+          echo "mirrored $(find site -type f | wc -l) files"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site/app
+          path: site
 
   deploy:
-    needs: build
+    needs: mirror
     runs-on: ubuntu-latest
     environment:
       name: github-pages
