@@ -4,6 +4,7 @@
 
 [中文](README.md) | English
 
+[![Live Demo](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E6%BC%94%E7%A4%BA-Live_Demo-2EA44F?style=for-the-badge&logo=githubpages&logoColor=white)](https://bruceyan1028.github.io/discovery-one/)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Self Hosted](https://img.shields.io/badge/Self--Hosted-Docker-2496ED?logo=docker&logoColor=white)](#quick-start)
 [![MCP](https://img.shields.io/badge/Agent_Access-MCP_%2B_REST-111827)](#api-mcp)
