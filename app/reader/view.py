@@ -267,6 +267,7 @@ def build_view(
             "titleZh": title_zh,
             "meta": published,
             "duration": 0,
+            "audio": str(analysis.get("audio") or ""),
             "notes": truncate(summary, 2400),
             "ai": ai,
             "analysis": [],
@@ -287,6 +288,11 @@ def build_view(
             "tweets": [
                 {
                     "text": truncate(_body_text(blocks) or summary or title, 1600),
+                    "media": [
+                        item
+                        for item in (analysis.get("media") or [])
+                        if isinstance(item, dict) and item.get("kind") in ("image", "video") and item.get("url")
+                    ],
                     "stats": {"replies": "", "reposts": "", "likes": "", "views": ""},
                 }
             ],

@@ -86,6 +86,8 @@ export type Podcast = {
   titleZh?: string;
   meta: string;
   duration: number;
+  /** the episode's audio file, from the feed enclosure */
+  audio?: string;
   /** the episode's show notes, when the feed has them */
   notes?: string;
   ai: Ai;
@@ -96,8 +98,8 @@ export type Podcast = {
 
 /* X: tweets carry media and quoted posts, as the real timeline does */
 export type TweetMedia =
-  | { kind: "image"; bg: string; alt: string }
-  | { kind: "video"; bg: string; duration: number; alt: string };
+  | { kind: "image"; bg?: string; url?: string; alt: string }
+  | { kind: "video"; bg?: string; url?: string; poster?: string; duration: number; alt: string };
 
 export type Tweet = {
   text: string;

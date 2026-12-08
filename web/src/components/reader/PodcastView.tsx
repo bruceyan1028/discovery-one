@@ -28,9 +28,9 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
   const [rate, setRate] = useState(1);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [follow, setFollow] = useState(true);
-  // the episode's audio file, resolved by the server from its page; null until it answers
-  const [src, setSrc] = useState<string | null>(null);
-  const [probed, setProbed] = useState(false);
+  // the episode's audio file: the feed enclosure first, then a server probe
+  const [src, setSrc] = useState<string | null>(v.audio ?? null);
+  const [probed, setProbed] = useState(Boolean(v.audio));
   const [duration, setDuration] = useState(v.duration);
   const audio = useRef<HTMLAudioElement>(null);
   const article = findArticle(id);
@@ -39,6 +39,11 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (v.audio) {
+      setSrc(v.audio);
+      setProbed(true);
+      return;
+    }
     if (!href) {
       setProbed(true);
       return;
@@ -57,7 +62,7 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
     return () => {
       alive = false;
     };
-  }, [href]);
+  }, [href, v.audio]);
 
   // the demo transcripts keep their own clock; a real file drives the playhead
   useEffect(() => {

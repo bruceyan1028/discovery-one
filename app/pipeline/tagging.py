@@ -10,7 +10,7 @@ from .. import llm
 from ..config import Settings
 from ..db import Database
 from ..taxonomy import Taxonomy, load_taxonomy, tag_text
-from ..util import map_concurrent
+from ..util import load_json, map_concurrent
 
 log = logging.getLogger("pipeline.tagging")
 
@@ -44,7 +44,9 @@ def analyze_signal(
         for entity_id in llm_result.get("entities") or []:
             entity_map.setdefault(entity_id, {"id": entity_id, "name": taxonomy.entity_name(entity_id)})
 
+    existing = load_json(signal.get("analysis"), {})
     analysis = {
+        **(existing if isinstance(existing, dict) else {}),
         "version": 1,
         "method": method,
         "regions": base["regions"],

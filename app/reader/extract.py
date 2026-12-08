@@ -46,15 +46,44 @@ def _link_ratio(el: Any) -> float:
 
 
 _IMG_SKIP = re.compile(
-    r"(avatar|logo|emoji|sprite|icon|pixel|1x1|spacer|qrcode|qr[-_]?code|erweima|"
-    r"guanggao|/ads?/|advert|sponsor|promo|banner|/qr\b)",
+    r"(\bavatar\b|\blogos?\b|\bemoji\b|\bsprite\b|\bicon\b|\bpixel\b|1x1|\bspacer\b|"
+    r"\bqrcode\b|\bqr[-_]?code\b|\berweima\b|\bguanggao\b|/ads?/|\badvert|\bsponsor|\bpromo|"
+    r"\bbanner\b|\bqr\b)",
     re.IGNORECASE,
 )
 _IMG_TEXT_SKIP = re.compile(r"(二维码|扫码|长按|关注公众号|关注我们|广告|推广|赞助|点击(查看|购买))")
 
 
+def _srcset_url(value: str) -> str:
+    """The largest candidate in a srcset attribute."""
+    best = ""
+    best_width = -1
+    for part in (value or "").split(","):
+        bits = part.strip().split()
+        if not bits:
+            continue
+        width = 0
+        if len(bits) > 1 and bits[1].endswith("w"):
+            try:
+                width = int(bits[1][:-1])
+            except ValueError:
+                width = 0
+        if width >= best_width:
+            best, best_width = bits[0], width
+    return best
+
+
 def _image_block(img: Any, base: str) -> dict[str, Any] | None:
     src = str(img.get("data-src") or img.get("data-original") or img.get("src") or "").strip()
+    if not src or src.startswith("data:"):
+        src = _srcset_url(str(img.get("data-srcset") or img.get("srcset") or ""))
+    if not src:
+        picture = img.find_parent("picture")
+        if picture is not None:
+            for source in picture.find_all("source"):
+                src = _srcset_url(str(source.get("data-srcset") or source.get("srcset") or ""))
+                if src:
+                    break
     if not src or src.startswith("data:"):
         return None
     src = urljoin(base, src) if base else src
@@ -109,11 +138,24 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
         if kind in counts:
             counts[kind] += 1
 
+    seen_imgs: set[str] = set()
+
+    def push_image(img: Any, caption: str = "") -> None:
+        if not room("img"):
+            return
+        block = _image_block(img, base)
+        if not block or block["src"] in seen_imgs:
+            return
+        seen_imgs.add(block["src"])
+        if caption:
+            block["caption"] = caption
+        push("img", block)
+
     for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"]):
         if el.name != "table" and el.find_parent("table") is not None:
             continue
-        if el.name == "img" and el.find_parent(["p", "figure", "li"]) is not None:
-            continue  # already represented by its container
+        if el.name == "img" and el.find_parent("figure") is not None:
+            continue  # the figure handler already emits its image
         if el.name == "table":
             if not room("table"):
                 continue
@@ -135,22 +177,16 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
             continue
         if el.name == "figure":
             img = el.find("img")
-            if img is not None and room("img"):
-                block = _image_block(img, base)
-                if block:
-                    caption = el.find("figcaption")
-                    if caption is not None:
-                        block["caption"] = _clean(caption.get_text(" ", strip=True))[:300]
-                    push("img", block)
+            if img is not None:
+                caption = el.find("figcaption")
+                push_image(img, _clean(caption.get_text(" ", strip=True))[:300] if caption is not None else "")
             continue
         text = _clean(el.get_text(" ", strip=True))
         heading = el.name in ("h1", "h2", "h3")
         if len(text) < (2 if heading else 20):
-            img = el.find("img") if el.name in ("p", "li", "img") else None
-            if img is not None and room("img"):
-                block = _image_block(img, base)
-                if block:
-                    push("img", block)
+            img = el if el.name == "img" else (el.find("img") if el.name in ("p", "li") else None)
+            if img is not None:
+                push_image(img)
             continue
         # a block that is mostly anchor text is a link list, not prose
         if not heading and _link_ratio(el) > 0.5:
@@ -173,6 +209,10 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
                 if before and (stripped == before or stripped.startswith(before[:120]) and len(before) > 40):
                     continue
             push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
+        # prose containers often hold their images as children
+        if el.name in ("p", "li") and room("img"):
+            for img in el.find_all("img"):
+                push_image(img)
     return _trim_trailing_images(blocks)
 
 

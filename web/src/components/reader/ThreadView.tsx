@@ -23,7 +23,16 @@ function Icon({ d }: { d: string }) {
 
 function Media({ m }: { m: TweetMedia }) {
   if (m.kind === "image") {
+    if (m.url) return <img className={s.xMediaImg} src={m.url} alt={m.alt} loading="lazy" />;
     return <div className={s.xMediaImg} style={{ background: m.bg }} role="img" aria-label={m.alt} />;
+  }
+  if (m.url) {
+    return (
+      <div className={s.xMediaVid}>
+        <video controls playsInline preload="metadata" src={m.url} poster={m.poster || undefined} aria-label={m.alt} />
+        {m.duration > 0 && <span className={s.xDur}>{mmss(m.duration)}</span>}
+      </div>
+    );
   }
   return (
     <div className={s.xMediaVid} style={{ background: m.bg }} role="img" aria-label={m.alt}>

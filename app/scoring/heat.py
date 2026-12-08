@@ -209,7 +209,7 @@ def hot_clusters(
     if not eligible:  # a young install has no cross-source events yet
         eligible = [c for c in clusters if c["participants"]]
     out = []
-    for cluster in eligible[:limit]:
+    for cluster in eligible:
         # the entry must point at a story the board will actually show; the
         # cluster root is often a low-relevance item filtered from the snapshot
         members = cluster.get("members") or []
@@ -225,4 +225,6 @@ def hot_clusters(
                 "cluster_id": cluster["cluster_id"],
             }
         )
+        if len(out) >= limit:
+            break
     return out

@@ -56,7 +56,9 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
 
     params: dict[str, Any] = {
         "max_results": max(5, max_items),
-        "tweet.fields": "created_at,lang,public_metrics",
+        "tweet.fields": "created_at,lang,public_metrics,attachments",
+        "expansions": "attachments.media_keys",
+        "media.fields": "type,url,preview_image_url,variants,duration_ms,alt_text",
     }
     if not config.get("include_replies"):
         params["exclude"] = "retweets,replies"
@@ -68,6 +70,11 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
     rows = tweets.get("data") or []
     if not isinstance(rows, list):
         rows = []
+    media_by_key = {
+        str(item.get("media_key")): item
+        for item in ((tweets.get("includes") or {}).get("media") or [])
+        if item.get("media_key")
+    }
 
     items: list[RawItem] = []
     for tweet in rows:
@@ -76,6 +83,28 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
         if not text or not tweet_id:
             continue
         title = truncate(text.splitlines()[0], 200)
+        media_items: list[dict[str, Any]] = []
+        for key in (tweet.get("attachments") or {}).get("media_keys") or []:
+            media = media_by_key.get(str(key)) or {}
+            kind = str(media.get("type") or "")
+            if kind == "photo" and media.get("url"):
+                media_items.append(
+                    {"kind": "image", "url": str(media["url"]), "alt": truncate(str(media.get("alt_text") or ""), 200)}
+                )
+            elif kind in ("video", "animated_gif"):
+                variants = [v for v in media.get("variants") or [] if str(v.get("content_type") or "") == "video/mp4" and v.get("url")]
+                best = max(variants, key=lambda v: int(v.get("bit_rate") or 0), default=None)
+                url = str((best or {}).get("url") or media.get("preview_image_url") or "")
+                if url:
+                    media_items.append(
+                        {
+                            "kind": "video",
+                            "url": url,
+                            "poster": str(media.get("preview_image_url") or ""),
+                            "duration": round(int(media.get("duration_ms") or 0) / 1000, 1),
+                            "alt": truncate(str(media.get("alt_text") or ""), 200),
+                        }
+                    )
         items.append(
             RawItem(
                 title=title,
@@ -84,6 +113,7 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
                 published=tweet.get("created_at"),
                 content_type="social",
                 guid=tweet_id,
+                extra={"media": media_items} if media_items else {},
             )
         )
     return clean_items(items, max_items)

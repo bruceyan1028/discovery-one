@@ -12,6 +12,24 @@ from ..fetch import FetchError, safe_get
 from . import CollectorError, RawItem, clean_items
 
 
+def _enclosure(entry: Any) -> str:
+    """The episode's audio file, when the feed carries an enclosure."""
+    candidates: list[tuple[str, str]] = []
+    for link in entry.get("links") or []:
+        href = str(link.get("href") or "").strip()
+        if href:
+            candidates.append((str(link.get("rel") or ""), href))
+    for enc in entry.get("enclosures") or []:
+        href = str(enc.get("href") or enc.get("url") or "").strip()
+        if href:
+            candidates.append(("enclosure", href))
+    for rel, href in candidates:
+        lowered = href.lower().split("?")[0]
+        if rel == "enclosure" or lowered.endswith((".mp3", ".m4a", ".aac", ".ogg", ".opus")):
+            return href
+    return ""
+
+
 def parse_feed(body: bytes, *, content_type: str = "article") -> list[RawItem]:
     parsed = feedparser.parse(body)
     if parsed.bozo and not parsed.entries:
@@ -31,6 +49,7 @@ def parse_feed(body: bytes, *, content_type: str = "article") -> list[RawItem]:
             except (TypeError, ValueError, OverflowError):
                 pass
         guid = str(entry.get("id") or "").strip()
+        audio = _enclosure(entry)
         items.append(
             RawItem(
                 title=title,
@@ -39,6 +58,7 @@ def parse_feed(body: bytes, *, content_type: str = "article") -> list[RawItem]:
                 published=published,
                 content_type=content_type,
                 guid=guid,
+                extra={"audio": audio} if audio else {},
             )
         )
     return items
