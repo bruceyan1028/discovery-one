@@ -58,6 +58,8 @@ export type Paper = {
   body: PaperBlock[];
   toc: Toc[];
   refs: string[];
+  /** shown when the full text could not be fetched */
+  note?: string;
 };
 
 export type Video = {

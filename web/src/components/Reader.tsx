@@ -27,9 +27,6 @@ const KIND_LABEL: Record<View["kind"], string> = {
 /** optional back control, shown at the left of the reader's top bar */
 export type ReaderBack = { label: string; onClick: () => void };
 
-/** whether the article index was opened; remembered for the session, across pieces */
-let tocMem = true;
-
 /** The reader: one paper card whose layout follows the selected item's kind */
 export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
   const article = findArticle(id);
@@ -66,7 +63,7 @@ function ReaderBody({
   const bar = useRef<HTMLDivElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState<string>(v.toc[0]?.id ?? "");
-  const [tocOpen, setTocOpen] = useState(tocMem);
+  const [tocOpen, setTocOpen] = useState(true);
   const [lang, setLang] = useState<ReaderLang>(loadReaderLang);
   const hasZh =
     (v.kind === "essay" && v.blocks.some((b) => ("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh))) ||
@@ -127,10 +124,7 @@ function ReaderBody({
   const step = (d: number) => setScale((x) => Math.min(1.3, Math.max(0.85, Math.round((x + d) * 100) / 100)));
 
   const showToc = tocOpen && v.toc.length > 0;
-  const toggleToc = () => {
-    tocMem = !tocOpen;
-    setTocOpen(tocMem);
-  };
+  const toggleToc = () => setTocOpen((open) => !open);
 
   return (
     <section className={s.reader} aria-label="Article reader">
@@ -241,7 +235,6 @@ function ReaderBody({
                         aria-current={t.id === active ? "true" : undefined}
                         onClick={() => {
                           document.getElementById(t.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-                          tocMem = false;
                           setTocOpen(false);
                         }}
                       >

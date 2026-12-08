@@ -46,6 +46,30 @@ def _summary_only(blocks: list[dict[str, Any]], summary: str) -> bool:
     return len(text) <= len(ref) * 1.25 and (ref.startswith(text[:80]) or text.startswith(ref[:80]))
 
 
+def _norm_heading(text: str) -> str:
+    return re.sub(r"[^0-9a-z一-鿿]+", "", (text or "").lower())
+
+
+def _drop_title_heading(blocks: list[dict[str, Any]], title: str) -> list[dict[str, Any]]:
+    """Most sites open the body with the article title as an <h1>.
+
+    That heading repeats the reader's own title and is not a section, so it
+    must not become TOC entry 01.
+    """
+    if not blocks or blocks[0].get("t") != "h":
+        return blocks
+    heading = _norm_heading(str(blocks[0].get("text") or ""))
+    wanted = _norm_heading(title)
+    if heading and wanted and (
+        heading == wanted
+        # PDF titles often carry a footnote ("Thanks: code…") after the title
+        or heading.startswith(wanted)
+        or (len(heading) >= 8 and heading in wanted and len(heading) >= len(wanted) * 0.6)
+    ):
+        return blocks[1:]
+    return blocks
+
+
 def _toc(blocks: list[dict[str, Any]], prefix: str) -> list[dict[str, str]]:
     toc = []
     for index, block in enumerate(block for block in blocks if block.get("t") == "h"):
@@ -187,7 +211,13 @@ def build_view(
     kind = VIEW_KINDS.get(cat, "essay")
 
     if kind == "paper":
-        paper_body = body_policy("paper", summary, _paper_blocks(blocks, row["signal_id"]))
+        paper_body = body_policy("paper", summary, _paper_blocks(_drop_title_heading(blocks, title), row["signal_id"]))
+        body_chars = sum(len(str(block.get("text") or "")) for block in paper_body if block.get("t") == "p")
+        if not body_chars:
+            # nav crumbs ("Search", "Quick links") are not the paper: show the
+            # abstract alone rather than a broken body
+            paper_body = []
+        paper_note = "" if body_chars >= 200 else "正文抓取受限，以下为摘要；点「原文」可阅读全文。"
         paper_info = analysis.get("paper") if isinstance(analysis.get("paper"), dict) else {}
         return {
             "kind": "paper",
@@ -205,6 +235,7 @@ def build_view(
             # the abstract already is the summary: a summary-only "body" repeats it
             "ai": {"points": strict_points},
             "body": paper_body,
+            "note": paper_note,
             "toc": [
                 {"id": b["id"], "num": b["num"], "label": truncate(b["title"], 40)}
                 for b in paper_body
@@ -294,6 +325,7 @@ def build_view(
             "toc": [],
         }
     summary_only = _summary_only(blocks, summary)
+    body_blocks = _drop_title_heading(blocks, title)
     # the deck already carries the summary: only real AI points earn a 摘要 box
     # (otherwise it would repeat the deck, untranslated)
     return {
@@ -308,8 +340,8 @@ def build_view(
         "author": name,
         "meta": f"{ago} · 约 {minutes} 分钟",
         "ai": {"points": strict_points},
-        "blocks": _essay_blocks(blocks, row["signal_id"]),
-        "toc": _toc(blocks, row["signal_id"]),
+        "blocks": _essay_blocks(body_blocks, row["signal_id"]),
+        "toc": _toc(body_blocks, row["signal_id"]),
         "filed": topics[:6] or [name],
     }
 

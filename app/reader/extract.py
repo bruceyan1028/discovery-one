@@ -31,7 +31,8 @@ BOILERPLATE = re.compile(
 
 NOISE = re.compile(
     r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
-    r"点击(阅读|查看)原文|扫码关注|长按识别)",
+    r"点击(阅读|查看)原文|扫码关注|长按识别|thank you for visiting nature\.com|"
+    r"browser version with limited support|enable javascript)",
     re.IGNORECASE,
 )
 

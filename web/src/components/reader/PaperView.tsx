@@ -105,6 +105,7 @@ export function PaperView({ v, lang }: { v: Paper; lang: ReaderLang }) {
         </div>
       )}
       {v.affil && <div className={s.affil}>{v.affil}</div>}
+      {v.note && <p className={r.deckNote}>{v.note}</p>}
 
       <AiSummary ai={v.ai} />
 

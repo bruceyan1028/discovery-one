@@ -119,7 +119,9 @@ class Settings:
     llm_fallback_model: str = ""
     auto_admin_token: bool = True
     papers_min_signal: int = 55
-    arxiv_require_heat: bool = True
+    # production keeps unaccepted preprints out through the quality floor, not a
+    # hard "must have Hugging Face upvotes" gate; heat also fails on some hosts
+    arxiv_require_heat: bool = False
     arxiv_max_per_day: int = 10
     x_min_chars: int = 30
     x_daily_cap_p0: int = 5
@@ -187,7 +189,7 @@ class Settings:
             llm_fallback_model=_env("LLM_FALLBACK_MODEL"),
             auto_admin_token=_bool("ADMIN_TOKEN_AUTO", True),
             papers_min_signal=_int("PAPERS_MIN_SIGNAL", 55),
-            arxiv_require_heat=_bool("ARXIV_REQUIRE_HEAT", True),
+            arxiv_require_heat=_bool("ARXIV_REQUIRE_HEAT", False),
             arxiv_max_per_day=_int("ARXIV_MAX_PER_DAY", 10),
             x_min_chars=_int("X_MIN_CHARS", 30),
             x_daily_cap_p0=_int("X_DAILY_CAP_P0", 5),

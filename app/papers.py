@@ -209,11 +209,14 @@ def qualification(
     settings: Settings | None = None,
 ) -> dict[str, Any]:
     min_signal = settings.papers_min_signal if settings else 55
-    require_heat = settings.arxiv_require_heat if settings else True
+    require_heat = settings.arxiv_require_heat if settings else False
     openalex = openalex or {}
     signal = signal_score(title, summary)
     venue, accepted = venue_score(meta, openalex)
-    heat_known = upvotes is not None
+    # No upvotes means the community dimension is unknown (most fresh preprints
+    # have no Hugging Face page yet), not that it scored zero: renormalize like
+    # the production funnel instead of penalising the paper.
+    heat_known = int(upvotes or 0) > 0
     community = community_score(int(upvotes or 0))
     quality = paper_quality(venue, signal, community, heat_known)
     retracted = bool(openalex.get("retracted"))

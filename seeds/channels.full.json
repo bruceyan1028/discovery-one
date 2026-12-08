@@ -21,6 +21,22 @@
       {
         "source_id": "pkulaw-com",
         "note": "北大法宝"
+      },
+      {
+        "source_id": "harvey-ai-newsroom",
+        "note": "Harvey 官方新闻，仅法律频道"
+      },
+      {
+        "source_id": "harvey-ai-blog",
+        "note": "Harvey 官方博客，仅法律频道"
+      },
+      {
+        "source_id": "legora-com-newsroom",
+        "note": "Legora 官方新闻，仅法律频道"
+      },
+      {
+        "source_id": "luminance-com-resources",
+        "note": "Luminance 官方资源，仅法律频道"
       }
     ],
     "rules": [
