@@ -114,9 +114,9 @@ def match_condition(condition: Any, ctx: dict[str, Any]) -> tuple[bool, dict[str
         return False, {"type": kind, "hits": []}
     if kind == "keyword":
         hits = [term for term in terms if word_in(ctx["text"], term)]
-    elif kind == "keywordAll":
+    elif kind == "keywordall":
         hits = [term for term in terms if word_in(ctx["text"], term)]
-    elif kind == "keywordTitle":
+    elif kind == "keywordtitle":
         hits = [term for term in terms if word_in(ctx["title"], term)]
     elif kind == "topic":
         hits = [term for term in terms if term in ctx["topic_ids"]]
@@ -136,7 +136,7 @@ def match_condition(condition: Any, ctx: dict[str, Any]) -> tuple[bool, dict[str
         hits = [term for term in terms if term == ctx["source_id"].lower()]
     else:
         return False, {"type": kind, "hits": []}
-    matched = len(hits) == len(terms) if kind == "keywordAll" else bool(hits)
+    matched = len(hits) == len(terms) if kind == "keywordall" else bool(hits)
     return matched, {"type": kind, "hits": hits[:8]}
 
 

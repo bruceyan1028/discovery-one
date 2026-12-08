@@ -28,7 +28,7 @@ const KIND_LABEL: Record<View["kind"], string> = {
 export type ReaderBack = { label: string; onClick: () => void };
 
 /** whether the article index was opened; remembered for the session, across pieces */
-let tocMem = false;
+let tocMem = true;
 
 /** The reader: one paper card whose layout follows the selected item's kind */
 export function Reader({ id, back }: { id: string; back?: ReaderBack }) {

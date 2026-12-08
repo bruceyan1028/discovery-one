@@ -12,6 +12,8 @@ from ..config import Settings
 from ..db import Database
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
+from ..papers import FLOOR as PAPER_FLOOR
+from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..snapshot import _cat_for, _logo, _mark, _tone
 from ..util import day_key, load_json
 from . import heat, rubric
@@ -155,6 +157,11 @@ def _top(
         }
         cat = _cat_for(source, row.get("content_type") or "article")
         if not rubric.passes(row["score"], row.get("src_tier") or "", cat):
+            continue
+        # the board's relevance gate: a row the workbench never lists has nothing to open,
+        # so it must not take a rank in the top list either
+        floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
+        if float(row.get("relevance") or 0) < floor:
             continue
         cands.append((row, source, scored_types.get(row["signal_id"], "")))
         if len(cands) >= 60:

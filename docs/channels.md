@@ -181,3 +181,19 @@ python scripts/eval-channels.py --labels labels.json --json
 python -m app.cli seed
 make channels
 ```
+
+## 4. 当前频道与规则
+
+| 频道 | 收录规则 | 排除规则 |
+| --- | --- | --- |
+| AI 法律与合规 (`legal`) | 诉讼/立法/监管/版权关键词；法务与头部模型公司实体；NIST + AI 关键词（闸门） | 币圈与促销 |
+| 国别 AI 政策 (`country`) | 政策关键词 + 地区池（us/eu/cn/uk/jp/kr/sg/in/de/fr）；综合媒体须带地区 | — |
+| 产品化及应用 (`agents`) | 话题 `agents` / `models` / `media` | 招聘与课程广告 |
+| 具身智能 (`embodied`) | 话题 `embodied` **且** 标题含 robotics/robot/humanoid/vla/世界模型/具身/机器人 等词 | 招聘与课程广告 |
+| 创业融资动向 (`funding`) | 话题 `funding` **且** 标题含融资/轮次/IPO/收购/估值 等词 | 空投与促销 |
+| AI 生物医药 (`health`) | 话题 `health` **且** 标题含 drug discovery/clinical/biotech/药物研发/临床 等词 | 招聘与课程广告 |
+
+`keywordTitle` 只看标题，避免论文摘要里的 `raises`、`questions` 之类误命中；
+条件类型在引擎里按小写比较（`keywordTitle`、`keywordAll` 均可照常书写）。
+新增频道时同时更新 `seeds/channels.demo.json` 与 `seeds/channels.full.json`，
+再执行 `make seed`（或 `python -m app.cli seed --no-signals`）与 `python -m app.cli channels`。

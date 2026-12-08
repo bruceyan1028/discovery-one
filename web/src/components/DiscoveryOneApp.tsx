@@ -150,7 +150,19 @@ export function DiscoveryOneApp() {
   return (
     <div className={s.app} ref={root}>
       <Backdrop />
-      <Sidebar channels={subChannels} />
+      <Sidebar
+        channels={subChannels}
+        pipeline={
+          data
+            ? {
+                signals: data.counts.signals,
+                sources: data.counts.sources,
+                channels: data.counts.channels,
+                generatedAt: data.generated_at,
+              }
+            : null
+        }
+      />
       {board === "daily" ? (
         <DailyBoard daily={data?.daily ?? null} />
       ) : board === "src" ? (

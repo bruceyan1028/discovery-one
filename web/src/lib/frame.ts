@@ -142,28 +142,29 @@ export function createFrame(stage: HTMLElement) {
       o.arc.setAttribute("stroke-dasharray", `${(100.5 * done).toFixed(1)} 100.5`);
       P(o.e, 72, lerp(566 + i * 58, 452 + i * 44, c), W - 96);
       fade(o.e, lab(t, 8 + i * 0.6));
-      o.time.textContent = mmss(job.secs - t);
+      if (o.time.dataset.static === undefined) o.time.textContent = mmss(job.secs - t);
     });
 
-    // the call to action: the "+" moves into the rail and lights up while the cursor rests on it (8.8 s)
-    const hov = clamp(1 - Math.abs(t - 8.8) / 0.6);
-    P(plus, lerp(W / 2 - 24, 20, c), lerp(756, 812, c));
-    plus.style.boxShadow = PAL.ctaShadow((0.14 + 0.1 * hov).toFixed(3), (20 * hov).toFixed(0), (0.12 * hov).toFixed(3));
-    plus.style.background = PAL.ctaFill((0.1 + 0.06 * hov).toFixed(3));
-    P(cta, 12, 816, iw);
-    fade(cta, lab(t, 10));
+    // the call to action is gone from the app: keep the frame harmless when it is not there
+    if (plus && cta) {
+      const hov = clamp(1 - Math.abs(t - 8.8) / 0.6);
+      P(plus, lerp(W / 2 - 24, 20, c), lerp(756, 812, c));
+      plus.style.boxShadow = PAL.ctaShadow((0.14 + 0.1 * hov).toFixed(3), (20 * hov).toFixed(0), (0.12 * hov).toFixed(3));
+      plus.style.background = PAL.ctaFill((0.1 + 0.06 * hov).toFixed(3));
+      P(cta, 12, 816, iw);
+      fade(cta, lab(t, 10));
+    }
 
     // the ring of light on the floor breathes once a loop
     halo.style.boxShadow = PAL.ring((0.32 + 0.06 * Math.sin((t / LOOP) * Math.PI * 2)).toFixed(3));
 
-    // the cursor visits 频道, the toggle, Shared, both rings, the toggle, 平台聚合 and the "+"
+    // the cursor visits 频道, the toggle, both rings, the toggle and 平台聚合
     const pCh = stageXY(rows[2].icon);
     const pOv = stageXY(rows[1].icon);
     const pTg = stageXY(toggle);
-    const pSh = stageXY(rows[NAV.findIndex((n) => n.id === "share")].icon);
     const pR0 = stageXY(queue[0].ring);
     const pR1 = stageXY(queue[1].ring);
-    const pC = stageXY(plus);
+    const pC = plus ? stageXY(plus) : pR1;
     const keys: Key[] = [
       [0, 780, 760],
       [0.5, 780, 760],
@@ -171,8 +172,6 @@ export function createFrame(stage: HTMLElement) {
       [T_A + 0.3, pCh[0] + 10, pCh[1] + 16],
       [T_COL - 0.05, pTg[0], pTg[1]],
       [T_COL + 0.5, pTg[0] + 60, pTg[1] + 40],
-      [3.5, pSh[0], pSh[1]],
-      [4.0, pSh[0], pSh[1]],
       [4.4, pR0[0], pR0[1]],
       [4.9, pR0[0], pR0[1]],
       [5.3, pR1[0], pR1[1]],

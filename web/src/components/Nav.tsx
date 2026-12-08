@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { NAV, type NavId, type NavRow, TEXT } from "../content";
+import { NAV, type NavId, type NavRow } from "../content";
 import { Icon } from "./Icon";
 import s from "./Nav.module.css";
 
-/** What sits at each row's right: the shared faces */
+/** What sits at each row's right: the channels' chevron */
 const RIGHT: Record<NavId, ReactNode> = {
   daily: null,
   ov: null,
@@ -23,13 +23,6 @@ const RIGHT: Record<NavId, ReactNode> = {
     >
       <path d="M4 6l4 4 4-4" data-part="chev-ch" />
     </svg>
-  ),
-  share: (
-    <span className={s.faces}>
-      {TEXT.shared.map((f) => (
-        <i key={f}>{f}</i>
-      ))}
-    </span>
   ),
 };
 

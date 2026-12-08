@@ -316,8 +316,8 @@ def build_view(
 
 def _row_with_source(db: Database, signal_id: str) -> dict[str, Any] | None:
     return db.query_one(
-        "SELECT s.*, src.name AS src_name, src.type AS src_type, src.config AS src_config "
-        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "SELECT s.*, src.name AS src_name, src.type AS src_type, src.config AS src_config, "
+        "src.url AS src_url FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
         "WHERE s.signal_id = ?",
         (signal_id,),
     )
@@ -328,6 +328,7 @@ def _source_of(row: dict[str, Any]) -> dict[str, Any]:
         "source_id": row.get("source_id"),
         "name": row.get("src_name") or "",
         "type": row.get("src_type") or "",
+        "url": row.get("src_url") or "",
         "config": load_json(row.get("src_config"), {}),
     }
 
@@ -358,7 +359,9 @@ def ensure_view(
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
         else:
-            got = extract(str(row.get("url") or ""), settings, signal_id=signal_id)
+            got = extract(
+                str(row.get("url") or ""), settings, signal_id=signal_id, feed_url=str(source.get("url") or "")
+            )
             blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
             status = "ok" if got else "summary"
         db.update(

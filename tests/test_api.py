@@ -59,7 +59,14 @@ def test_skill_manifest(client):
 def test_channels_endpoint(client):
     response = client.get("/api/channels")
     channels = response.json()["channels"]
-    assert {channel["channel_id"] for channel in channels} == {"legal", "country", "agents"}
+    assert {channel["channel_id"] for channel in channels} == {
+        "legal",
+        "country",
+        "agents",
+        "embodied",
+        "funding",
+        "health",
+    }
     legal = next(channel for channel in channels if channel["channel_id"] == "legal")
     assert legal["signal_count"] > 0
 

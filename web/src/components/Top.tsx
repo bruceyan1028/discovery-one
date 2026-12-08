@@ -24,7 +24,7 @@ export function Top() {
     <>
       <ThemeSwitch />
       <div className={s.avatar} data-part="avatar">
-        <b>{TEXT.initials}</b>
+        <img src="logo.png" alt="" />
         <i />
       </div>
       <div className={s.hello} data-part="hello">

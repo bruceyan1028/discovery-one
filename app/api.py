@@ -438,6 +438,21 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=404, detail=f"no daily payload for {day}")
         return json.loads(row["payload"])
 
+    @app.get("/api/stocks")
+    def stocks(market: str = Query(default="us", pattern="^(us|cn|hk)$")) -> dict[str, Any]:
+        from .stocks import market_quotes
+
+        try:
+            return market_quotes(market)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/audio")
+    def audio(url: str = Query(min_length=8, max_length=2000)) -> dict[str, Any]:
+        from .audio import resolve
+
+        return resolve(url, settings)
+
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
         try:

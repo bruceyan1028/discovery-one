@@ -1,7 +1,7 @@
 /** The line icons (20 × 20, 1.5 stroke, round caps and joins), drawn in the given colour */
 import type { ReactNode, SVGProps } from "react";
 
-export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "share" | "settings";
+export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "settings";
 
 const GLYPHS: Record<Glyph, ReactNode> = {
   daily: (
@@ -33,13 +33,6 @@ const GLYPHS: Record<Glyph, ReactNode> = {
       <path d="M10 10l3.5-3" />
       <circle cx="10" cy="10" r="1.2" />
       <path d="M3 14h14" />
-    </>
-  ),
-  share: (
-    <>
-      <circle cx="7" cy="7.5" r="2.5" />
-      <circle cx="14" cy="8.5" r="2" />
-      <path d="M2.5 16c.6-2.6 2.4-4 4.5-4s3.9 1.4 4.5 4M12 12.4c.6-.3 1.3-.4 2-.4 1.8 0 3.1 1.2 3.5 3.5" />
     </>
   ),
   settings: (

@@ -295,16 +295,18 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   toggle.setAttribute("tabindex", "0");
   toggle.setAttribute("aria-label", "Collapse sidebar");
   toggle.setAttribute("aria-expanded", "true");
-  listen(plus, "pointerenter", () => (plusHoverOn = true));
-  listen(plus, "pointerleave", () => (plusHoverOn = false));
-  listen(plus, "click", () => {
-    pressUntil = nowS() + 0.16;
-    plusPress = 1;
-  });
-  plus.setAttribute("role", "button");
-  plus.setAttribute("tabindex", "0");
-  plus.setAttribute("aria-label", "分享当前页面");
-  plus.style.cursor = "pointer";
+  if (plus) {
+    listen(plus, "pointerenter", () => (plusHoverOn = true));
+    listen(plus, "pointerleave", () => (plusHoverOn = false));
+    listen(plus, "click", () => {
+      pressUntil = nowS() + 0.16;
+      plusPress = 1;
+    });
+    plus.setAttribute("role", "button");
+    plus.setAttribute("tabindex", "0");
+    plus.setAttribute("aria-label", "分享当前页面");
+    plus.style.cursor = "pointer";
+  }
 
   /** put the tooltip 12 px right of the sidebar, level with the hovered node */
   const placeTip = (label: string, note: string, r: DOMRect) => {
@@ -448,17 +450,21 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
       P(o.e, 72, lerp(openCard + 14 + i * 58, 544 + i * 44, c), W - 96);
       fade(o.e, lab(8 + i * 0.6) * (c > 0.5 ? 1 : qOn));
       o.ring.style.opacity = String(c > 0.5 ? 1 : qOn);
-      const txt = mmss(job.secs - elapsed);
-      if (o.time.textContent !== txt) o.time.textContent = txt;
+      if (o.time.dataset.static === undefined) {
+        const txt = mmss(job.secs - elapsed);
+        if (o.time.textContent !== txt) o.time.textContent = txt;
+      }
     });
 
-    // the call to action: the "+" moves into the rail and lifts while hovered or pressed
-    P(plus, lerp(W / 2 - 24, 20, c), lerp(openPlus, railPlus, c));
-    plus.style.boxShadow = PAL.ctaShadow((0.14 + 0.1 * plusHover).toFixed(3), (20 * plusHover).toFixed(0), (0.12 * plusHover).toFixed(3));
-    plus.style.background = PAL.ctaFill((0.1 + 0.06 * plusHover).toFixed(3));
-    plus.style.transform = `scale(${(1 - 0.06 * plusPress).toFixed(3)})`;
-    P(cta, 12, lerp(openCta, 816, c), iw);
-    fade(cta, lab(10));
+    // the call to action is gone from the app: keep the frame harmless when it is not there
+    if (plus && cta) {
+      P(plus, lerp(W / 2 - 24, 20, c), lerp(openPlus, railPlus, c));
+      plus.style.boxShadow = PAL.ctaShadow((0.14 + 0.1 * plusHover).toFixed(3), (20 * plusHover).toFixed(0), (0.12 * plusHover).toFixed(3));
+      plus.style.background = PAL.ctaFill((0.1 + 0.06 * plusHover).toFixed(3));
+      plus.style.transform = `scale(${(1 - 0.06 * plusPress).toFixed(3)})`;
+      P(cta, 12, lerp(openCta, 816, c), iw);
+      fade(cta, lab(10));
+    }
 
     // on the rail, a tooltip beside whatever the pointer is on
     if (c > 0.95) {

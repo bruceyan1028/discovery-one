@@ -105,6 +105,45 @@ def test_daily_top_merges_duplicate_events(tmp_path):
     assert 0 < len(payload["hot"]) <= 5
 
 
+def test_daily_top_skips_rows_under_relevance_floor(tmp_path):
+    """A high score alone must not earn a rank: the board would never list the story."""
+    import time
+
+    from app.db import init_database
+    from app.pipeline.seed import seed_demo
+    from app.relevance import FLOOR
+
+    settings = _settings(tmp_path)
+    db = init_database(settings)
+    seed_demo(db, settings, refresh_signals=True, force_sources=True)
+    source = db.query_one("SELECT source_id FROM sources LIMIT 1")["source_id"]
+    now = int(time.time() * 1000)
+    db.insert(
+        "signals",
+        {
+            "signal_id": "low-relevance",
+            "source_id": source,
+            "url": "https://example.test/low-relevance",
+            "url_key": "low-relevance",
+            "dedup_key": "low-relevance",
+            "title": "Off-topic story that scored high",
+            "summary": "not about AI",
+            "content_type": "article",
+            "published_at": now - 1000,
+            "fetched_at": now,
+            "relevance": FLOOR - 0.1,
+            "analysis": json.dumps({"ai_points": ["off topic"]}),
+            "score": 99,
+            "score_status": "ok",
+        },
+    )
+    build_daily(db, settings)
+    payload = json.loads(
+        db.query_one("SELECT payload FROM briefs WHERE kind='daily' ORDER BY day DESC LIMIT 1")["payload"]
+    )
+    assert "low-relevance" not in [item["id"] for item in payload["top"]]
+
+
 def test_llm_group_validation_rejects_partial_coverage():
     from app.scoring.daily import _valid_groups
 

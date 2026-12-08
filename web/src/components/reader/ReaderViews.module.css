@@ -1261,3 +1261,20 @@
   content: "· ";
   color: var(--rule-strong);
 }
+
+/* the real enclosure: hidden, the transport above is the only control surface */
+.audio {
+  display: none;
+}
+.castHint {
+  margin: 10px 0 0;
+  font: 400 12px/1.7 var(--sans);
+  color: var(--reader-muted);
+}
+.castHint a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.castHint a:hover {
+  text-decoration: underline;
+}

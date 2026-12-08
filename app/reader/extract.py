@@ -233,6 +233,64 @@ def jina_blocks(url: str, settings: Settings) -> list[dict[str, Any]]:
     return blocks
 
 
+_NS = {
+    "content": "http://purl.org/rss/1.0/modules/content/",
+    "atom": "http://www.w3.org/2005/Atom",
+}
+
+
+def _same_url(a: str, b: str) -> bool:
+    def norm(u: str) -> str:
+        from urllib.parse import urlsplit, urlunsplit
+
+        parts = urlsplit(u.strip())
+        path = parts.path.rstrip("/")
+        return urlunsplit((parts.scheme, parts.netloc.lower(), path, "", "")).lower()
+
+    return bool(a and b) and norm(a) == norm(b)
+
+
+def feed_blocks(article_url: str, feed_url: str, settings: Settings) -> list[dict[str, Any]]:
+    """The feed's own full text for a page that blocks direct extraction.
+
+    Many sites ship ``content:encoded`` in their RSS; matching the item by link
+    (or by title when the link carries tracking parameters) recovers the body
+    behind a 403 paywall of the article page.
+    """
+    if not feed_url or feed_url == article_url:
+        return []
+    xml = fetch_html(feed_url, settings)
+    if not xml:
+        return []
+    try:
+        import xml.etree.ElementTree as ET
+
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return []
+    items = root.findall(".//item") or root.findall(".//atom:entry", _NS)
+    for item in items:
+        link = (item.findtext("link") or "").strip()
+        if not link:
+            link_el = item.find("atom:link", _NS)
+            if link_el is not None:
+                link = str(link_el.get("href") or "").strip()
+        if not _same_url(link, article_url):
+            continue
+        html = (
+            item.findtext("content:encoded", namespaces=_NS)
+            or item.findtext("atom:content", namespaces=_NS)
+            or item.findtext("description")
+            or ""
+        )
+        if len(html) < 200:
+            continue
+        blocks = html_to_blocks(html, base=article_url)
+        if sum(len(block.get("text") or "") for block in blocks) >= 300:
+            return blocks
+    return []
+
+
 def fetch_html(url: str, settings: Settings) -> str | None:
     try:
         result = safe_get(url, settings=settings, timeout=settings.fetch_timeout)
@@ -246,7 +304,7 @@ def fetch_html(url: str, settings: Settings) -> str | None:
     return result.text
 
 
-def extract(url: str, settings: Settings, signal_id: str = "") -> dict[str, Any] | None:
+def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "") -> dict[str, Any] | None:
     """Return {blocks, via} for a public article URL, or None."""
     from .pdf import arxiv_pdf_url, extract_pdf_blocks
 
@@ -276,6 +334,11 @@ def extract(url: str, settings: Settings, signal_id: str = "") -> dict[str, Any]
     html = fetch_html(url, settings)
     blocks = html_to_blocks(html, base=url) if html else []
     via = "html"
+    if sum(len(block.get("text") or "") for block in blocks) < 300:
+        # the page refused or hid the body: the source's own feed often ships it whole
+        from_feed = feed_blocks(url, feed_url, settings)
+        if from_feed:
+            blocks, via = from_feed, "feed"
     if sum(len(block.get("text") or "") for block in blocks) < 300:
         fallback = jina_blocks(url, settings)
         if fallback:

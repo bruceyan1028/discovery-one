@@ -199,7 +199,11 @@ export function ArticleList({
   const label = channelMode ? (channel?.label ?? "频道") : (cats.find((c) => c.id === cat)?.label ?? "平台聚合");
   // the time bar's rim takes the source's colour: blue for 文章, green for 公众号, the channel's own tone otherwise
   const catColor = channelMode ? (channel?.tone ?? "var(--accent)") : (cats.find((c) => c.id === cat)?.color ?? "var(--accent)");
-  const rows = pool.filter((a) => inWin(a.age) && (!unreadOnly || (a.unread && !read[a.id])));
+  // the list is a timeline, never a source roll-up: newest first across every source
+  const rows = pool
+    .filter((a) => inWin(a.age) && (!unreadOnly || (a.unread && !read[a.id])))
+    .slice()
+    .sort((a, b) => a.age - b.age);
   const emptyText = channelMode
     ? channels.length === 0
       ? "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"

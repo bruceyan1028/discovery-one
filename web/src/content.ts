@@ -1,6 +1,6 @@
 /** Every word on the sidebar: the account, the menu, the rolls, the lab queue and the call to action */
 
-export type NavId = "daily" | "ov" | "ch" | "src" | "push" | "share" | "settings";
+export type NavId = "daily" | "ov" | "ch" | "src" | "push" | "settings";
 
 export type NavRow = {
   id: NavId;
@@ -22,27 +22,25 @@ export const NAV: NavRow[] = [
   { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
   { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 280, yRail: 316, appOnly: true, appY: { open: 280, rail: 316 } },
   { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 320, yRail: 360, appOnly: true, appY: { open: 320, rail: 360 } },
-  { id: "share", label: "Shared", tip: "6 people", yOpen: 464, yRail: 404, appY: { open: 360, rail: 404 } },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 400, yRail: 448, appOnly: true, appY: { open: 400, rail: 448 } },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 360, yRail: 404, appOnly: true, appY: { open: 360, rail: 404 } },
 ];
 
 
-/** The two rolls in the developer: name, stock and process, seconds left, phase, ring colour and progress */
+/** The two pipeline stages in the sidebar: name, note, seconds (demo only), phase, ring colour and progress */
 export const QUEUE = [
-  { name: "Valley of Fire", stock: "Color 400 · C-41", secs: 392, phase: "Develop", ring: "#f2542d", done: 0.62 },
-  { name: "Night ferry", stock: "Pan 400 · Stock 1+1", secs: 874, phase: "Fix", ring: "#111111", done: 0.28 },
+  { name: "采集 · 信号入库", stock: "sources → signals", secs: 0, phase: "已入库", ring: "#f2542d", done: 0.62 },
+  { name: "分析 · 日报评分", stock: "signals → 候选榜", secs: 0, phase: "已评分", ring: "#111111", done: 0.28 },
 ];
 
 export const TEXT = {
-  initials: "BY",
+  initials: "发",
   greeting: "Good evening",
-  name: "Bruce Yan",
+  name: "发现者",
   menu: "Menu · ",
   menuCount: "4",
-  queue: "Lab queue · ",
+  queue: "管线状态 · ",
   queueCount: "2",
-  queueNote: "in chemistry",
-  shared: ["A", "J", "+4"],
+  queueNote: "最新快照",
   cta: "Load a new roll",
   ctaOr: "or ",
   ctaLink: "scan the canister",

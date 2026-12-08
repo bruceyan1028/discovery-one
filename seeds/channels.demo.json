@@ -175,15 +175,15 @@
   },
   {
     "channel_id": "agents",
-    "name": "AI Agent 与产品",
-    "description": "Agent 框架、工具调用、多智能体与相关产品发布。",
+    "name": "产品化及应用",
+    "description": "Agent 框架、工具调用、多智能体与模型能力的产品化落地：发布、上线与工作流应用。",
     "status": "active",
     "regions": [],
     "dedicated_sources": [],
     "rules": [
       {
         "rule_id": "agents-topics",
-        "name": "Agent / 模型 / 生成媒体",
+        "name": "话题：Agent / 模型 / 生成媒体（agents、models、media）",
         "mode": "include",
         "priority": 10,
         "conditions": {
@@ -197,6 +197,183 @@
       },
       {
         "rule_id": "agents-jobs-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "embodied",
+    "name": "具身智能",
+    "description": "机器人、人形机器人与具身大模型：本体硬件、感知控制、空间智能与落地部署。收录规则：话题命中具身智能，且标题含机器人/具身/人形/世界模型等词；排除招聘与课程。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "embodied-topic-and-title",
+        "name": "话题=具身智能 且 标题含机器人相关词",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "topic",
+            "any": [
+              "embodied"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "robotics",
+              "robot",
+              "robots",
+              "humanoid",
+              "embodied",
+              "vla",
+              "world model",
+              "具身智能",
+              "机器人",
+              "人形机器人",
+              "空间智能",
+              "世界模型"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "embodied-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "funding",
+    "name": "创业融资动向",
+    "description": "AI 创业公司的融资轮次、并购与上市动态；关注金额、估值与投资方。收录规则：话题命中融资并购，且标题含融资/轮次/收购/估值等词；排除空投与促销。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "funding-topic-and-title",
+        "name": "话题=融资并购 且 标题含轮次/金额/收购词",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "topic",
+            "any": [
+              "funding"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "funding round",
+              "funding",
+              "series a",
+              "series b",
+              "series c",
+              "series d",
+              "series e",
+              "raises",
+              "raised",
+              "valuation",
+              "ipo",
+              "acquisition",
+              "acquires",
+              "merger",
+              "融资",
+              "轮融资",
+              "收购",
+              "并购",
+              "估值",
+              "上市"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "funding-noise",
+        "name": "排除空投与促销",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "空投",
+            "crypto token",
+            "giveaway"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "health",
+    "name": "AI 生物医药",
+    "description": "AI 在药物研发、临床医疗与生物技术中的应用与产品动态。收录规则：话题命中医疗健康，且标题含药物研发/临床/生物技术等词；排除招聘与课程。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "health-topic-and-title",
+        "name": "话题=医疗健康 且 标题含医药/临床/生物词",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "topic",
+            "any": [
+              "health"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "drug discovery",
+              "biotech",
+              "biotechnology",
+              "clinical",
+              "clinical trial",
+              "healthcare",
+              "biomedical",
+              "precision medicine",
+              "生物医药",
+              "药物研发",
+              "临床",
+              "医药",
+              "医疗",
+              "生物技术"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "health-noise",
         "name": "排除招聘与课程广告",
         "mode": "exclude",
         "priority": 1,

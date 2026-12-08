@@ -1,9 +1,8 @@
 import { CHANNELS, type Channel } from "../channels";
 import { NAV, TEXT } from "../content";
 import { ChannelIcon } from "./ChannelIcon";
-import { Load } from "./Load";
 import { Nav } from "./Nav";
-import { Queue } from "./Queue";
+import { Queue, type PipelineStats } from "./Queue";
 import { Top } from "./Top";
 import s from "./Sidebar.module.css";
 
@@ -24,10 +23,13 @@ function Perforations() {
 export function Sidebar({
   demo = false,
   channels = CHANNELS,
+  pipeline,
 }: {
   demo?: boolean;
   /** the subscribed channels only: the fold lists what the boards will actually show */
   channels?: Channel[];
+  /** live snapshot figures for the pipeline card */
+  pipeline?: PipelineStats | null;
 }) {
   // the app boards are kept out of the scripted demo
   const rows = demo ? NAV.filter((r) => !r.appOnly) : NAV;
@@ -57,8 +59,7 @@ export function Sidebar({
             <div className={s.subCount}>{c.items.length}</div>
           </div>
         ))}
-        <Queue />
-        <Load />
+        <Queue stats={pipeline} />
         <div className={s.bar} data-part="bar" />
       </div>
     </div>

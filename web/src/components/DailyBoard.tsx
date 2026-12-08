@@ -12,13 +12,26 @@ import {
 import { zhTitle } from "../articles";
 import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle } from "../library";
-import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId } from "../daily";
+import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId, type Stock } from "../daily";
+import { apiGet } from "../lib/api";
 import { eIO, lerp } from "../lib/math";
 import { buildView } from "../readerContent";
 import { Reader } from "./Reader";
 import s from "./DailyBoard.module.css";
 
 type Placed = { term: string; x: number; y: number; size: number; heat: number; delta: number; rot: boolean };
+
+/** the live quote payload the /api/stocks endpoint returns */
+type LiveQuote = {
+  name: string;
+  code: string;
+  price: number;
+  pct: number;
+  logo?: string | null;
+  tone: string;
+  points: number[];
+};
+type LiveBoard = { stocks: LiveQuote[]; source: string; updated_at: string };
 
 /** how many days the date axis reaches back */
 const DAYS = 30;
@@ -128,8 +141,28 @@ function Spark({ data, up }: { data: number[]; up: boolean }) {
 }
 
 /** 日报: hot terms with a cloud shaped to their area, AI-related stocks, and the day's top-scored items */
+const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const [market, setMarket] = useState<MarketId>("us");
+  // live quotes from /api/stocks, keyed by market; the demo list stands in when the API is absent
+  const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, LiveBoard>>>({});
+  useEffect(() => {
+    if (liveBoards[market]) return;
+    let alive = true;
+    apiGet<LiveBoard>(`/api/stocks?market=${market}`)
+      .then((data) => {
+        if (!alive || !data?.stocks?.length) return;
+        setLiveBoards((prev) => ({ ...prev, [market]: data }));
+      })
+      .catch(() => {
+        /* a static build has no API: the demo quotes stay */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [market, liveBoards]);
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -195,6 +228,21 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
 
   // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
   const live = daily ?? null;
+  // the newest brief's day on the axis: open the board on it instead of on today when the
+  // pipeline has not run yet, so the date in the header always matches the data below
+  const briefIdx = useMemo(() => {
+    if (!live?.date) return null;
+    const idx = days.findIndex((d) => dayKey(d) === live.date);
+    return idx >= 0 ? idx : null;
+  }, [live, days]);
+  useEffect(() => {
+    if (briefIdx == null) return;
+    setOffset(DAYS - 1 - briefIdx);
+  }, [briefIdx]);
+  // a date the snapshot has no brief for: the board shows an empty state instead of today's
+  // rows. When the brief predates the whole axis there is no date to point at, so keep showing
+  // it rather than leaving the board with nothing to open.
+  const dayHasData = !live || briefIdx == null || briefIdx === selIdx;
   const hotItems = useMemo(() => {
     // a snapshot without a resolvable article would render as the first story; drop it instead
     if (!live) return rotate(HOT, offset);
@@ -386,12 +434,15 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const top = useMemo(
     () =>
       topList
+        // a top row whose signal is not on the board would resolve to findArticle's first-story
+        // fallback and show that story twice; keep only rows the snapshot actually carries
+        .filter((t) => !live || hasLiveArticle(t.id))
         .map((t) => {
           const a = findArticle(t.id);
           return a ? { ...t, a, ai: buildView(a).ai.points[0] } : null;
         })
         .filter((x): x is NonNullable<typeof x> => !!x),
-    [topList],
+    [topList, live],
   );
   const m = MARKETS.find((x) => x.id === market)!;
 
@@ -469,6 +520,22 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
       </header>
 
       <div className={s.scroll} key={offset}>
+        {live && !dayHasData ? (
+          <div className={s.empty} role="status">
+            <b className={s.emptyTitle}>这一天还没有日报</b>
+            <p className={s.emptyBody}>
+              日报只在管线运行的日子生成，{selDate.getMonth() + 1}月{selDate.getDate()}日 还没有内容。
+              {briefIdx != null &&
+                `最新一份是 ${days[briefIdx].getMonth() + 1}月${days[briefIdx].getDate()}日 的日报。`}
+            </p>
+            {briefIdx != null && (
+              <button type="button" className={s.emptyAction} onClick={() => choose(DAYS - 1 - briefIdx)}>
+                回到最新日报
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
         <div className={s.hotRow}>
           <div className={s.hotList}>
             <div className={s.blockHead}>
@@ -565,12 +632,26 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
             </div>
           </div>
           <div className={s.stocks}>
-            {STOCKS[market].map((st) => (
+            {(liveBoards[market]?.stocks ?? STOCKS[market]).map((q) => {
+              const liveStock = "points" in q;
+              const st: Stock = liveStock
+                ? {
+                    name: q.name,
+                    code: q.code,
+                    price: q.price,
+                    pct: q.pct,
+                    mark: q.name.slice(0, 1),
+                    tone: q.tone,
+                    logo: q.logo ?? undefined,
+                  }
+                : (q as Stock);
+              const points = liveStock && q.points.length > 2 ? q.points : intraday(st);
+              return (
               <div key={st.code} className={s.stock}>
                 <div className={s.stTop}>
                   <div className={s.stName}>
                     <b>{st.name}</b>
-                    <span>{st.code}</span>
+                    <span>{st.code.replace(/^(us|sh|sz|hk)/, "")}</span>
                   </div>
                   <i className={s.stLogo} style={{ "--tone": st.tone } as CSSProperties} aria-hidden>
                     <b className={s.stMark}>{st.mark}</b>
@@ -596,18 +677,23 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                   </span>
                 </div>
                 <div className={s.stChart}>
-                  <Spark data={intraday(st)} up={st.pct >= 0} />
+                  <Spark data={points} up={st.pct >= 0} />
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
-          <p className={s.note}>示例数据 · 仅作展示，不构成投资建议</p>
+          <p className={s.note}>
+            {liveBoards[market]
+              ? `实时行情 · ${liveBoards[market]!.source}（延迟） · 更新于 ${liveBoards[market]!.updated_at.slice(11, 16)} · 不构成投资建议`
+              : "示例数据 · 仅作展示，不构成投资建议"}
+          </p>
         </div>
 
         <div className={s.block}>
           <div className={s.blockHead}>
             <i />
-            今日 AI 评分榜
+            {selIdx === DAYS - 1 ? "今日 AI 评分榜" : "AI 评分榜"}
           </div>
           <ol className={s.top} ref={topSheet} onMouseLeave={() => setLens(null)}>
             {lens?.list === "top" && (
@@ -652,6 +738,8 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
             ))}
           </ol>
         </div>
+          </>
+        )}
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { findArticle, originalHref } from "../../library";
 import { mmss } from "../../lib/math";
 import type { Podcast } from "../../readerContent";
 import r from "../Reader.module.css";
@@ -20,30 +21,81 @@ function bars(n: number) {
 const BARS = bars(96);
 const RATES = [0.75, 1, 1.25, 1.5, 2];
 
-/** The podcast view: a transport (with a speed menu), the AI summary, the AI analysis, then the transcript that follows the playhead */
+/** The podcast view: a transport playing the real enclosure, the AI summary, then the transcript that follows the playhead */
 export function PodcastView({ v, id }: { v: Podcast; id: string }) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [rate, setRate] = useState(1);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [follow, setFollow] = useState(true);
+  // the episode's audio file, resolved by the server from its page; null until it answers
+  const [src, setSrc] = useState<string | null>(null);
+  const [probed, setProbed] = useState(false);
+  const [duration, setDuration] = useState(v.duration);
+  const audio = useRef<HTMLAudioElement>(null);
+  const article = findArticle(id);
+  const href = originalHref(article);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!href) {
+      setProbed(true);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/audio?url=${encodeURIComponent(href)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { audio?: string | null } | null) => {
+        if (!alive) return;
+        setSrc(data?.audio ?? null);
+        setProbed(true);
+      })
+      .catch(() => {
+        if (alive) setProbed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [href]);
+
+  // the demo transcripts keep their own clock; a real file drives the playhead
+  useEffect(() => {
+    if (playing || src) return;
     const h = setInterval(() => {
       setTime((t) => {
         const n = t + 0.5 * rate;
-        if (n >= v.duration) {
+        if (n >= duration) {
           setPlaying(false);
-          return v.duration;
+          return duration;
         }
         return n;
       });
     }, 500);
     return () => clearInterval(h);
-  }, [playing, rate, v.duration]);
+  }, [playing, rate, duration, src]);
+
+  const play = () => {
+    const el = audio.current;
+    if (src && el) {
+      if (playing) el.pause();
+      else void el.play().catch(() => setPlaying(false));
+      return;
+    }
+    setPlaying((p) => !p);
+  };
+  const onLoaded = () => {
+    const el = audio.current;
+    if (el && Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
+  };
+  const onTick = () => {
+    const el = audio.current;
+    if (el) setTime(el.currentTime);
+  };
+  useEffect(() => {
+    const el = audio.current;
+    if (el) el.playbackRate = rate;
+  }, [rate, src]);
 
   // the line being spoken: the last cue that has started
   const active = useMemo(() => {
@@ -64,16 +116,18 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
     box.scrollTo({ top: target, behavior: far ? "auto" : "smooth" });
   }, [active, follow]);
 
-  const k = v.duration > 0 ? Math.min(1, time / v.duration) : 0;
+  const k = duration > 0 ? Math.min(1, time / duration) : 0;
   const seek = (to: number) => {
-    setTime(Math.min(v.duration, Math.max(0, to)));
+    const next = Math.min(duration, Math.max(0, to));
+    setTime(next);
+    if (src && audio.current) audio.current.currentTime = next;
     setFollow(true);
   };
   const step = (d: number) => seek(time + d);
   const seekFromWave = (e: MouseEvent<HTMLDivElement>) => {
     const b = e.currentTarget.getBoundingClientRect();
     setFollow(true);
-    setTime(((e.clientX - b.left) / b.width) * v.duration);
+    seek(((e.clientX - b.left) / b.width) * duration);
   };
 
   return (
@@ -91,7 +145,7 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
           </svg>
           15
         </button>
-        <button type="button" className={s.playBig} aria-label={playing ? "暂停" : "播放"} onClick={() => setPlaying((p) => !p)}>
+        <button type="button" className={s.playBig} aria-label={playing ? "暂停" : "播放"} onClick={play}>
           {playing ? (
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
               <rect x="6" y="4" width="4" height="16" rx="1" />
@@ -110,7 +164,7 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
           </svg>
         </button>
         <span className={s.castTime}>
-          {mmss(time)} <em>/ {mmss(v.duration)}</em>
+          {mmss(time)} <em>/ {duration > 0 ? mmss(duration) : "--:--"}</em>
         </span>
         <div className={s.speedWrap}>
           <button
@@ -149,6 +203,38 @@ export function PodcastView({ v, id }: { v: Podcast; id: string }) {
           <i key={i} style={{ height: `${Math.round(h * 100)}%`, opacity: i / BARS.length <= k ? 1 : 0.28 }} />
         ))}
       </div>
+      {src ? (
+        <audio
+          ref={audio}
+          src={src}
+          preload="metadata"
+          onLoadedMetadata={onLoaded}
+          onTimeUpdate={onTick}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onError={() => {
+            // the enclosure resolved but will not stream here: offer the original episode instead
+            setSrc(null);
+            setPlaying(false);
+          }}
+          className={s.audio}
+        />
+      ) : probed ? (
+        <p className={s.castHint}>
+          未能解析到音频文件。
+          {href && (
+            <>
+              {" "}
+              <a href={href} target="_blank" rel="noreferrer">
+                打开原节目收听
+              </a>
+            </>
+          )}
+        </p>
+      ) : (
+        <p className={s.castHint}>正在解析音频…</p>
+      )}
 
       {v.notes && (
         <div className={s.notes}>
