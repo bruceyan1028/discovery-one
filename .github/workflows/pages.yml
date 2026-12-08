@@ -6,6 +6,9 @@ name: pages
 # of truth for the front end. Its API exposes a read-only /site-manifest that
 # lists every built file, so this job can copy the exact static site instead
 # of crawling links (lazily loaded chunks and fonts would be missed).
+#
+# The dev host is on the internal network, so this runs on the repository's
+# self-hosted macOS runner rather than a GitHub-hosted runner.
 on:
   workflow_dispatch:
   schedule:
@@ -23,7 +26,7 @@ concurrency:
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, discovery-one]
     env:
       DEV_SITE: https://discovery-one-dev.modelbest.co
     steps:
@@ -33,16 +36,25 @@ jobs:
           rm -rf site manifest.json
           mkdir -p site
           curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/site-manifest" -o manifest.json
-          jq -er '.files | length > 0' manifest.json >/dev/null
-          jq -r '.files[]' manifest.json | while IFS= read -r rel; do
-            case "$rel" in
-              /*|*../*) echo "unsafe path: $rel" >&2; exit 1 ;;
-            esac
-            mkdir -p "site/$(dirname "$rel")"
-            curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/app/$rel" -o "site/$rel"
-          done
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+
+          base = os.environ["DEV_SITE"]
+          with open("manifest.json", encoding="utf-8") as fh:
+              files = json.load(fh)["files"]
+          if not files:
+              raise SystemExit("empty manifest")
+          for rel in files:
+              parts = pathlib.PurePosixPath(rel).parts
+              if rel.startswith("/") or ".." in parts:
+                  raise SystemExit(f"unsafe path: {rel}")
+              dest = pathlib.Path("site", rel)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              with urllib.request.urlopen(f"{base}/app/{rel}", timeout=120) as src:
+                  dest.write_bytes(src.read())
+          print(f"mirrored {len(files)} files")
+          PY
           test -s site/index.html
-          echo "mirrored $(find site -type f | wc -l) files"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
