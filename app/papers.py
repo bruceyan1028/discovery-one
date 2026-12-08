@@ -20,7 +20,6 @@ from typing import Any
 
 from .config import Settings
 from .db import Database
-from .relevance import rule_score
 from .util import load_json
 
 ARXIV_ID = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([^v/?#]+)")
@@ -29,7 +28,6 @@ VENUE = re.compile(
     r"kdd|sigir|www|wsdm|recsys|tmlr|jmlr|tpami|tacl|uai|aistats|cikm|mm)\b",
     re.IGNORECASE,
 )
-CORE = {"cs.AI": 0.32, "cs.CL": 0.32, "cs.LG": 0.27, "cs.CV": 0.25}
 API = "https://export.arxiv.org/api/query"
 OPENALEX = "https://api.openalex.org/works"
 BATCH = 40
@@ -109,49 +107,156 @@ def fetch_openalex(ids: list[str], settings: Settings) -> dict[str, dict[str, An
     return out
 
 
-def paper_score(meta: dict[str, Any], title: str, summary: str, openalex: dict[str, Any] | None = None) -> float:
-    openalex = openalex or {}
-    if openalex.get("retracted"):
+QUALITY_MIN = 60.0  # arXiv preprints below this quality score are dropped
+HEAT_CAP = 500  # upvotes that saturate the community score
+TITLE_EXCLUDE = re.compile(r"课件|作业|课程项目|撤稿|withdrawn|retracted", re.IGNORECASE)
+CODE_LINK = re.compile(r"github\.com|gitlab\.com|huggingface\.co|github\.io", re.IGNORECASE)
+HF_PAPERS = "https://huggingface.co/api/papers"
+
+
+def signal_score(title: str, summary: str) -> int:
+    """Local, network-free salience score (0-100); 50 is a bare submission."""
+    text = f"{title or ''}\n{summary or ''}".lower()
+    score = 50
+    if CODE_LINK.search(text):
+        score += 15
+    length = len(summary or "")
+    if length >= 800:
+        score += 5
+    elif length < 200:
+        score -= 10
+    if re.search(r"state[- ]of[- ]the[- ]art|\bsota\b", text):
+        score += 12
+    if re.search(r"benchmark|leaderboard", text):
+        score += 8
+    if re.search(r"open[- ]source|released (the )?(code|weights)", text):
+        score += 10
+    if re.search(r"foundation model|large language model|\bllm\b|multimodal|agentic", text):
+        score += 8
+    if re.search(r"reasoning|planning|tool[- ]use|rlhf|\bdpo\b|\bgrpo\b|\bmoe\b", text):
+        score += 8
+    if re.search(r"outperform|surpass|\bbeats?\b", text):
+        score += 6
+    if VENUE.search(text):
+        score += 15
+    if re.search(r"lecture|homework|course work|coursework|course project", text):
+        score -= 45
+    if re.search(r"position paper|extended abstract|preliminary work", text):
+        score -= 10
+    return max(0, min(100, score))
+
+
+def title_excluded(title: str) -> bool:
+    return bool(TITLE_EXCLUDE.search(title or ""))
+
+
+def fetch_heat(ids: list[str], settings: Settings) -> dict[str, int]:
+    """HF Papers upvotes per arXiv id; a missing profile just means no heat."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(ident: str) -> tuple[str, int]:
+        url = f"{HF_PAPERS}/{urllib.parse.quote(ident)}"
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": settings.fetch_user_agent})
+            with urllib.request.urlopen(request, timeout=8) as response:
+                payload = json.loads(response.read())
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return ident, 0
+        return ident, int(payload.get("upvotes") or 0)
+
+    out: dict[str, int] = {}
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for ident, upvotes in pool.map(one, ids):
+            out[ident] = upvotes
+    return out
+
+
+def community_score(upvotes: int) -> float:
+    if upvotes <= 0:
         return 0.0
-    base = CORE.get(str(meta.get("primary") or ""), 0.15)
+    return round(min(100.0, 100.0 * math.log1p(upvotes) / math.log1p(HEAT_CAP)), 1)
+
+
+def venue_score(meta: dict[str, Any], openalex: dict[str, Any] | None = None) -> tuple[float, str]:
+    openalex = openalex or {}
     comment = str(meta.get("comment") or "")
     journal = str(meta.get("journal_ref") or "")
-    venue = 0.40 if VENUE.search(comment) or VENUE.search(journal) or openalex.get("venue") else 0.0
-    journal_bonus = 0.30 if journal and not venue else 0.0
-    citations = int(openalex.get("citations") or 0)
-    citation_bonus = min(0.20, 0.20 * math.log10(1 + citations) / math.log10(101)) if citations else 0.0
-    lexicon = min(1.0, rule_score(title or "", summary or "", None, None) / 0.9)
-    return round(min(1.0, base + venue + journal_bonus + citation_bonus + lexicon * 0.15), 3)
+    text = f"{comment} {journal}"
+    if VENUE.search(text):
+        return 100.0, comment or journal
+    if journal:
+        return 60.0, journal
+    if openalex.get("venue"):
+        return 60.0, str(openalex.get("venue"))
+    return 20.0, ""
+
+
+def paper_quality(venue: float, signal: int, community: float, has_heat: bool) -> float:
+    if has_heat:
+        return round(0.40 * venue + 0.35 * signal + 0.25 * community, 1)
+    # no community data yet: renormalize the two observed dimensions
+    return round((0.40 * venue + 0.35 * signal) / 0.75, 1)
 
 
 def qualification(
-    meta: dict[str, Any], title: str, summary: str, openalex: dict[str, Any] | None = None
+    meta: dict[str, Any],
+    title: str,
+    summary: str,
+    openalex: dict[str, Any] | None = None,
+    *,
+    upvotes: int | None = None,
+    is_arxiv: bool = True,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
+    min_signal = settings.papers_min_signal if settings else 55
+    require_heat = settings.arxiv_require_heat if settings else True
     openalex = openalex or {}
-    score = paper_score(meta, title, summary, openalex)
-    comment = str(meta.get("comment") or "")
-    journal = str(meta.get("journal_ref") or "")
-    accepted = ""
-    if VENUE.search(comment):
-        accepted = comment
-    elif journal:
-        accepted = journal
+    signal = signal_score(title, summary)
+    venue, accepted = venue_score(meta, openalex)
+    heat_known = upvotes is not None
+    community = community_score(int(upvotes or 0))
+    quality = paper_quality(venue, signal, community, heat_known)
+    retracted = bool(openalex.get("retracted"))
+
+    excluded = ""
+    if retracted:
+        excluded = "retracted"
+    elif title_excluded(title):
+        excluded = "title"
+    elif is_arxiv and signal < min_signal:
+        excluded = "signal"
+    elif is_arxiv and require_heat and not accepted and int(upvotes or 0) <= 0:
+        excluded = "community"
+    elif is_arxiv and quality < QUALITY_MIN:
+        excluded = "quality"
+    if excluded:
+        quality = 0.0
+
     return {
-        "score": score,
-        "accepted": accepted or (str(openalex.get("venue") or "") if openalex.get("venue") else ""),
-        "citations": int(openalex.get("citations") or 0),
-        "retracted": bool(openalex.get("retracted")),
+        "score": round(quality / 100.0, 3),
+        "quality": quality,
+        "signal": signal,
+        "venue": venue,
+        "community": community,
+        "upvotes": int(upvotes or 0),
+        "accepted": accepted,
+        "retracted": retracted,
+        "excluded": excluded,
         "primary": meta.get("primary") or "",
         "categories": meta.get("categories") or [],
+        "citations": int(openalex.get("citations") or 0),
     }
 
 
 def qualify(db: Database, settings: Settings, *, days: int = 30, use_openalex: bool = False) -> dict[str, Any]:
     import time
+    from collections import Counter, defaultdict
+
+    from .util import day_key
 
     since = int(time.time() * 1000) - days * 86400000
     rows = db.query(
-        "SELECT signal_id, title, summary, url, analysis FROM signals "
+        "SELECT signal_id, title, summary, url, published_at, analysis FROM signals "
         "WHERE published_at >= ? AND url LIKE '%arxiv.org%'",
         (since,),
     )
@@ -159,30 +264,64 @@ def qualify(db: Database, settings: Settings, *, days: int = 30, use_openalex: b
     ids = [ident for _, ident in pairs if ident]
     unique = list(dict.fromkeys(ids))
     meta = fetch_meta(unique, settings)
+    heat = fetch_heat(unique, settings) if unique else {}
     # OpenAlex has not indexed fresh preprints (and its anonymous lookups can
     # take a minute): citations are historical enrichment, opt-in only
     openalex = fetch_openalex(unique, settings) if use_openalex else {}
 
-    kept = dropped = missing = 0
+    prepared: dict[str, tuple[dict[str, Any], str, dict[str, Any]]] = {}
+    missing = 0
     for row, ident in pairs:
         info = meta.get(ident or "")
         if not info:
             missing += 1
             info = {}  # score from title/summary alone
-        result = qualification(info, row["title"] or "", row["summary"] or "", openalex.get(ident or ""))
+        prepared[row["signal_id"]] = (
+            row,
+            ident or "",
+            qualification(
+                info,
+                row["title"] or "",
+                row["summary"] or "",
+                openalex.get(ident or ""),
+                upvotes=heat.get(ident or "", 0),
+                is_arxiv=bool(ident),
+                settings=settings,
+            ),
+        )
+
+    # per-day arXiv cap: keep the best N by quality so fresh low-signal
+    # preprints cannot crowd out the day's board
+    capped = 0
+    buckets: dict[str, list[tuple[str, dict[str, Any]]]] = defaultdict(list)
+    for signal_id, (row, _ident, result) in prepared.items():
+        if ident and not result["excluded"]:
+            buckets[day_key(int(row["published_at"]), settings.tz)].append((signal_id, result))
+    for _day, items in buckets.items():
+        items.sort(key=lambda pair: -pair[1]["quality"])
+        for _signal_id, result in items[settings.arxiv_max_per_day:]:
+            result["excluded"] = "daily_cap"
+            result["quality"] = 0.0
+            result["score"] = 0.0
+            capped += 1
+
+    kept = dropped = 0
+    reasons: Counter[str] = Counter()
+    for signal_id, (row, _ident, result) in prepared.items():
         analysis = load_json(row["analysis"], {})
         if not isinstance(analysis, dict):
             analysis = {}
         analysis["paper"] = result
-        relevance = round(0.3 + 0.7 * result["score"], 3)
+        relevance = 0.0 if result["excluded"] else round(0.3 + 0.7 * result["score"], 3)
         db.update(
             "signals",
-            {"signal_id": row["signal_id"]},
+            {"signal_id": signal_id},
             {
                 "relevance": relevance,
                 "analysis": json.dumps(analysis, ensure_ascii=False, separators=(",", ":")),
             },
         )
+        reasons[result["excluded"] or "kept"] += 1
         if relevance >= FLOOR:
             kept += 1
         else:
@@ -190,9 +329,12 @@ def qualify(db: Database, settings: Settings, *, days: int = 30, use_openalex: b
     return {
         "papers": len(rows),
         "metadata": len(meta),
+        "heat": sum(1 for votes in heat.values() if votes > 0),
         "openalex": len(openalex),
         "kept": kept,
         "dropped": dropped,
         "missing_metadata": missing,
+        "capped": capped,
+        "reasons": dict(reasons),
         "floor": FLOOR,
     }

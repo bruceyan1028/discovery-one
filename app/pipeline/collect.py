@@ -132,6 +132,10 @@ def collect_source(db: Database, source: dict[str, Any], settings: Settings) -> 
         return {"source_id": source["source_id"], "status": "error", "error": message, "new": 0, "duplicate": 0}
 
     new = duplicate = skipped = 0
+    if source.get("type") == "x_api":
+        from ..social import filter_items
+
+        items = filter_items(items, source, settings)
     for item in items:
         outcome = store_item(db, source, item, settings, started)
         if outcome == "new":
