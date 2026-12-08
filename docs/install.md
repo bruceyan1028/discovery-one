@@ -132,6 +132,8 @@ make export    # 不抓取，只按现有数据库重建工作台快照
 > `self-hosted, macOS, ARM64, discovery-one`），因为模型与部分信源只在维护者内网可达。
 > 你不是维护者时，把 `pages.yml` 的 `runs-on` 改回 `ubuntu-latest`，并换用公网模型端点。
 > self-hosted runner 只在定时或推送时启动任务；机器不在线时任务会排队等待。
+> macOS 上还需安装 GNU tar（`brew install gnu-tar`）：`upload-pages-artifact` 在上传
+> 步骤调用 `gtar`，GitHub 托管的 macOS runner 预装了它，自建 runner 默认没有。
 
 密钥只放在 Actions 里，不写进代码、`.env.example` 或页面：
 
