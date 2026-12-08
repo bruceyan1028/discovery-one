@@ -1,7 +1,7 @@
 /** The line icons (20 × 20, 1.5 stroke, round caps and joins), drawn in the given colour */
 import type { ReactNode, SVGProps } from "react";
 
-export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "settings";
+export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "settings" | "insights" | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
 
 const GLYPHS: Record<Glyph, ReactNode> = {
   daily: (
@@ -42,11 +42,57 @@ const GLYPHS: Record<Glyph, ReactNode> = {
       <circle cx="10" cy="10" r="6.2" opacity="0.45" />
     </>
   ),
+  insights: (
+    <>
+      <rect x="3" y="12" width="3" height="5" rx="0.5" />
+      <rect x="8.5" y="8" width="3" height="9" rx="0.5" />
+      <rect x="14" y="4" width="3" height="13" rx="0.5" />
+    </>
+  ),
+  trophy: (
+    <>
+      <path d="M4.4 3.6h11.2M6 3.6v1.6a4 4 0 0 0 8 0V3.6M10 9.2v4.4M7.2 13.6h5.6" />
+      <path d="M7.2 13.6a2.8 2.8 0 1 0 5.6 0M3.2 3.6H2a1.2 1.2 0 0 0 0 2.4h1.2a2 2 0 0 1 0-2.4zM16.8 3.6H18a1.2 1.2 0 0 1 0 2.4h-1.2a2 2 0 0 0 0-2.4z" />
+    </>
+  ),
+  star: (
+    <>
+      <path d="M10 2.8l2.2 4.4 4.8.7-3.5 3.4.8 4.9L10 13.8l-4.3 2.4.8-4.9L3 7.9l4.8-.7z" />
+    </>
+  ),
+  dollar: (
+    <>
+      <path d="M10 2.8v14.4M13.2 5.2h-4a2 2 0 1 0 0 4h1.6a2 2 0 1 1 0 4h-4" />
+    </>
+  ),
+  fire: (
+    <>
+      <path d="M10 2.8c.8 1.6 2.4 2.8 2.4 4.8 0 1.3-1.1 2.4-2.4 2.4s-2.4-1.1-2.4-2.4c0-2 1.6-3.2 2.4-4.8z" />
+      <path d="M10 10c2.6 0 4.8 2.2 4.8 4.8 0 2.7-2.2 4.8-4.8 4.8s-4.8-2.1-4.8-4.8c0-2.6 2.2-4.8 4.8-4.8z" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M3.2 13.2v2a1.6 1.6 0 0 0 1.6 1.6h10.4a1.6 1.6 0 0 0 1.6-1.6v-2M6.4 9.2L10 12.8l3.6-3.6M10 12.8V3.2" />
+    </>
+  ),
+  "trend-up": (
+    <>
+      <path d="M3.2 13.6l3.6-3.6 2.4 2.4 4.4-5.6M16.8 6.8h-3.2v-3.2" />
+    </>
+  ),
+  "trend-down": (
+    <>
+      <path d="M3.2 6.4l3.6 3.6 2.4-2.4 4.4 5.6M16.8 13.2h-3.2v3.2" />
+    </>
+  ),
 };
 
-type Props = Omit<SVGProps<SVGSVGElement>, "style"> & { glyph: Glyph; color?: string };
+type Props = Omit<SVGProps<SVGSVGElement>, "style"> & { glyph?: Glyph; id?: string; color?: string };
 
-export function Icon({ glyph, color = "var(--ink-icon)", ...rest }: Props) {
+export function Icon({ glyph, id, color = "var(--ink-icon)", ...rest }: Props) {
+  const key = glyph || id;
+  if (!key || !(key in GLYPHS)) return null;
   return (
     <svg
       viewBox="0 0 20 20"
@@ -57,7 +103,7 @@ export function Icon({ glyph, color = "var(--ink-icon)", ...rest }: Props) {
       strokeLinejoin="round"
       {...rest}
     >
-      {GLYPHS[glyph]}
+      {GLYPHS[key as Glyph]}
     </svg>
   );
 }

@@ -17,6 +17,7 @@ from .config import Settings
 from .db import Database
 from .model_settings import effective as effective_model
 from .model_settings import models as model_choices
+from .util import map_concurrent
 
 FLOOR = 0.35          # what the snapshot keeps
 KEEP = 0.6            # rule score that needs no model check
@@ -126,9 +127,11 @@ def recompute(db: Database, settings: Settings, *, days: int = 30, use_llm: bool
 
     verified = 0
     if use_llm:
-        for start in range(0, len(ambiguous), BATCH):
-            chunk = ambiguous[start : start + BATCH]
-            verdicts = _llm_batch(chunk, settings)
+        chunks = [ambiguous[start : start + BATCH] for start in range(0, len(ambiguous), BATCH)]
+        verdict_lists = map_concurrent(
+            lambda chunk: _llm_batch(chunk, settings), chunks, settings.llm_concurrency
+        )
+        for chunk, verdicts in zip(chunks, verdict_lists, strict=True):
             for item in chunk:
                 value = verdicts.get(item["signal_id"])
                 if value is None:

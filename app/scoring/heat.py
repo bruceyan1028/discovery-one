@@ -77,13 +77,19 @@ def participant_key(row: dict[str, Any]) -> str:
     return f"source:{row.get('source_id')}"
 
 
-def _window_rows(db: Database, since: int) -> list[dict[str, Any]]:
+def _window_rows(db: Database, since: int, exclude: set[str] | None = None) -> list[dict[str, Any]]:
+    exclude_sql = ""
+    params: list[Any] = [since]
+    if exclude:
+        marks = ",".join("?" for _ in exclude)
+        exclude_sql = f" AND s.source_id NOT IN ({marks})"
+        params.extend(sorted(exclude))
     return db.query(
         "SELECT s.signal_id, s.title, s.published_at, s.source_id, s.relevance, "
         "src.name AS src_name, src.config AS src_config "
         "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
-        "WHERE s.published_at >= ? ORDER BY s.published_at ASC",
-        (since,),
+        "WHERE s.published_at >= ?" + exclude_sql + " ORDER BY s.published_at ASC",
+        tuple(params),
     )
 
 
@@ -93,12 +99,13 @@ def rebuild_clusters(
     *,
     now: int | None = None,
     window_hours: int = WINDOW_HOURS,
+    exclude_sources: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     now = now or now_ms()
     since = now - window_hours * 3600000
     clusters: list[dict[str, Any]] = []
 
-    for row in _window_rows(db, since):
+    for row in _window_rows(db, since, exclude_sources):
         title = row.get("title") or ""
         best: dict[str, Any] | None = None
         best_score = 0.0
@@ -194,9 +201,10 @@ def hot_clusters(
     now: int | None = None,
     limit: int = 10,
     min_participants: int = 2,
+    exclude_sources: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     now = now or now_ms()
-    clusters = rebuild_clusters(db, settings, now=now)
+    clusters = rebuild_clusters(db, settings, now=now, exclude_sources=exclude_sources)
     eligible = [c for c in clusters if len(c["participants"]) >= min_participants]
     if not eligible:  # a young install has no cross-source events yet
         eligible = [c for c in clusters if c["participants"]]

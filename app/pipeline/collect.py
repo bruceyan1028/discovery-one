@@ -11,7 +11,16 @@ from dateutil import parser as date_parser
 from ..collectors import CollectorError, RawItem, collect
 from ..config import Settings
 from ..db import Database
-from ..util import load_json, normalize_text, normalize_url, now_ms, sha256, strip_html, truncate
+from ..util import (
+    load_json,
+    map_concurrent,
+    normalize_text,
+    normalize_url,
+    now_ms,
+    sha256,
+    strip_html,
+    truncate,
+)
 
 log = logging.getLogger("pipeline.collect")
 
@@ -108,29 +117,49 @@ def store_item(
     return "new"
 
 
-def collect_source(db: Database, source: dict[str, Any], settings: Settings) -> dict[str, Any]:
+def _prepare_source(source: dict[str, Any]) -> dict[str, Any]:
     source = dict(source)
     source["config"] = load_json(source.get("config"), {})
+    return source
+
+
+def _fetch_source(source: dict[str, Any], settings: Settings) -> dict[str, Any]:
+    """Network-only half of a collection round; safe to run concurrently."""
+    source = _prepare_source(source)
     started = now_ms()
     try:
-        items = collect(source, settings)
+        items: list[RawItem] | None = collect(source, settings)
     except (CollectorError, ValueError) as exc:
-        db.update(
-            "sources",
-            {"source_id": source["source_id"]},
-            {"last_fetched_at": started, "last_status": "error", "last_error": str(exc)[:1000], "updated_at": started},
-        )
-        return {"source_id": source["source_id"], "status": "error", "error": str(exc), "new": 0, "duplicate": 0}
+        return {"source": source, "started": started, "items": None, "error": str(exc)}
     except Exception as exc:
         log.exception("unexpected collector failure for %s", source["source_id"])
-        message = f"{type(exc).__name__}: {exc}"
+        return {
+            "source": source,
+            "started": started,
+            "items": None,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+    if source.get("type") == "x_api":
+        from ..social import filter_items
+
+        items = filter_items(items, source, settings)
+    return {"source": source, "started": started, "items": items, "error": None}
+
+
+def _store_source(db: Database, settings: Settings, fetched: dict[str, Any]) -> dict[str, Any]:
+    """Database half of a collection round; runs on the calling thread."""
+    source = fetched["source"]
+    started = fetched["started"]
+    error = fetched["error"]
+    if error is not None:
         db.update(
             "sources",
             {"source_id": source["source_id"]},
-            {"last_fetched_at": started, "last_status": "error", "last_error": message[:1000], "updated_at": started},
+            {"last_fetched_at": started, "last_status": "error", "last_error": str(error)[:1000], "updated_at": started},
         )
-        return {"source_id": source["source_id"], "status": "error", "error": message, "new": 0, "duplicate": 0}
+        return {"source_id": source["source_id"], "status": "error", "error": error, "new": 0, "duplicate": 0}
 
+    items = fetched["items"] or []
     new = duplicate = skipped = 0
     for item in items:
         outcome = store_item(db, source, item, settings, started)
@@ -155,6 +184,11 @@ def collect_source(db: Database, source: dict[str, Any], settings: Settings) -> 
     }
 
 
+
+def collect_source(db: Database, source: dict[str, Any], settings: Settings) -> dict[str, Any]:
+    return _store_source(db, settings, _fetch_source(source, settings))
+
+
 def collect_all(
     db: Database,
     settings: Settings,
@@ -165,19 +199,26 @@ def collect_all(
     if source_ids:
         wanted = set(source_ids)
         rows = [row for row in rows if row["source_id"] in wanted]
+    # the network half runs concurrently; every database write stays here
+    fetched = map_concurrent(
+        lambda row: _fetch_source(row, settings),
+        rows,
+        settings.collect_concurrency,
+    )
     stats: dict[str, Any] = {"sources": len(rows), "new": 0, "duplicate": 0, "errors": [], "results": []}
-    for row in rows:
-        result = collect_source(db, row, settings)
+    for entry in fetched:
+        source_id = entry["source"]["source_id"]
+        result = _store_source(db, settings, entry)
         stats["results"].append(result)
         stats["new"] += result.get("new", 0)
         stats["duplicate"] += result.get("duplicate", 0)
         if result["status"] == "error":
-            stats["errors"].append({"source_id": row["source_id"], "error": result.get("error", "")})
-            log.warning("source %s failed: %s", row["source_id"], result.get("error"))
+            stats["errors"].append({"source_id": source_id, "error": result.get("error", "")})
+            log.warning("source %s failed: %s", source_id, result.get("error"))
         else:
             log.info(
                 "source %s: %s items, %s new, %s duplicate",
-                row["source_id"],
+                source_id,
                 result.get("fetched"),
                 result.get("new"),
                 result.get("duplicate"),

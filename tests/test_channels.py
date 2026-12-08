@@ -112,3 +112,34 @@ def test_require_include_gate_for_noisy_media():
         regions=",us,",
     )
     assert match_signal(channel, us_signal)
+
+
+def test_dedicated_gate_keeps_only_in_scope_items():
+    gate = rule(
+        "gate",
+        "exclude",
+        None,
+        priority=2,
+        require_include=[{"type": "keyword", "any": ["AI", "人工智能"]}],
+    )
+    channel = make_channel(dedicated_sources={"src-a"}, rules=[gate])
+
+    water = make_signal(
+        title="Kazakhstan aims to cut water losses in half",
+        summary="Irrigation upgrades across the region.",
+        topics="[]",
+        entities="[]",
+        regions="",
+    )
+    assert match_signal(channel, water) == []
+
+    policy = make_signal(
+        signal_id="s2",
+        title="Kazakhstan adopts a national AI strategy",
+        summary="The government approved a strategy for artificial intelligence.",
+        topics="[]",
+        entities="[]",
+        regions="",
+    )
+    via = match_signal(channel, policy)
+    assert via and via[0]["kind"] == "dedicated"

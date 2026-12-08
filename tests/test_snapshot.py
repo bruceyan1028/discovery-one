@@ -177,3 +177,96 @@ def test_daily_drops_entries_missing_from_the_board(seeded_db, settings):
     data = build_snapshot(seeded_db, settings)
     assert [item["id"] for item in data["daily"]["hot"]] == [keep]
     assert [item["id"] for item in data["daily"]["top"]] == [keep]
+
+
+def test_dedicated_sources_become_channel_only_articles(seeded_db, settings):
+    from app.channels import recompute_channels
+    from app.snapshot import build_snapshot
+
+    source_id = seeded_db.query_one("SELECT source_id FROM signals LIMIT 1")["source_id"]
+    seeded_db.insert(
+        "channels",
+        {
+            "channel_id": "audit-legacy",
+            "name": "Audit Channel",
+            "description": "",
+            "status": "active",
+            "regions": "",
+            "created_at": 0,
+            "updated_at": 0,
+        },
+    )
+    seeded_db.insert(
+        "channel_sources",
+        {"channel_id": "audit-legacy", "source_id": source_id, "note": ""},
+    )
+    # a dedicated source bypasses the relevance gate: its channel rules decide
+    seeded_db.execute("UPDATE signals SET relevance=0.0 WHERE source_id=?", (source_id,))
+    recompute_channels(seeded_db)
+
+    data = build_snapshot(seeded_db, settings)
+    own = [a for a in data["articles"] if a["dedicated"] == ["audit-legacy"]]
+    assert own, "dedicated stories stay in the snapshot for the channel view"
+    assert all(a["source"] for a in own)
+    others = [a for a in data["articles"] if a["dedicated"] == []]
+    assert others, "shared sources keep the empty dedicated list"
+
+    channel = next(c for c in data["channels"] if c["id"] == "audit-legacy")
+    assert set(a["id"] for a in own) <= set(channel["items"])
+
+
+def test_daily_payload_skips_dedicated_stories(seeded_db, settings):
+    from app.channels import recompute_channels
+    from app.snapshot import build_snapshot
+
+    source_id = seeded_db.query_one("SELECT source_id FROM signals LIMIT 1")["source_id"]
+    seeded_db.insert(
+        "channels",
+        {
+            "channel_id": "audit-legacy",
+            "name": "Audit Channel",
+            "description": "",
+            "status": "active",
+            "regions": "",
+            "created_at": 0,
+            "updated_at": 0,
+        },
+    )
+    seeded_db.insert(
+        "channel_sources",
+        {"channel_id": "audit-legacy", "source_id": source_id, "note": ""},
+    )
+    recompute_channels(seeded_db)
+
+    first = build_snapshot(seeded_db, settings)
+    dedicated_id = next(a["id"] for a in first["articles"] if a["dedicated"] == ["audit-legacy"])
+    general_id = next(a["id"] for a in first["articles"] if a["dedicated"] == [])
+
+    seeded_db.insert(
+        "briefs",
+        {
+            "brief_id": "audit-brief-2",
+            "kind": "daily",
+            "day": "2099-01-02",
+            "title": "audit",
+            "markdown": "",
+            "html_path": None,
+            "created_at": 1,
+            "payload": json.dumps(
+                {
+                    "date": "2099-01-02",
+                    "hot": [{"id": dedicated_id, "heat": 9.0}, {"id": general_id, "heat": 1.0}],
+                    "keywords": [],
+                    "top": [
+                        {"id": dedicated_id, "score": 99, "why": "", "sources": []},
+                        {"id": general_id, "score": 80, "why": "", "sources": []},
+                    ],
+                    "stocks": [],
+                }
+            ),
+        },
+    )
+
+    data = build_snapshot(seeded_db, settings)
+    assert [item["id"] for item in data["daily"]["hot"]] == [general_id]
+    assert [item["id"] for item in data["daily"]["top"]] == [general_id]

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.api import create_app
 from app.reader.extract import html_to_blocks, summary_blocks
 from app.reader.view import build_view, ensure_view
+from app.util import now_ms
 from tests.conftest import make_settings
 
 SAMPLE = (
@@ -271,3 +272,65 @@ def test_pick_pending_respects_floors_and_fairness():
 
     # the low-relevance row never wins a slot, even with budget left over
     assert "article-low" not in _pick_pending(rows, 10)
+
+
+def test_extract_pending_prefetches_pages_before_writing(db, settings, monkeypatch):
+    from app.reader import view as view_mod
+
+    now = now_ms()
+    db.insert(
+        "sources",
+        {
+            "source_id": "prefetch-src",
+            "name": "Prefetch Source",
+            "type": "rss",
+            "url": "https://example.com/feed",
+            "tier": "media",
+            "enabled": 1,
+            "license": "",
+            "notes": "",
+            "config": "{}",
+            "last_fetched_at": now,
+            "last_status": "ok",
+            "last_error": "",
+            "created_at": now,
+            "updated_at": now,
+        },
+    )
+    db.insert(
+        "signals",
+        {
+            "signal_id": "prefetch-1",
+            "source_id": "prefetch-src",
+            "url": "https://example.com/post",
+            "url_key": "u-prefetch-1",
+            "dedup_key": "d-prefetch-1",
+            "title": "A prefetched story",
+            "summary": "Short summary.",
+            "content_type": "article",
+            "lang": "en",
+            "regions": "",
+            "published_at": now,
+            "fetched_at": now,
+            "topics": "[]",
+            "entities": "[]",
+            "evidence": "[]",
+            "relevance": 0.9,
+            "analysis": "{}",
+        },
+    )
+
+    calls: list[str] = []
+
+    def fake_extract(url, settings, signal_id=None, feed_url=""):
+        calls.append(signal_id or "")
+        return {"blocks": [{"t": "p", "text": "Hello body paragraph."}], "via": "html"}
+
+    monkeypatch.setattr(view_mod, "extract", fake_extract)
+    stats = view_mod.extract_pending(db, settings, limit=10)
+    assert stats["extracted"] == 1
+    assert calls == ["prefetch-1"], "the page is fetched once, in the prefetch pass"
+    row = db.query_one("SELECT body, view_meta, extract_status FROM signals")
+    assert row["extract_status"] == "ok"
+    assert "Hello body paragraph." in row["body"]
+    assert row["view_meta"]

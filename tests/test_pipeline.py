@@ -127,3 +127,61 @@ def test_collector_respects_robots(settings, monkeypatch):
     with pytest.raises(collectors.CollectorError) as exc:
         collectors.collect({"type": "rss", "url": "https://example.com/feed", "config": {}}, settings)
     assert "robots_disallow" in str(exc.value)
+
+
+def _insert_source(db, source_id: str) -> None:
+    now = now_ms()
+    db.insert(
+        "sources",
+        {
+            "source_id": source_id,
+            "name": source_id,
+            "type": "rss",
+            "url": f"https://example.com/{source_id}",
+            "tier": "media",
+            "enabled": 1,
+            "license": "",
+            "notes": "",
+            "config": "{}",
+            "last_fetched_at": 0,
+            "last_status": "",
+            "last_error": "",
+            "created_at": now,
+            "updated_at": now,
+        },
+    )
+
+
+def test_collect_all_fetches_sources_concurrently(db, settings, monkeypatch):
+    import threading
+    import time
+
+    from app.pipeline import collect as collect_mod
+
+    for i in range(4):
+        _insert_source(db, f"src-{i}")
+
+    active = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def fake_collect(source, settings):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.1)
+        with lock:
+            active -= 1
+        return [
+            RawItem(
+                title=f"Item from {source['source_id']}",
+                url=f"https://example.com/{source['source_id']}/1",
+                guid=source["source_id"],
+            )
+        ]
+
+    monkeypatch.setattr(collect_mod, "collect", fake_collect)
+    stats = collect_mod.collect_all(db, settings)
+    assert stats["new"] == 4
+    assert peak > 1, "sources should be fetched concurrently"

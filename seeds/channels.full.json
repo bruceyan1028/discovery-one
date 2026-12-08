@@ -17,6 +17,10 @@
       {
         "source_id": "legaltechwatch-com",
         "note": "法律科技"
+      },
+      {
+        "source_id": "pkulaw-com",
+        "note": "北大法宝"
       }
     ],
     "rules": [
@@ -98,6 +102,53 @@
             "giveaway"
           ]
         }
+      },
+      {
+        "rule_id": "legal-dedicated-gate",
+        "name": "专有源只留法律语境",
+        "mode": "exclude",
+        "priority": 2,
+        "requireInclude": [
+          {
+            "type": "keyword",
+            "any": [
+              "法律",
+              "律师",
+              "律所",
+              "法务",
+              "诉讼",
+              "立法",
+              "监管",
+              "合规",
+              "版权",
+              "司法",
+              "legal",
+              "law",
+              "lawsuit",
+              "litigation",
+              "regulation",
+              "compliance",
+              "court",
+              "copyright",
+              "legal tech",
+              "legaltech",
+              "ai act"
+            ]
+          },
+          {
+            "type": "entity",
+            "any": [
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw",
+              "北大法宝",
+              "秘塔"
+            ]
+          }
+        ],
+        "conditions": null
       }
     ]
   },
@@ -122,6 +173,10 @@
       {
         "source_id": "digitalpolicyalert-org-feed-xml",
         "note": "数字政策警报"
+      },
+      {
+        "source_id": "astanatimes-com-feed",
+        "note": "哈萨克斯坦英文媒体"
       }
     ],
     "rules": [
@@ -183,6 +238,49 @@
             ]
           }
         ]
+      },
+      {
+        "rule_id": "country-dedicated-gate",
+        "name": "专有源只留 AI 与数字政策",
+        "mode": "exclude",
+        "priority": 2,
+        "requireInclude": [
+          {
+            "type": "keyword",
+            "any": [
+              "AI",
+              "artificial intelligence",
+              "人工智能",
+              "大模型",
+              "算力",
+              "芯片",
+              "半导体",
+              "数据中心",
+              "数字政策",
+              "数字主权",
+              "云计算",
+              "区块链",
+              "5G",
+              "digital policy",
+              "digital sovereignty",
+              "semiconductor",
+              "data center",
+              "data centre",
+              "cloud",
+              "chip"
+            ]
+          },
+          {
+            "type": "topic",
+            "any": [
+              "chips-compute",
+              "policy-regulation",
+              "foundation-models",
+              "enterprise-adoption"
+            ]
+          }
+        ],
+        "conditions": null
       }
     ]
   },

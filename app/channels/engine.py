@@ -80,6 +80,24 @@ def load_channels(db: Database, *, active_only: bool = True) -> list[dict[str, A
     return channels
 
 
+def dedicated_source_map(db: Database) -> dict[str, list[str]]:
+    """source_id → channel ids, for sources mounted as dedicated on an active channel.
+
+    A dedicated source exists for one business line only: its items belong in
+    that channel and must not reach the public daily or platform feeds.
+    """
+    rows = db.query(
+        "SELECT cs.source_id, cs.channel_id FROM channel_sources cs "
+        "JOIN channels c ON c.channel_id = cs.channel_id WHERE c.status='active'"
+    )
+    out: dict[str, list[str]] = {}
+    for row in rows:
+        bucket = out.setdefault(row["source_id"], [])
+        if row["channel_id"] not in bucket:
+            bucket.append(row["channel_id"])
+    return out
+
+
 def signal_context(signal: dict[str, Any]) -> dict[str, Any]:
     title = signal.get("title") or ""
     summary = signal.get("summary") or ""

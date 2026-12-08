@@ -197,3 +197,29 @@ make channels
 条件类型在引擎里按小写比较（`keywordTitle`、`keywordAll` 均可照常书写）。
 新增频道时同时更新 `seeds/channels.demo.json` 与 `seeds/channels.full.json`，
 再执行 `make seed`（或 `python -m app.cli seed --no-signals`）与 `python -m app.cli channels`。
+
+## 6. 专有源与公共池分离
+
+专有源（`channel_sources` 挂载）只服务某一业务线，**不进公共日报和平台聚合**：
+
+- 快照里每条文章带 `dedicated`（所属频道 id 列表）；平台页签只展示 `dedicated` 为空的条目，
+  频道页仍按 `items` 展示它们的全部归属。
+- 日报（`build_brief`）的频道区块与「其他信号」、每日看板的热点/关键词/评分榜都会跳过专有源。
+- 专有源条目**绕过 AI 相关性门槛**进入快照，去留完全由频道自己的规则决定——所以每个挂载
+  专有源的频道都应有「专有源闸门」排除规则：
+
+```json
+{
+  "rule_id": "country-dedicated-gate", "mode": "exclude", "priority": 2,
+  "requireInclude": [
+    {"type": "keyword", "any": ["AI", "人工智能", "算力", "芯片", "数字政策"]},
+    {"type": "topic", "any": ["chips-compute", "policy-regulation"]}
+  ],
+  "conditions": null
+}
+```
+
+`requireInclude` 未写 `sourceIds` 时默认作用于该频道的全部专有源：条目必须命中至少一个
+条件才可能进入。The Astana Times 的水利新闻这类与 AI 无关的条目因此只留在采集层，
+不会污染频道。`seeds/channels.full.json` 里 `legal-dedicated-gate`、
+`country-dedicated-gate` 即此用法。

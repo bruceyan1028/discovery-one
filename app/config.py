@@ -118,6 +118,14 @@ class Settings:
     llm_concurrency: int = 6
     llm_fallback_model: str = ""
     auto_admin_token: bool = True
+    papers_min_signal: int = 55
+    arxiv_require_heat: bool = True
+    arxiv_max_per_day: int = 10
+    x_min_chars: int = 30
+    x_daily_cap_p0: int = 5
+    x_daily_cap: int = 2
+    collect_concurrency: int = 4
+    reader_concurrency: int = 4
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -178,6 +186,14 @@ class Settings:
             llm_concurrency=_int("LLM_CONCURRENCY", 6),
             llm_fallback_model=_env("LLM_FALLBACK_MODEL"),
             auto_admin_token=_bool("ADMIN_TOKEN_AUTO", True),
+            papers_min_signal=_int("PAPERS_MIN_SIGNAL", 55),
+            arxiv_require_heat=_bool("ARXIV_REQUIRE_HEAT", True),
+            arxiv_max_per_day=_int("ARXIV_MAX_PER_DAY", 10),
+            x_min_chars=_int("X_MIN_CHARS", 30),
+            x_daily_cap_p0=_int("X_DAILY_CAP_P0", 5),
+            x_daily_cap=_int("X_DAILY_CAP", 2),
+            collect_concurrency=_int("COLLECT_CONCURRENCY", 4),
+            reader_concurrency=_int("READER_CONCURRENCY", 4),
         )
 
     @property

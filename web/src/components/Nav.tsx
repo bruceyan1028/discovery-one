@@ -7,6 +7,7 @@ import s from "./Nav.module.css";
 const RIGHT: Record<NavId, ReactNode> = {
   daily: null,
   ov: null,
+  insights: null,
   src: null,
   push: null,
   settings: null,

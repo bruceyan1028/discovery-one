@@ -27,12 +27,16 @@ def build_daily_payload(
     *,
     date: str | None = None,
 ) -> dict[str, Any]:
+    from ..channels import dedicated_source_map
+
+    # channel-only sources never reach the public daily surfaces
+    dedicated = set(dedicated_source_map(db))
     return {
         "date": date or day_key(start, settings.tz),
         "demo": bool(settings.demo_mode and not effective_model(settings)["enabled"]),
-        "hot": heat.hot_clusters(db, settings, limit=5, min_participants=1),
-        "keywords": _keywords(db, settings, start, end),
-        "top": _top(db, settings, start, end),
+        "hot": heat.hot_clusters(db, settings, limit=5, min_participants=1, exclude_sources=dedicated),
+        "keywords": _keywords(db, settings, start, end, exclude=dedicated),
+        "top": _top(db, settings, start, end, exclude=dedicated),
         "stocks": [],
     }
 
@@ -125,15 +129,24 @@ def _top(
     start: int,
     end: int,
     limit: int = 10,
+    *,
+    exclude: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """The day's highest-scored *events*: duplicates from different outlets merge."""
+    exclude_sql = ""
+    params: list[Any] = [start, end]
+    if exclude:
+        marks = ",".join("?" for _ in exclude)
+        exclude_sql = f" AND s.source_id NOT IN ({marks})"
+        params.extend(sorted(exclude))
     rows = db.query(
         "SELECT s.*, src.name AS src_name, src.type AS src_type, src.tier AS src_tier, "
         "src.config AS src_config FROM signals s LEFT JOIN sources src "
         "ON src.source_id = s.source_id "
-        "WHERE s.published_at >= ? AND s.published_at < ? AND s.score IS NOT NULL "
-        "ORDER BY s.score DESC, s.published_at DESC LIMIT 200",
-        (start, end),
+        "WHERE s.published_at >= ? AND s.published_at < ? AND s.score IS NOT NULL"
+        + exclude_sql
+        + " ORDER BY s.score DESC, s.published_at DESC LIMIT 200",
+        tuple(params),
     )
     cands: list[tuple[dict[str, Any], dict[str, Any], str]] = []
     # batch the score content types once instead of one query per signal
@@ -254,11 +267,19 @@ def _keywords(
     start: int,
     end: int,
     limit: int = 18,
+    *,
+    exclude: set[str] | None = None,
 ) -> list[dict[str, Any]]:
+    exclude_sql = ""
+    params: list[Any] = [start - 86400000, end]
+    if exclude:
+        marks = ",".join("?" for _ in exclude)
+        exclude_sql = f" AND source_id NOT IN ({marks})"
+        params.extend(sorted(exclude))
     rows = db.query(
         "SELECT topics, entities, published_at FROM signals "
-        "WHERE published_at >= ? AND published_at < ?",
-        (start - 86400000, end),
+        "WHERE published_at >= ? AND published_at < ?" + exclude_sql,
+        tuple(params),
     )
     counts: dict[str, list[int]] = {}
     for row in rows:

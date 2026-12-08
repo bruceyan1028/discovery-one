@@ -17,6 +17,7 @@ import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
+import { InsightsBoard } from "./InsightsBoard";
 import { PushBoard } from "./PushBoard";
 import { SettingsBoard } from "./SettingsBoard";
 import { Reader } from "./Reader";
@@ -175,6 +176,8 @@ export function DiscoveryOneApp() {
         />
       ) : board === "push" ? (
         <PushBoard snap={data} />
+      ) : board === "insights" ? (
+        <InsightsBoard />
       ) : board === "settings" ? (
         <SettingsBoard />
       ) : board === "ov" || board === "ch" ? (

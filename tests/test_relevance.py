@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.relevance import rule_score
+from app.util import now_ms
 
 
 def test_rule_score_separates_ai_news_from_general_news():
@@ -29,3 +30,62 @@ def test_snapshot_skips_low_relevance(seeded_db, settings):
     ids = {a["id"] for a in data["articles"]}
     assert rows[0]["signal_id"] in ids
     assert rows[1]["signal_id"] not in ids
+
+
+def test_recompute_runs_llm_batches_concurrently(db, settings, monkeypatch):
+    import threading
+    import time
+
+    from app import relevance
+
+    now = now_ms()
+    for i in range(25):
+        db.insert(
+            "signals",
+            {
+                "signal_id": f"amb-{i}",
+                "source_id": "amb-src",
+                "url": f"https://example.com/amb-{i}",
+                "url_key": f"u-amb-{i}",
+                "dedup_key": f"d-amb-{i}",
+                "title": "Something happened in the industry",
+                "summary": "",
+                "content_type": "article",
+                "lang": "en",
+                "regions": "",
+                "published_at": now,
+                "fetched_at": now,
+                "topics": "[]",
+                "entities": "[]",
+                "evidence": "[]",
+                "relevance": 0.4,
+                "analysis": "{}",
+            },
+        )
+
+    monkeypatch.setattr(relevance, "rule_score", lambda *args, **kwargs: 0.4)
+
+    active = 0
+    peak = 0
+    batches: list[int] = []
+    lock = threading.Lock()
+
+    def fake_batch(items, settings):
+        nonlocal active, peak
+        batches.append(len(items))
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.05)
+        with lock:
+            active -= 1
+        return {item["signal_id"]: 0.9 for item in items}
+
+    monkeypatch.setattr(relevance, "_llm_batch", fake_batch)
+    stats = relevance.recompute(db, settings, days=30, use_llm=True)
+    assert stats["ambiguous"] == 25
+    assert stats["llm_checked"] == 25
+    assert len(batches) == 3, "25 rows at 12 per batch"
+    assert peak > 1, "batches should run concurrently"
+    values = {row["relevance"] for row in db.query("SELECT relevance FROM signals")}
+    assert values == {0.9}

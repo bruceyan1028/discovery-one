@@ -16,6 +16,12 @@ from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
+from .insights import (
+    get_funding_events,
+    get_hot_products,
+    get_model_leaderboard,
+    get_trending_repos,
+)
 from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
@@ -460,6 +466,22 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         from .audio import resolve
 
         return resolve(url, settings)
+
+    @app.get("/api/insights/models")
+    def insights_models() -> dict[str, Any]:
+        return {"models": get_model_leaderboard()}
+
+    @app.get("/api/insights/repos")
+    def insights_repos() -> dict[str, Any]:
+        return {"repos": get_trending_repos()}
+
+    @app.get("/api/insights/funding")
+    def insights_funding() -> dict[str, Any]:
+        return {"events": get_funding_events()}
+
+    @app.get("/api/insights/products")
+    def insights_products() -> dict[str, Any]:
+        return {"products": get_hot_products()}
 
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
