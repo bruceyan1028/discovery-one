@@ -118,3 +118,58 @@
   font: 500 11px/1 var(--mono);
   color: var(--ink-count);
 }
+
+/* The GitHub star row pinned to the sidebar's foot: the mark, the ask, the star.
+   In the folded rail only the marks remain. */
+.ghStar {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--ink-sub);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--glass-rim);
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.ghStar:hover {
+  color: var(--ink-hi);
+  background: var(--key);
+}
+.ghMark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.ghLabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px/1 var(--sans);
+}
+.ghStarIcon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+.clip {
+  container-type: inline-size;
+}
+@container (max-width: 210px) {
+  .ghLabel {
+    display: none;
+  }
+  .ghStar {
+    justify-content: center;
+    padding: 0;
+  }
+}

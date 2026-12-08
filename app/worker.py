@@ -84,6 +84,14 @@ def run_pipeline(
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
             stats["weekly"] = build_weekly(db, settings)
         stats["snapshot"] = write_snapshot(db, settings)
+        if settings.board_enabled:
+            try:
+                from .databoard import refresh_into
+
+                stats["board"] = refresh_into(settings)
+            except Exception as exc:  # noqa: BLE001 - a data board outage must not fail the run
+                log.warning("data board refresh failed: %s", exc)
+                stats["board_error"] = str(exc)
 
         if settings.feishu_enabled:
             try:

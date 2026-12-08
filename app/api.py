@@ -551,45 +551,58 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     # Serve the built workbench from the same origin as /api, so its write
     # endpoints work without a proxy (the site dir only hosts the workbench).
-    snapshot_cache: dict[str, Any] = {"at": 0.0, "data": b""}
+    data_cache: dict[str, dict[str, Any]] = {}
 
-    @app.get("/data/discovery-one.json")
-    @app.get("/app/data/discovery-one.json")
-    def snapshot_data() -> Response:
-        """The newest collected snapshot; a daily upstream wins over the baked one."""
+    def serve_data(name: str) -> Response:
+        """A published data document; a daily upstream wins over the baked file.
+
+        The daily collector (GitHub Pages) publishes the newest snapshot and
+        board there, so content updates need no image rebuild.
+        """
+        import time
+        import urllib.error
+        import urllib.request
+
+        cached = data_cache.setdefault(name, {"at": 0.0, "data": b""})
         upstream = settings.snapshot_upstream
-        if upstream:
-            import time
-            import urllib.error
-            import urllib.request
-
-            if time.time() - float(snapshot_cache["at"]) > 600 or not snapshot_cache["data"]:
-                try:
-                    request = urllib.request.Request(
-                        upstream,
-                        headers={"User-Agent": settings.fetch_user_agent, "Cache-Control": "no-cache"},
-                    )
-                    with urllib.request.urlopen(request, timeout=15) as response:
-                        payload = response.read()
-                    if payload:
-                        snapshot_cache["at"] = time.time()
-                        snapshot_cache["data"] = payload
-                except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-                    pass
-            if snapshot_cache["data"]:
-                return Response(
-                    content=snapshot_cache["data"],
-                    media_type="application/json",
-                    headers={"Cache-Control": "public, max-age=300"},
+        if upstream and (time.time() - float(cached["at"]) > 600 or not cached["data"]):
+            try:
+                request = urllib.request.Request(
+                    f"{upstream.rstrip('/')}/data/{name}.json",
+                    headers={"User-Agent": settings.fetch_user_agent, "Cache-Control": "no-cache"},
                 )
-        baked = settings.site_dir / "app" / "data" / "discovery-one.json"
+                with urllib.request.urlopen(request, timeout=15) as response:
+                    payload = response.read()
+                if payload:
+                    cached["at"] = time.time()
+                    cached["data"] = payload
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                pass
+        if cached["data"]:
+            return Response(
+                content=cached["data"],
+                media_type="application/json",
+                headers={"Cache-Control": "public, max-age=300"},
+            )
+        baked = settings.site_dir / "app" / "data" / f"{name}.json"
         if baked.is_file():
             return Response(
                 content=baked.read_bytes(),
                 media_type="application/json",
                 headers={"Cache-Control": "public, max-age=300"},
             )
-        raise HTTPException(status_code=404, detail="snapshot not found")
+        raise HTTPException(status_code=404, detail=f"{name} not found")
+
+    @app.get("/data/discovery-one.json")
+    @app.get("/app/data/discovery-one.json")
+    def snapshot_data() -> Response:
+        return serve_data("discovery-one")
+
+    @app.get("/data/board.json")
+    @app.get("/app/data/board.json")
+    @app.get("/api/board")
+    def board_data() -> Response:
+        return serve_data("board")
 
     index = settings.site_dir / "app" / "index.html"
     if index.is_file():

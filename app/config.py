@@ -128,6 +128,9 @@ class Settings:
     x_daily_cap: int = 2
     collect_concurrency: int = 4
     reader_concurrency: int = 4
+    # refresh the industry data board (benchmarks, trends, funding, quotes)
+    # at the end of each pipeline run
+    board_enabled: bool = True
     # the daily collector publishes its snapshot here; when set, the app serves
     # that document at /app/data/discovery-one.json (with the baked file as
     # fallback), so content updates need no rebuild
@@ -201,6 +204,7 @@ class Settings:
             x_daily_cap=_int("X_DAILY_CAP", 2),
             collect_concurrency=_int("COLLECT_CONCURRENCY", 4),
             reader_concurrency=_int("READER_CONCURRENCY", 4),
+            board_enabled=_bool("BOARD_ENABLED", True),
         )
 
     @property

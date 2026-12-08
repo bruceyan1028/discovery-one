@@ -120,6 +120,14 @@ def cmd_export(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_board(args: argparse.Namespace) -> int:
+    from .databoard import refresh_into
+
+    _, settings = _db(args)
+    _print(refresh_into(settings))
+    return 0
+
+
 def cmd_serve_api(args: argparse.Namespace) -> int:
     from .api import run_api
 
@@ -374,6 +382,10 @@ def build_parser() -> argparse.ArgumentParser:
     export = sub.add_parser("export", help="write the workbench snapshot (site/data/discovery-one.json)")
     export.add_argument("--days", type=int, default=30, help="window in days (default 30)")
     export.set_defaults(func=cmd_export)
+
+    board = sub.add_parser("board", help="refresh the industry data board (benchmarks, trends, funding, quotes)")
+    board.add_argument("--output", help="write only this file instead of the standard targets")
+    board.set_defaults(func=cmd_board)
 
     api = sub.add_parser("serve-api", help="serve REST API + /mcp")
     api.add_argument("--host", default="127.0.0.1")
