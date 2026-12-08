@@ -16,6 +16,12 @@ from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
+from .insights import (
+    get_funding_events,
+    get_hot_products,
+    get_model_leaderboard,
+    get_trending_repos,
+)
 from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
@@ -31,12 +37,6 @@ from .query import (
     stats,
 )
 from .taxonomy import load_taxonomy, taxonomy_summary
-from .insights import (
-    get_model_leaderboard,
-    get_trending_repos,
-    get_funding_events,
-    get_hot_products,
-)
 
 log = logging.getLogger("api")
 
