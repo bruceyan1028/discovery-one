@@ -11,7 +11,7 @@ from ..db import Database
 from ..papers import FLOOR as PAPER_FLOOR
 from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..snapshot import CATS, _cat_for, _logo, _mark, _tone
-from ..util import format_ms, load_json, now_ms, truncate
+from ..util import format_ms, load_json, map_concurrent, now_ms, truncate
 from .extract import extract, summary_blocks
 from .platforms import body_policy, clean_summary
 
@@ -340,6 +340,7 @@ def ensure_view(
     *,
     force: bool = False,
     translate: bool = True,
+    prefetched: dict[str, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any] | None:
     row = _row_with_source(db, signal_id)
     if not row:
@@ -359,9 +360,12 @@ def ensure_view(
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
         else:
-            got = extract(
-                str(row.get("url") or ""), settings, signal_id=signal_id, feed_url=str(source.get("url") or "")
-            )
+            if prefetched is not None and signal_id in prefetched:
+                got = prefetched[signal_id]
+            else:
+                got = extract(
+                    str(row.get("url") or ""), settings, signal_id=signal_id, feed_url=str(source.get("url") or "")
+                )
             blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
             status = "ok" if got else "summary"
         db.update(
@@ -448,13 +452,53 @@ def extract_pending(
         (since,),
     )
     picked = _pick_pending(rows, limit)
+    # page fetches are network-bound: run them concurrently first, then write
+    # bodies, translations and views one by one on this thread
+    prepared: dict[str, dict[str, Any] | None] = {}
+    jobs: list[tuple[str, str, str]] = []
+    if picked:
+        marks = ",".join("?" for _ in picked)
+        detail = {
+            row["signal_id"]: row
+            for row in db.query(
+                "SELECT s.signal_id, s.source_id, s.url, s.body, s.content_type, "
+                "src.type AS src_type, src.url AS src_url, src.config AS src_config "
+                "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+                f"WHERE s.signal_id IN ({marks})",
+                tuple(picked),
+            )
+        }
+        for signal_id in picked:
+            row = detail.get(signal_id)
+            if not row or settings.demo_mode or not row.get("url"):
+                continue
+            body = load_json(row.get("body"), [])
+            if isinstance(body, list) and body:
+                continue
+            source = {
+                "source_id": row.get("source_id") or "",
+                "type": row.get("src_type") or "",
+                "url": row.get("src_url") or "",
+                "config": load_json(row.get("src_config"), {}),
+            }
+            cat = _cat_for(source, row.get("content_type") or "article")
+            if cat in {"video", "podcast", "x", "xhs", "hn"}:
+                continue
+            jobs.append((signal_id, str(row["url"]), str(source.get("url") or "")))
+        fetched_blocks = map_concurrent(
+            lambda job: extract(job[1], settings, signal_id=job[0], feed_url=job[2]),
+            jobs,
+            settings.reader_concurrency,
+        )
+        prepared = {job[0]: got for job, got in zip(jobs, fetched_blocks, strict=True)}
+
     done = 0
     translated = 0
     budget = max(0, settings.translate_budget)
     for signal_id in picked:
         # translation is the expensive model step; spend it on the first views
         allow = translated < budget
-        ensure_view(db, settings, signal_id, translate=allow)
+        ensure_view(db, settings, signal_id, translate=allow, prefetched=prepared)
         if allow:
             translated += 1
         done += 1
