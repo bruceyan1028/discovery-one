@@ -128,6 +128,11 @@ make export    # 不抓取，只按现有数据库重建工作台快照
 - 每天 00:17 UTC（08:17 北京时间）定时重跑一次。
 - `workflow_dispatch` 可手动触发。
 
+> 本仓库的 `build` 任务运行在维护者的 self-hosted runner 上（标签
+> `self-hosted, macOS, ARM64, discovery-one`），因为模型与部分信源只在维护者内网可达。
+> 你不是维护者时，把 `pages.yml` 的 `runs-on` 改回 `ubuntu-latest`，并换用公网模型端点。
+> self-hosted runner 只在定时或推送时启动任务；机器不在线时任务会排队等待。
+
 密钥只放在 Actions 里，不写进代码、`.env.example` 或页面：
 
 ```bash
