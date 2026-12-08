@@ -16,7 +16,7 @@ from .doctor import format_checks, run_doctor
 from .onboarding import probe as probe_url
 from .onboarding import run_trial, save_candidate
 from .pipeline.collect import collect_all
-from .pipeline.seed import seed_demo
+from .pipeline.seed import seed_channels, seed_demo, seed_sources
 from .pipeline.tagging import analyze_pending
 
 
@@ -31,7 +31,13 @@ def _db(args: argparse.Namespace):
 
 def cmd_seed(args: argparse.Namespace) -> int:
     db, settings = _db(args)
-    result = seed_demo(db, settings, refresh_signals=args.refresh, force_sources=args.refresh)
+    if args.no_signals:
+        result: dict[str, Any] = {
+            "sources": seed_sources(db, force=args.refresh, path=settings.sources_file),
+            "channels": seed_channels(db, path=settings.channels_file),
+        }
+    else:
+        result = seed_demo(db, settings, refresh_signals=args.refresh, force_sources=args.refresh)
     if args.refresh:
         result["channels"] = recompute_channels(db)["memberships"]
     _print(result)
@@ -322,6 +328,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     seed = sub.add_parser("seed", help="load demo sources, channels and synthetic signals")
     seed.add_argument("--refresh", action="store_true", help="re-date demo signals and recompute channels")
+    seed.add_argument("--no-signals", action="store_true", help="load sources and channels only; skip synthetic demo signals")
     seed.set_defaults(func=cmd_seed)
 
     demo = sub.add_parser("demo", help="seed + analyze + channels + brief (offline)")

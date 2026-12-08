@@ -79,3 +79,15 @@ def test_full_example_profile_is_consistent():
                     assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
             missing = set(rule.get("sourceIds") or []) - source_ids
             assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
+
+
+def test_seed_no_signals_loads_sources_without_demo_content(db, settings, monkeypatch, capsys):
+    import app.cli as cli
+
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    assert cli.main(["seed", "--no-signals"]) == 0
+    capsys.readouterr()
+
+    assert db.query_one("SELECT COUNT(*) AS n FROM sources")["n"] > 0
+    assert db.query_one("SELECT COUNT(*) AS n FROM channels")["n"] > 0
+    assert db.query_one("SELECT COUNT(*) AS n FROM signals")["n"] == 0
