@@ -28,10 +28,13 @@
 
 1. OpenAlex 标记撤稿（`use_openalex` 开启时）；
 2. 标题命中课件/作业/撤稿词（`TITLE_EXCLUDE`）；
-3. 信号分低于 `PAPERS_MIN_SIGNAL`（默认 55，Pages 工作流设为 65）；
-4. 未录用且 HF Papers 无 upvotes（`ARXIV_REQUIRE_HEAT`，默认开）——
-   纯新发、无人讨论的预印本直接挡掉；
-5. 质量分低于 60。
+3. 信号分低于 `PAPERS_MIN_SIGNAL`（默认 55，与生产环境一致）；
+4. 质量分低于 60。
+
+`ARXIV_REQUIRE_HEAT` 默认关闭：绝大多数新预印本还没有 Hugging Face 页面，
+"没有 upvotes"是社区维度未知而不是社区分为 0；质量分按生产环境的做法，在
+缺少社区数据时只用 venue 与 signal 两维归一化。需要更严格的部署可以显式开启
+该开关，此时未录用且无 HF upvotes 的预印本会被直接挡掉。
 
 ### 质量分
 
@@ -76,7 +79,7 @@ quality   0.40·venue + 0.35·signal + 0.25·community
 | 变量 | 默认 | 作用 |
 | --- | --- | --- |
 | `PAPERS_MIN_SIGNAL` | 55 | arXiv 信号分硬门 |
-| `ARXIV_REQUIRE_HEAT` | 1 | 未录用预印本必须有 HF upvotes |
+| `ARXIV_REQUIRE_HEAT` | 0 | 开启后未录用预印本必须有 HF upvotes |
 | `ARXIV_MAX_PER_DAY` | 10 | 每天保留的 arXiv 条数 |
 | `X_MIN_CHARS` | 30 | X 短帖门槛（去链接后） |
 | `X_DAILY_CAP_P0` / `X_DAILY_CAP` | 5 / 2 | 每账号每轮条数上限 |

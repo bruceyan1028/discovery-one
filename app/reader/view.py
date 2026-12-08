@@ -62,6 +62,8 @@ def _drop_title_heading(blocks: list[dict[str, Any]], title: str) -> list[dict[s
     wanted = _norm_heading(title)
     if heading and wanted and (
         heading == wanted
+        # PDF titles often carry a footnote ("Thanks: code…") after the title
+        or heading.startswith(wanted)
         or (len(heading) >= 8 and heading in wanted and len(heading) >= len(wanted) * 0.6)
     ):
         return blocks[1:]
@@ -210,6 +212,12 @@ def build_view(
 
     if kind == "paper":
         paper_body = body_policy("paper", summary, _paper_blocks(_drop_title_heading(blocks, title), row["signal_id"]))
+        body_chars = sum(len(str(block.get("text") or "")) for block in paper_body if block.get("t") == "p")
+        if body_chars < 200:
+            # nav crumbs ("Search", "Quick links") are not the paper: show the
+            # abstract alone rather than a broken body
+            paper_body = []
+        paper_note = "" if body_chars >= 200 else "正文抓取受限，以下为摘要；点「原文」可阅读全文。"
         paper_info = analysis.get("paper") if isinstance(analysis.get("paper"), dict) else {}
         return {
             "kind": "paper",
@@ -227,6 +235,7 @@ def build_view(
             # the abstract already is the summary: a summary-only "body" repeats it
             "ai": {"points": strict_points},
             "body": paper_body,
+            "note": paper_note,
             "toc": [
                 {"id": b["id"], "num": b["num"], "label": truncate(b["title"], 40)}
                 for b in paper_body

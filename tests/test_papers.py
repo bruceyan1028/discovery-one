@@ -50,8 +50,22 @@ def test_accepted_venue_passes():
     assert result["quality"] >= 60
 
 
-def test_unaccepted_preprint_without_heat_is_dropped():
+def test_unaccepted_preprint_without_heat_falls_to_quality():
+    # no Hugging Face page is "community unknown", not community zero; without
+    # a venue the renormalised quality still cannot reach the floor
     result = qualified(meta={}, upvotes=0)
+    assert result["excluded"] == "quality"
+    assert result["score"] == 0.0
+
+
+def test_unaccepted_preprint_with_journal_venue_passes_without_heat():
+    result = qualified(meta={"journal_ref": "Journal of Machine Learning Research"}, upvotes=0)
+    assert result["excluded"] == ""
+    assert result["quality"] >= 60
+
+
+def test_require_heat_setting_still_drops_heatless_preprints(tmp_path):
+    result = qualified(meta={}, upvotes=0, settings=make_settings(tmp_path, arxiv_require_heat=True))
     assert result["excluded"] == "community"
     assert result["score"] == 0.0
 
