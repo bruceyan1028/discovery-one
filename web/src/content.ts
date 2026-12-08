@@ -34,9 +34,9 @@ export const QUEUE = [
 ];
 
 export const TEXT = {
-  initials: "MK",
+  initials: "BY",
   greeting: "Good evening",
-  name: "Mira Kato",
+  name: "Bruce Yan",
   menu: "Menu · ",
   menuCount: "4",
   queue: "Lab queue · ",
