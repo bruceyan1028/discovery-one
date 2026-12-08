@@ -11,5 +11,5 @@ COPY sql ./sql
 COPY seeds ./seeds
 COPY site ./site-src
 COPY site ./site
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# docker-entrypoint.sh is unchanged since the base image was built; keep the
+# executable one already installed there instead of re-copying it as root.
