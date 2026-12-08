@@ -1,10 +1,10 @@
 FROM modelbest-kt8zv1.swr-pro.myhuaweicloud.com/share-dev/discovery-one/discovery-one@sha256:d22bfe49aa91f5597b00af78660e6ccc5b0a160fc26e58441d8541a27defadde
 
-# Delta build for the dev branch: the base image already carries the Python
-# dependency tree (pyproject is unchanged since it was built), so only the
-# application sources and the workbench need to be replaced. This keeps the
-# build to a couple of minutes instead of re-downloading every wheel at
-# ~10-20kB/s in the CodeArts builder.
+# Dev build: start from the image that already carries the Python dependency
+# tree (pyproject has not changed since it was built) and replace the sources
+# and the baked workbench. This keeps every dev build to a couple of minutes
+# at the CodeArts builder's ~10-20kB/s registry speed. When pyproject changes,
+# rebuild the base image once and bump the digest here and in ops/api/Dockerfile.
 COPY pyproject.toml README.md ./
 COPY app ./app
 COPY sql ./sql
