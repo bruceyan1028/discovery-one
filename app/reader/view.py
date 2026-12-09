@@ -32,7 +32,9 @@ def _points(analysis: dict[str, Any], summary: str) -> list[str]:
     if isinstance(points, list) and points:
         return [str(point)[:90] for point in points[:3]]
     source = str(analysis.get("summary_zh") or summary or "")
-    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", source) if len(part.strip()) >= 10]
+    # short Chinese sentences ("模型发布了新版本。") are still valid takeaways;
+    # a 10-character floor silently dropped them
+    sentences = [part.strip() for part in re.split(r"(?<=[。！？.!?])\s*", source) if len(part.strip()) >= 6]
     return [sentence[:90] for sentence in sentences[:3]] or ([truncate(source, 90)] if source else [])
 
 
@@ -232,8 +234,9 @@ def build_view(
             "acceptedNote": str((paper_info or {}).get("accepted") or "")[:160],
             "citations": int((paper_info or {}).get("citations") or 0),
             "keywords": topics[:6],
-            # the abstract already is the summary: a summary-only "body" repeats it
-            "ai": {"points": strict_points},
+            # real AI points when the model produced them; otherwise the
+            # abstract's key sentences keep the summary card from going blank
+            "ai": {"points": _points(analysis, summary)},
             "body": paper_body,
             "note": paper_note,
             "toc": [
@@ -332,8 +335,9 @@ def build_view(
         }
     summary_only = _summary_only(blocks, summary)
     body_blocks = _drop_title_heading(blocks, title)
-    # the deck already carries the summary: only real AI points earn a 摘要 box
-    # (otherwise it would repeat the deck, untranslated)
+    # real AI points when the model produced them; otherwise the summary's key
+    # sentences keep the card populated (it used to be hidden, leaving the
+    # reader with no AI summary at all)
     return {
         "kind": "essay",
         "logo": _logo(source),
@@ -345,7 +349,7 @@ def build_view(
         "initials": _mark(name),
         "author": name,
         "meta": f"{ago} · 约 {minutes} 分钟",
-        "ai": {"points": strict_points},
+        "ai": {"points": _points(analysis, summary)},
         "blocks": _essay_blocks(body_blocks, row["signal_id"]),
         "toc": _toc(body_blocks, row["signal_id"]),
         "filed": topics[:6] or [name],
@@ -377,7 +381,9 @@ def ensure_view(
     signal_id: str,
     *,
     force: bool = False,
+    rebuild: bool = False,
     translate: bool = True,
+    use_llm: bool = True,
     prefetched: dict[str, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any] | None:
     row = _row_with_source(db, signal_id)
@@ -389,14 +395,14 @@ def ensure_view(
     config = source.get("config") if isinstance(source.get("config"), dict) else {}
     blocks = load_json(row.get("body"), [])
     stale = int(row.get("extract_rev") or 0) < EXTRACT_REV
-    if not force and row.get("view_meta") and not stale:
+    if not force and not rebuild and row.get("view_meta") and not stale:
         cached = load_json(row.get("view_meta"), {})
         if isinstance(cached, dict) and cached.get("kind"):
             return cached
 
     summary_kind = cat in {"video", "podcast", "x", "xhs", "hn"}
     summary_only = settings.demo_mode or not row.get("url") or summary_kind
-    if not blocks or (stale and not summary_only):
+    if not blocks or (stale and not summary_only and not rebuild):
         if summary_only:
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
@@ -432,7 +438,7 @@ def ensure_view(
     if translate and not settings.demo_mode and cat != "paper":
         from .translate import translate_blocks
 
-        if translate_blocks(blocks, settings):
+        if translate_blocks(blocks, settings, use_llm=use_llm):
             db.update(
                 "signals",
                 {"signal_id": signal_id},
@@ -553,10 +559,64 @@ def extract_pending(
     translated = 0
     budget = max(0, settings.translate_budget)
     for signal_id in picked:
-        # translation is the expensive model step; spend it on the first views
-        allow = translated < budget
-        ensure_view(db, settings, signal_id, translate=allow, prefetched=prepared)
-        if allow:
+        # the model is the expensive step: it translates the first views of the
+        # run, and Google Translate covers everything after that budget
+        use_llm = translated < budget
+        ensure_view(db, settings, signal_id, translate=True, use_llm=use_llm, prefetched=prepared)
+        if use_llm:
             translated += 1
         done += 1
     return {"extracted": done, "translated": translated, "demo": settings.demo_mode}
+
+
+def translate_pending(
+    db: Database,
+    settings: Settings,
+    *,
+    days: int = 7,
+    limit: int = 300,
+) -> dict[str, Any]:
+    """Translate bodies that were extracted before translation was complete.
+
+    Runs after ``extract_pending``: cached views from earlier runs (or views
+    whose extraction happened before this pass existed) carry no ``text_zh``,
+    and neither the reader nor the language toggle can translate on its own.
+    Google Translate does the work here; the model budget is spent above.
+    """
+    if settings.demo_mode or not getattr(settings, "google_translate", True):
+        return {"views": 0, "translated": 0, "demo": settings.demo_mode}
+    since = now_ms() - days * 86400000
+    rows = db.query(
+        "SELECT s.signal_id, s.body, s.content_type, src.name AS src_name, src.type AS src_type, "
+        "src.url AS src_url, src.config AS src_config "
+        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "WHERE s.published_at >= ? AND s.body IS NOT NULL AND s.body != '' "
+        "ORDER BY s.published_at DESC LIMIT ?",
+        (since, limit),
+    )
+    from .translate import translate_blocks, untranslated
+
+    done = 0
+    for row in rows:
+        source = {
+            "source_id": row.get("source_id") or "",
+            "name": row.get("src_name") or "",
+            "type": row.get("src_type") or "",
+            "url": row.get("src_url") or "",
+            "config": load_json(row.get("src_config"), {}),
+        }
+        cat = _cat_for(source, row.get("content_type") or "article")
+        if cat == "paper":
+            continue
+        blocks = load_json(row.get("body"), [])
+        if not isinstance(blocks, list) or not untranslated(blocks):
+            continue
+        if translate_blocks(blocks, settings, use_llm=False):
+            db.update(
+                "signals",
+                {"signal_id": row["signal_id"]},
+                {"body": json.dumps(blocks, ensure_ascii=False)},
+            )
+            ensure_view(db, settings, row["signal_id"], translate=False, rebuild=True)
+            done += 1
+    return {"views": len(rows), "translated": done}

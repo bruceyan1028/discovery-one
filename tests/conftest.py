@@ -24,6 +24,7 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
         feishu_chat_id="",
         site_dir=tmp_path / "site",
         data_dir=tmp_path / "data",
+        google_translate=False,
         sources_file=ROOT / "seeds" / "sources.demo.json",
         channels_file=ROOT / "seeds" / "channels.demo.json",
         data_file=ROOT / "seeds" / "data.demo.json",

@@ -117,7 +117,10 @@ def enrich(
                     "entities (array of allowed ids), relevance (number 0-1), "
                     "summary_zh (one short Chinese summary, empty if not needed), "
                     "title_zh (a faithful Chinese translation of the title; keep product "
-                    "and company names in their usual Latin form, e.g. Qwen4-35B-A3B). "
+                    "and company names in their usual Latin form, e.g. Qwen4-35B-A3B), "
+                    "points (an array of 2-3 very short Chinese takeaways for the reader's "
+                    "AI summary card, each under 40 characters; facts from the summary, "
+                    "not a restatement of the title; empty when the summary is too thin). "
                     "Only use ids from the allowed lists. Do not invent facts."
                 ),
             },
@@ -147,7 +150,12 @@ def enrich(
         relevance = 0.0
     summary_zh = str(parsed.get("summary_zh") or "").strip()[:300]
     title_zh = str(parsed.get("title_zh") or "").strip()[:300]
-    if not topics and not entities and not relevance and not title_zh:
+    points = [
+        str(point).strip()[:90]
+        for point in (parsed.get("points") or [])
+        if str(point).strip()
+    ][:3] if isinstance(parsed.get("points"), list) else []
+    if not topics and not entities and not relevance and not title_zh and not points:
         return None
     return {
         "topics": topics,
@@ -155,4 +163,5 @@ def enrich(
         "relevance": round(relevance, 2),
         "summary_zh": summary_zh,
         "title_zh": title_zh,
+        "points": points,
     }

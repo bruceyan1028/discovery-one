@@ -551,3 +551,104 @@ def test_drop_cap_span_does_not_split_the_first_word():
     )
     text = html_to_blocks(html)[0]["text"]
     assert text.startswith("By the end of 2025")
+
+
+def test_essay_ai_summary_falls_back_to_the_summary(seeded_db, settings):
+    row = _row(seeded_db)
+    analysis = {"summary_zh": "模型发布了新版本。它在推理和工具调用上更强。价格保持不变。"}
+    row = {**row, "analysis": __import__("json").dumps(analysis, ensure_ascii=False)}
+    blocks = [{"t": "p", "text": "A paragraph long enough to keep the body."}]
+    view = build_view(row, blocks, cat="article", source={"name": "OpenAI News", "config": {}}, settings=settings)
+    assert view["ai"]["points"]
+    assert view["ai"]["points"][0].startswith("模型发布了新版本")
+
+
+def test_translate_blocks_falls_back_to_google(monkeypatch, tmp_path):
+    from app import gtranslate
+    from app.reader.translate import translate_blocks
+
+    settings = make_settings(tmp_path, llm_base_url="", llm_model="", google_translate=True)
+    monkeypatch.setattr(gtranslate, "translate_texts", lambda texts, **kwargs: [f"译：{t}" for t in texts])
+    blocks = [
+        {"t": "p", "text": "First English paragraph about AI"},
+        {"t": "p", "text": "这段本来就是中文，不需要翻译"},
+    ]
+    assert translate_blocks(blocks, settings) is True
+    assert blocks[0]["text_zh"] == "译：First English paragraph about AI"
+    assert "text_zh" not in blocks[1]
+
+
+def test_translate_pending_rebuilds_cached_views(db, settings, monkeypatch):
+    import json
+    from dataclasses import replace
+
+    from app import gtranslate
+    from app.reader.view import _row_with_source, translate_pending
+    from app.util import now_ms
+
+    monkeypatch.setattr(gtranslate, "translate_texts", lambda texts, **kwargs: [f"译：{t}" for t in texts])
+    blocks = [
+        {"t": "p", "text": "A long English paragraph that needs a translation."},
+        {"t": "p", "text": "Another English paragraph for the same article."},
+    ]
+    db.insert(
+        "signals",
+        {
+            "signal_id": "sig-translate",
+            "source_id": "source",
+            "url": "https://example.com/a",
+            "url_key": "u1",
+            "dedup_key": "d1",
+            "title": "An English title",
+            "summary": "An English summary.",
+            "content_type": "article",
+            "published_at": now_ms(),
+            "fetched_at": now_ms(),
+            "relevance": 1.0,
+            "body": json.dumps(blocks, ensure_ascii=False),
+        },
+    )
+    signal_settings = replace(settings, google_translate=True)
+    result = translate_pending(db, signal_settings, days=1)
+    assert result["translated"] >= 1
+    saved = _row_with_source(db, "sig-translate")
+    body = json.loads(saved["body"])
+    assert body[0]["text_zh"].startswith("译：")
+
+
+def test_localize_fills_missing_title_and_summary(db, settings, monkeypatch):
+    import json
+    from dataclasses import replace
+
+    from app import gtranslate
+    from app.pipeline.localize import localize_pending
+    from app.util import now_ms
+
+    monkeypatch.setattr(
+        gtranslate,
+        "translate_texts",
+        lambda texts, **kwargs: [f"译：{t}" for t in texts],
+    )
+    db.insert(
+        "signals",
+        {
+            "signal_id": "sig-localize",
+            "source_id": "source",
+            "url": "https://example.com/a",
+            "url_key": "u1",
+            "dedup_key": "d1",
+            "title": "OpenAI ships a new model",
+            "summary": "The model is faster and cheaper.",
+            "content_type": "article",
+            "published_at": now_ms(),
+            "fetched_at": now_ms(),
+            "relevance": 1.0,
+            "analysis": json.dumps({}, ensure_ascii=False),
+        },
+    )
+    result = localize_pending(db, replace(settings, google_translate=True), days=1)
+    assert result["titles"] >= 1 and result["summaries"] >= 1
+    row = db.query_one("SELECT analysis FROM signals WHERE signal_id='sig-localize'")
+    analysis = json.loads(row["analysis"])
+    assert analysis["title_zh"].startswith("译：")
+    assert analysis["summary_zh"].startswith("译：")

@@ -45,14 +45,20 @@ def analyze_signal(
             entity_map.setdefault(entity_id, {"id": entity_id, "name": taxonomy.entity_name(entity_id)})
 
     existing = load_json(signal.get("analysis"), {})
+    existing = existing if isinstance(existing, dict) else {}
+    points = (llm_result or {}).get("points")
+    if not isinstance(points, list) or not points:
+        # keep points from an earlier pass when this call could not produce them
+        points = existing.get("ai_points") or []
     analysis = {
-        **(existing if isinstance(existing, dict) else {}),
+        **existing,
         "version": 1,
         "method": method,
         "regions": base["regions"],
         "llm": llm_result,
-        "summary_zh": summary_zh,
-        "title_zh": str((llm_result or {}).get("title_zh") or ""),
+        "summary_zh": summary_zh or str(existing.get("summary_zh") or ""),
+        "title_zh": str((llm_result or {}).get("title_zh") or existing.get("title_zh") or ""),
+        "ai_points": [str(point)[:90] for point in points][:3] if isinstance(points, list) else [],
     }
     values = {
         "topics": json.dumps(list(topic_map.values()), ensure_ascii=False, separators=(",", ":")),
