@@ -361,6 +361,67 @@
   color: var(--reader-faint);
   font-variant-numeric: tabular-nums;
 }
+/* 今日简报: the daily job's intro and its numbered takeaways */
+.briefIntro {
+  margin: 0 0 18px;
+  max-width: 72ch;
+  font: 400 14px/1.85 var(--serif);
+  color: var(--reader-ink);
+}
+.briefList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: brief;
+}
+.briefList li {
+  counter-increment: brief;
+  display: grid;
+  grid-template-columns: 2.2em 1fr;
+  gap: 2px 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+}
+.briefList li:first-child { border-top: 0; padding-top: 0; }
+.briefList li::before {
+  content: counter(brief, decimal-leading-zero);
+  grid-row: 1 / span 2;
+  font: 500 11px/1.6 var(--mono);
+  color: var(--reader-faint);
+  font-variant-numeric: tabular-nums;
+}
+.briefTitle { grid-column: 2; font: 600 14px/1.5 var(--sans); color: var(--reader-ink); }
+.briefText { grid-column: 2; font: 400 13px/1.75 var(--serif); color: var(--reader-muted); }
+/* 今日精选: the brief's signal links, one row each */
+.briefSignals { margin: 0; padding: 0; list-style: none; }
+.briefSignals li { border-top: 1px solid var(--rule); }
+.briefSignals li:first-child { border-top: 0; }
+.briefSig {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 0;
+  text-decoration: none;
+  color: inherit;
+}
+.briefSigTitle { font: 500 13.5px/1.55 var(--sans); color: var(--reader-ink); transition: color 0.2s ease; }
+.briefSig:hover .briefSigTitle,
+.briefSig:focus-visible .briefSigTitle { color: var(--accent); }
+.briefSigOrigin {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11.5px/1.5 var(--serif);
+  color: var(--reader-faint);
+}
+.briefSigSrc {
+  font: 400 10.5px/1 var(--mono);
+  letter-spacing: 0.04em;
+  color: var(--reader-faint);
+  white-space: nowrap;
+}
 /* the market switch: the article column's time bar — a frosted segmented control with a springing thumb */
 .marketTabs {
   position: relative;

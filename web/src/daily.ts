@@ -1,5 +1,15 @@
 /** 日报 data: the day's AI hot terms, the stocks tied to AI, and the highest-scored items of the day */
 
+/** the brief the daily job just wrote (dev, /api/daily/latest): the workbench shows it
+    without waiting for a new snapshot to be baked into the image */
+export type LiveBrief = {
+  date: string;
+  title: string;
+  intro: string;
+  bullets: { title: string; text: string }[];
+  signals: { title: string; cn?: string; source?: string; url?: string }[];
+};
+
 /** the hot list is concrete items: each one links to its entry in the score list below */
 export type HotItem = { id: string; heat: number };
 

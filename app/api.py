@@ -475,6 +475,93 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "jobs": jobs,
         }
 
+    @app.get("/api/daily/latest")
+    def daily_latest() -> dict[str, Any]:
+        """The newest daily brief from the environment's MySQL database.
+
+        The workbench normally renders ``daily`` from the baked snapshot; in
+        dev the daily job writes today's brief into MySQL, so the 日报 board
+        reads it here until a new snapshot is baked. Answers ``live: false``
+        wherever no collection database is configured.
+        """
+        import json as _json
+        import os
+
+        host = os.environ.get("MYSQL_HOST")
+        if not host:
+            return {"live": False}
+
+        import pymysql
+
+        try:
+            conn = pymysql.connect(
+                host=host,
+                port=int(os.environ.get("MYSQL_PORT") or 3306),
+                user=os.environ.get("MYSQL_USER") or "",
+                password=os.environ.get("MYSQL_PASSWORD") or "",
+                database=os.environ.get("MYSQL_DATABASE") or "",
+                cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=3,
+                read_timeout=5,
+            )
+        except Exception as exc:  # noqa: BLE001 - the board must not break the page
+            return {"live": False, "error": f"{type(exc).__name__}"}
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT record_id, updated_at FROM records "
+                    "WHERE table_key='每日简报' ORDER BY updated_at DESC LIMIT 1"
+                )
+                row = cur.fetchone()
+                if not row:
+                    return {"live": False}
+                cur.execute("SELECT fields FROM records WHERE record_id=%s", (row["record_id"],))
+                raw = (cur.fetchone() or {}).get("fields")
+        except Exception as exc:  # noqa: BLE001 - same: degrade to the snapshot brief
+            return {"live": False, "error": f"{type(exc).__name__}"}
+        finally:
+            conn.close()
+
+        try:
+            fields = raw if isinstance(raw, dict) else _json.loads(raw or "{}")
+            content = fields.get("简报内容")
+            content = content if isinstance(content, dict) else _json.loads(content or "{}")
+        except (TypeError, ValueError):
+            return {"live": False}
+
+        def _sig(item: Any) -> dict[str, Any]:
+            if not isinstance(item, dict):
+                return {}
+            return {
+                "title": str(item.get("title") or ""),
+                "cn": str(item.get("titleCn") or ""),
+                "source": str(item.get("source") or item.get("sourceId") or ""),
+                "url": str(item.get("url") or ""),
+            }
+
+        bullets = []
+        for bullet in content.get("bullets") or []:
+            if isinstance(bullet, dict) and bullet.get("title"):
+                bullets.append({"title": str(bullet.get("title")), "text": str(bullet.get("text") or "")})
+
+        signals = [
+            sig
+            for sig in (_sig(item) for item in (content.get("signals") or [])[:24])
+            if sig.get("title") or sig.get("cn")
+        ]
+
+        updated = row.get("updated_at")
+        return {
+            "live": True,
+            "date": str(content.get("date") or fields.get("简报ID") or ""),
+            "title": str(content.get("title") or fields.get("简报标题") or ""),
+            "intro": str(content.get("intro") or fields.get("导语") or ""),
+            "bullets": bullets,
+            "signals": signals,
+            "updated_at": updated.isoformat() if hasattr(updated, "isoformat") else updated,
+        }
+
     @app.get("/api/stats")
     def aggregated(group_by: str = "channel") -> dict[str, Any]:
         try:

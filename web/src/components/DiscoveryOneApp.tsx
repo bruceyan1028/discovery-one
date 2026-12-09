@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CATS, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
+import type { LiveBrief } from "../daily";
 import { createInteractive } from "../lib/interactive";
 import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
@@ -49,6 +50,9 @@ export function DiscoveryOneApp() {
     last_write: string | null;
     running: boolean;
   } | null>(null);
+  // dev's daily job writes its brief to MySQL after the image is built; this copy keeps the
+  // 日报 board on the newest run without waiting for a new snapshot
+  const [liveBrief, setLiveBrief] = useState<LiveBrief | null>(null);
   const arts = useMemo<Article[] | null>(() => (data ? toArticles(data) : null), [data]);
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
@@ -66,6 +70,26 @@ export function DiscoveryOneApp() {
     };
     void tick();
     const timer = setInterval(tick, 15000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const res = await fetch("/api/daily/latest", { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (alive && payload && payload.live && payload.date) setLiveBrief(payload);
+      } catch {
+        // static deployments have no API: the snapshot's brief stays
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 60000);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -197,7 +221,7 @@ export function DiscoveryOneApp() {
         }
       />
       {board === "daily" ? (
-        <DailyBoard daily={data?.daily ?? null} />
+        <DailyBoard daily={data?.daily ?? null} brief={liveBrief} />
       ) : board === "src" ? (
         <SourcesBoard
           groups={groups}

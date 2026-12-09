@@ -12,7 +12,7 @@ import {
 import { zhTitle } from "../articles";
 import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle } from "../library";
-import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId, type Stock } from "../daily";
+import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type LiveBrief, type MarketId, type Stock } from "../daily";
 import { apiGet } from "../lib/api";
 import { eIO, lerp } from "../lib/math";
 import { buildView } from "../readerContent";
@@ -144,7 +144,7 @@ function Spark({ data, up }: { data: number[]; up: boolean }) {
 const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
+export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null; brief?: LiveBrief | null }) {
   const [market, setMarket] = useState<MarketId>("us");
   // live quotes from /api/stocks, keyed by market; the demo list stands in when the API is absent
   const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, LiveBoard>>>({});
@@ -228,21 +228,26 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
 
   // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
   const live = daily ?? null;
+  // the newest brief: the daily job's latest record (dev, /api/daily/latest) outranks the
+  // snapshot's, so a run that finished after the image was built still opens on its own date
+  const briefDate = brief?.date || live?.date || "";
   // the newest brief's day on the axis: open the board on it instead of on today when the
   // pipeline has not run yet, so the date in the header always matches the data below
   const briefIdx = useMemo(() => {
-    if (!live?.date) return null;
-    const idx = days.findIndex((d) => dayKey(d) === live.date);
+    if (!briefDate) return null;
+    const idx = days.findIndex((d) => dayKey(d) === briefDate);
     return idx >= 0 ? idx : null;
-  }, [live, days]);
+  }, [briefDate, days]);
   useEffect(() => {
     if (briefIdx == null) return;
     setOffset(DAYS - 1 - briefIdx);
   }, [briefIdx]);
+  // the brief on screen, when the axis sits on its day; a brief older than the axis is ignored
+  const activeBrief = brief && briefIdx != null && briefIdx === selIdx ? brief : null;
   // a date the snapshot has no brief for: the board shows an empty state instead of today's
   // rows. When the brief predates the whole axis there is no date to point at, so keep showing
   // it rather than leaving the board with nothing to open.
-  const dayHasData = !live || briefIdx == null || briefIdx === selIdx;
+  const dayHasData = brief && briefIdx != null ? briefIdx === selIdx : !live || briefIdx == null || briefIdx === selIdx;
   const hotItems = useMemo(() => {
     // a snapshot without a resolvable article would render as the first story; drop it instead
     if (!live) return rotate(HOT, offset);
@@ -536,6 +541,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           </div>
         ) : (
           <>
+        {!activeBrief ? (
         <div className={s.hotRow}>
           <div className={s.hotList}>
             <div className={s.blockHead}>
@@ -600,6 +606,24 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
             })}
           </div>
         </div>
+        ) : (
+        <div className={s.block}>
+          <div className={s.blockHead}>
+            <i />
+            今日简报
+            {activeBrief.title && <span className={s.sessionNote}>{activeBrief.title}</span>}
+          </div>
+          {activeBrief.intro && <p className={s.briefIntro}>{activeBrief.intro}</p>}
+          <ol className={s.briefList}>
+            {activeBrief.bullets.map((b, i) => (
+              <li key={i}>
+                <b className={s.briefTitle}>{b.title}</b>
+                {b.text && <span className={s.briefText}>{b.text}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+        )}
 
         <div className={s.block}>
           <div className={s.blockHead}>
@@ -690,6 +714,30 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           </p>
         </div>
 
+        {activeBrief && activeBrief.signals.length > 0 && (
+          <div className={s.block}>
+            <div className={s.blockHead}>
+              <i />
+              今日精选
+              <span className={s.sessionNote}>{activeBrief.signals.length} 条信号</span>
+            </div>
+            <ul className={s.briefSignals}>
+              {activeBrief.signals.map((sig, i) => (
+                <li key={i}>
+                  <a href={sig.url || undefined} target="_blank" rel="noreferrer" className={s.briefSig}>
+                    <b className={s.briefSigTitle}>{sig.cn || sig.title}</b>
+                    {sig.cn && sig.title && sig.cn !== sig.title && (
+                      <em className={s.briefSigOrigin}>{sig.title}</em>
+                    )}
+                    {sig.source && <span className={s.briefSigSrc}>{sig.source}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {!activeBrief && (
         <div className={s.block}>
           <div className={s.blockHead}>
             <i />
@@ -738,6 +786,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
             ))}
           </ol>
         </div>
+        )}
           </>
         )}
       </div>
