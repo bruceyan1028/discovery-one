@@ -63,12 +63,7 @@ function ReaderBody({
   const bar = useRef<HTMLDivElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState<string>(v.toc[0]?.id ?? "");
-  const [tocOpen, setTocOpen] = useState(true);
-  // the reader instance is reused across articles: every new piece starts with
-  // its index open, even if the previous one was collapsed after a jump
-  useEffect(() => {
-    setTocOpen(true);
-  }, [aid]);
+  const [tocOpen, setTocOpen] = useState(false);
   const [lang, setLang] = useState<ReaderLang>(loadReaderLang);
   const hasZh =
     (v.kind === "essay" && v.blocks.some((b) => ("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh))) ||

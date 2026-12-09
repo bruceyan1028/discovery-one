@@ -3,15 +3,11 @@
   "configurations": [
     {
       "name": "site",
-      "runtimeExecutable": "python3",
+      "runtimeExecutable": "node",
       "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8017",
-        "--directory",
-        "site/app"
+        ".claude/serve-static.mjs"
       ],
-      "port": 8017
+      "port": 8018
     }
   ]
 }
