@@ -63,7 +63,26 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
+/** channels whose mark is a real avatar rather than a line icon */
+const AVATARS: Record<string, string> = {
+  jensen: "logos/channels/jensen-huang.png",
+  deepseek: "logos/channels/deepseek.png",
+};
+
 export function ChannelIcon({ id, className, style }: { id: string; className?: string; style?: CSSProperties }) {
+  const avatar = AVATARS[id];
+  if (avatar) {
+    return (
+      <img
+        src={avatar}
+        alt=""
+        width={14}
+        height={14}
+        className={className}
+        style={{ borderRadius: "50%", objectFit: "cover", ...style }}
+      />
+    );
+  }
   return (
     <svg
       viewBox="0 0 20 20"

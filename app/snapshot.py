@@ -270,12 +270,18 @@ def _article(
     }
 
 
-def _channels(db: Database, settings: Settings, now: int) -> list[dict[str, Any]]:
+def _channels(
+    db: Database, settings: Settings, now: int, visible_ids: set[str]
+) -> list[dict[str, Any]]:
     entries = db.query(
         "SELECT channel_id, signal_id FROM channel_entries ORDER BY matched_at DESC"
     )
     by_channel: dict[str, list[str]] = {}
     for row in entries:
+        # only point at stories the snapshot actually carries: an id the app
+        # cannot resolve renders as a blank row and inflates the sidebar count
+        if row["signal_id"] not in visible_ids:
+            continue
         bucket = by_channel.setdefault(row["channel_id"], [])
         if len(bucket) < 200:
             bucket.append(row["signal_id"])
@@ -474,7 +480,7 @@ def build_snapshot(
             "channels": len(db.query("SELECT channel_id FROM channels")),
         },
         "articles": articles,
-        "channels": _channels(db, settings, now),
+        "channels": _channels(db, settings, now, {a["id"] for a in articles}),
         "sources": _source_groups(db, settings, now),
         "daily": _daily(db, settings, articles, now),
         "delivery": _delivery(db, settings),

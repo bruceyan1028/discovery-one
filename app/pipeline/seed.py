@@ -88,6 +88,7 @@ def seed_channels(db: Database, *, path: Path | None = None) -> int:
             "description": row.get("description", ""),
             "status": row.get("status", "active"),
             "regions": ",".join(row.get("regions") or []),
+            "sort_order": int(row.get("sort_order", 100)),
             "updated_at": now,
         }
         if db.query_one("SELECT channel_id FROM channels WHERE channel_id=?", (channel_id,)):

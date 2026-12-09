@@ -107,8 +107,8 @@ def test_seeded_demo_has_expected_shape(seeded_db):
     signals = seeded_db.query_one("SELECT COUNT(*) AS n FROM signals")
     channels = seeded_db.query_one("SELECT COUNT(*) AS n FROM channels")
     entries = seeded_db.query_one("SELECT COUNT(*) AS n FROM channel_entries")
-    assert signals["n"] == 20
-    assert channels["n"] == 6
+    assert signals["n"] == 22
+    assert channels["n"] == 8
     assert entries["n"] > 0
     legal = seeded_db.query_one(
         "SELECT COUNT(*) AS n FROM channel_entries WHERE channel_id='legal'"

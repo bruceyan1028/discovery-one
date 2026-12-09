@@ -1,9 +1,58 @@
 [
   {
+    "channel_id": "jensen",
+    "name": "黄仁勋",
+    "description": "黄仁勋本人的公开发言、行程与表态：GTC 主题演讲、听证会、访谈，以及围绕他的媒体报道。",
+    "status": "active",
+    "sort_order": 0,
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "jensen-mentions",
+        "name": "标题提及黄仁勋",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "keywordTitle",
+          "any": [
+            "黄仁勋",
+            "jensen huang",
+            "jensen"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "deepseek",
+    "name": "DeepSeek",
+    "description": "DeepSeek（深度求索）的模型发布、开源动作、技术进展与行业影响。",
+    "status": "active",
+    "sort_order": 1,
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "deepseek-mentions",
+        "name": "标题提及 DeepSeek",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "keywordTitle",
+          "any": [
+            "deepseek",
+            "深度求索"
+          ]
+        }
+      }
+    ]
+  },
+  {
     "channel_id": "legal",
     "name": "AI 法律与合规",
     "description": "诉讼、立法、监管与版权；法务 AI 产品动态。",
-    "status": "active",
+    "status": "paused",
     "regions": [],
     "dedicated_sources": [
       {
@@ -92,7 +141,7 @@
     "channel_id": "country",
     "name": "国别 AI 政策",
     "description": "按国家/地区观察 AI 政策与监管动作；综合媒体须带地区信息才收录。",
-    "status": "active",
+    "status": "paused",
     "regions": [
       "us",
       "eu",

@@ -204,7 +204,9 @@ def get_signal(db: Database, signal_id: str, *, settings: Settings | None = None
 
 
 def list_channels(db: Database) -> list[dict[str, Any]]:
-    rows = db.query("SELECT * FROM channels ORDER BY channel_id")
+    rows = db.query(
+        "SELECT * FROM channels ORDER BY COALESCE(sort_order, 1000), channel_id"
+    )
     counts = {
         row["channel_id"]: int(row["n"])
         for row in db.query("SELECT channel_id, COUNT(*) AS n FROM channel_entries GROUP BY channel_id")
@@ -216,6 +218,7 @@ def list_channels(db: Database) -> list[dict[str, Any]]:
             "description": row["description"] or "",
             "status": row["status"],
             "regions": [r for r in (row["regions"] or "").split(",") if r],
+            "sort_order": row.get("sort_order"),
             "signal_count": counts.get(row["channel_id"], 0),
         }
         for row in rows
@@ -254,7 +257,9 @@ def get_channel(
 
 def export_channels(db: Database) -> list[dict[str, Any]]:
     """Return channel definitions in the seed/editor shape."""
-    rows = db.query("SELECT * FROM channels ORDER BY channel_id")
+    rows = db.query(
+        "SELECT * FROM channels ORDER BY COALESCE(sort_order, 1000), channel_id"
+    )
     mounts: dict[str, list[dict[str, Any]]] = {}
     for row in db.query("SELECT channel_id, source_id, note FROM channel_sources ORDER BY source_id"):
         mounts.setdefault(row["channel_id"], []).append(
@@ -292,6 +297,7 @@ def export_channels(db: Database) -> list[dict[str, Any]]:
             "description": row["description"] or "",
             "status": row["status"] or "active",
             "regions": [r for r in (row["regions"] or "").split(",") if r],
+            "sort_order": row.get("sort_order"),
             "dedicated_sources": mounts.get(row["channel_id"], []),
             "rules": rules.get(row["channel_id"], []),
         }

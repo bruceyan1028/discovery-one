@@ -198,5 +198,25 @@
     "content_type": "product",
     "published_offset_hours": -110,
     "lang": "en"
+  },
+  {
+    "signal_id": "demo-021",
+    "source_id": "nvidia-blog",
+    "title": "黄仁勋：AI 工厂将成为新一轮工业革命的基础设施",
+    "summary": "在 GTC 主题演讲中，黄仁勋把 GPU 集群比作 AI 工厂，并公布了下一代推理平台的路线图。",
+    "url": "https://example.com/demo/jensen-ai-factory",
+    "content_type": "article",
+    "published_offset_hours": -20,
+    "lang": "zh"
+  },
+  {
+    "signal_id": "demo-022",
+    "source_id": "qbitai",
+    "title": "DeepSeek 开源新一代推理模型，训练成本再降一半",
+    "summary": "新模型在数学与代码基准上追平一线闭源模型，权重与推理代码同步开放。",
+    "url": "https://example.com/demo/deepseek-reasoner",
+    "content_type": "article",
+    "published_offset_hours": -32,
+    "lang": "zh"
   }
 ]

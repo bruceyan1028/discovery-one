@@ -25,7 +25,7 @@ from ..util import load_json, now_ms, word_in
 
 log = logging.getLogger("channels")
 
-MATCHER_VERSION = 1
+MATCHER_VERSION = 2
 
 
 def _parse_rule(raw_conditions: Any) -> tuple[Any, list[Any], list[str]]:
@@ -37,7 +37,9 @@ def _parse_rule(raw_conditions: Any) -> tuple[Any, list[Any], list[str]]:
 
 def load_channels(db: Database, *, active_only: bool = True) -> list[dict[str, Any]]:
     where = "WHERE status='active'" if active_only else ""
-    rows = db.query(f"SELECT * FROM channels {where} ORDER BY channel_id")
+    rows = db.query(
+        f"SELECT * FROM channels {where} ORDER BY COALESCE(sort_order, 1000), channel_id"
+    )
     if not rows:
         return []
     mounts = db.query("SELECT channel_id, source_id, note FROM channel_sources")
@@ -81,14 +83,14 @@ def load_channels(db: Database, *, active_only: bool = True) -> list[dict[str, A
 
 
 def dedicated_source_map(db: Database) -> dict[str, list[str]]:
-    """source_id → channel ids, for sources mounted as dedicated on an active channel.
+    """source_id → channel ids, for sources mounted as dedicated on a channel.
 
     A dedicated source exists for one business line only: its items belong in
-    that channel and must not reach the public daily or platform feeds.
+    that channel and must not reach the public daily or platform feeds. Paused
+    channels still own their mounts, so re-subscribing keeps working.
     """
     rows = db.query(
-        "SELECT cs.source_id, cs.channel_id FROM channel_sources cs "
-        "JOIN channels c ON c.channel_id = cs.channel_id WHERE c.status='active'"
+        "SELECT cs.source_id, cs.channel_id FROM channel_sources cs"
     )
     out: dict[str, list[str]] = {}
     for row in rows:
@@ -175,10 +177,22 @@ def conditions_match(conditions: Any, ctx: dict[str, Any]) -> tuple[bool, list[d
     return False, []
 
 
-def match_signal(channel: dict[str, Any], signal: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return matched_via entries (possibly empty) for one signal/channel pair."""
+def match_signal(
+    channel: dict[str, Any],
+    signal: dict[str, Any],
+    *,
+    dedicated_channels: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return matched_via entries (possibly empty) for one signal/channel pair.
+
+    ``dedicated_channels`` is the set of channels a dedicated (channel-only)
+    source is mounted to. A dedicated source serves its own business lines
+    only, so its items must not leak into other channels through shared rules.
+    """
     ctx = signal_context(signal)
     dedicated = ctx["source_id"] in channel["dedicated_sources"]
+    if dedicated_channels and channel["channel_id"] not in dedicated_channels:
+        return []
 
     for rule in channel["rules"]:
         if rule["mode"] != "exclude":
@@ -219,7 +233,9 @@ def match_signal(channel: dict[str, Any], signal: dict[str, Any]) -> list[dict[s
 
 
 def recompute_channels(db: Database, *, limit: int | None = None) -> dict[str, Any]:
-    channels = load_channels(db, active_only=True)
+    # paused channels keep their memberships too: re-subscribing is instant,
+    # and the snapshot already hides them through ``on=False``
+    channels = load_channels(db, active_only=False)
     sql = "SELECT signal_id, source_id, title, summary, content_type, topics, entities, regions FROM signals"
     params: tuple[Any, ...] = ()
     if limit:
@@ -230,13 +246,18 @@ def recompute_channels(db: Database, *, limit: int | None = None) -> dict[str, A
     for signal in signals:
         signal["source_tier"] = tiers.get(signal["source_id"], "")
 
+    dedicated = dedicated_source_map(db)
     matched_at = now_ms()
     rows: list[tuple[Any, ...]] = []
     per_channel: dict[str, int] = {}
     for channel in channels:
         count = 0
         for signal in signals:
-            via = match_signal(channel, signal)
+            via = match_signal(
+                channel,
+                signal,
+                dedicated_channels=set(dedicated.get(signal["source_id"]) or []),
+            )
             if not via:
                 continue
             rows.append(

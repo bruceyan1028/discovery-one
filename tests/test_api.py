@@ -20,7 +20,7 @@ def test_health(client):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
-    assert data["counts"]["signals"] == 20
+    assert data["counts"]["signals"] == 22
     assert data["demo_mode"] is False
 
 
@@ -60,6 +60,8 @@ def test_channels_endpoint(client):
     response = client.get("/api/channels")
     channels = response.json()["channels"]
     assert {channel["channel_id"] for channel in channels} == {
+        "jensen",
+        "deepseek",
         "legal",
         "country",
         "agents",

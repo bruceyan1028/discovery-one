@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlparse
 from .config import ROOT
 
 SCHEMA_PATH = ROOT / "sql" / "schema.sql"
-SCHEMA_VERSION = "4"
+SCHEMA_VERSION = "5"
 
 # Columns added after the first release: fresh databases get them from
 # schema.sql, existing ones from these ALTERs.
@@ -31,6 +31,7 @@ MIGRATIONS = (
     ("signals", "extracted_at", "BIGINT"),
     ("signals", "extract_rev", "INTEGER"),
     ("briefs", "payload", "TEXT"),
+    ("channels", "sort_order", "INTEGER"),
 )
 
 INDEXES = (
