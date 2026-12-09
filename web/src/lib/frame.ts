@@ -125,8 +125,8 @@ export function createFrame(stage: HTMLElement) {
     // the active pill: 平台聚合 → 频道 at the first beat and back later, folding onto the rail with the rest
     const toS2 = t < T_B ? eQ((t - T_A) / 0.45) : 1 - eQ((t - T_B) / 0.45);
     const moved = t >= T_A ? toS2 : 0;
-    const yOpenP = lerp(NAV[1].yOpen, NAV[2].yOpen, moved);
-    const yRailP = lerp(NAV[1].yRail, NAV[2].yRail, moved);
+    const yOpenP = lerp(NAV[0].yOpen, NAV[2].yOpen, moved);
+    const yRailP = lerp(NAV[0].yRail, NAV[2].yRail, moved);
     const py = lerp(yOpenP, yRailP, c);
     P(pill, lerp(12, 20, c), py, lerp(W - 24, 48, c), 40);
     P(bar, 0, py + 10);
@@ -160,7 +160,7 @@ export function createFrame(stage: HTMLElement) {
 
     // the cursor visits 频道, the toggle, both rings, the toggle and 平台聚合
     const pCh = stageXY(rows[2].icon);
-    const pOv = stageXY(rows[1].icon);
+    const pOv = stageXY(rows[0].icon);
     const pTg = stageXY(toggle);
     const pR0 = stageXY(queue[0].ring);
     const pR1 = stageXY(queue[1].ring);
