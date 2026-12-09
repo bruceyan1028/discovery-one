@@ -18,7 +18,8 @@
 ## 2. 语义
 
 1. **排除规则优先**：任何排除规则命中，条目就不进该频道，专有源也一样。
-2. **专有源 ∪ 纳入规则**：专有源条目直接进入；共享池条目命中任一纳入规则即进入。
+2. **专有源 ∪ 纳入规则**：专有源条目直接进入它挂载的频道；共享池条目命中任一纳入规则即进入。
+   专有源只服务其挂载的业务线，不会经由其他频道的共享规则串台。
 3. **纳入规则之间是“或”**；同一条规则内的多个条件是“且”。
 4. **闸门（requireInclude）**：排除规则携带 `requireInclude` 时，它针对 `sourceIds`
    （未写则默认该频道的专有源）充当闸门——条目必须命中至少一个 `requireInclude`
@@ -186,17 +187,23 @@ make channels
 
 | 频道 | 收录规则 | 排除规则 |
 | --- | --- | --- |
-| AI 法律与合规 (`legal`) | 诉讼/立法/监管/版权关键词；法务与头部模型公司实体；NIST + AI 关键词（闸门） | 币圈与促销 |
-| 国别 AI 政策 (`country`) | 政策关键词 + 地区池（us/eu/cn/uk/jp/kr/sg/in/de/fr）；综合媒体须带地区 | — |
-| 产品化及应用 (`agents`) | 话题 `agents` / `models` / `media` | 招聘与课程广告 |
-| 具身智能 (`embodied`) | 话题 `embodied` **且** 标题含 robotics/robot/humanoid/vla/世界模型/具身/机器人 等词 | 招聘与课程广告 |
-| 创业融资动向 (`funding`) | 话题 `funding` **且** 标题含融资/轮次/IPO/收购/估值 等词 | 空投与促销 |
-| AI 生物医药 (`health`) | 话题 `health` **且** 标题含 drug discovery/clinical/biotech/药物研发/临床 等词 | 招聘与课程广告 |
+| 黄仁勋 (`jensen`) | 标题提及黄仁勋 / Jensen Huang；官方 X 账号 `x-jensenhuang` 为专有源 | 招聘与课程广告 |
+| DeepSeek (`deepseek`) | 标题提及 DeepSeek / 深度求索 | 招聘与课程广告 |
+| AI 法律与合规 (`legal`) | 标题同时命中法律词（诉讼/立法/监管/版权…）与 AI 语境；法务 AI 厂商；专有源须是 AI 议题（闸门） | 币圈与促销 |
+| 国别 AI 政策 (`country`) | 地区池（us/eu/cn/uk/jp/kr/sg/in/de/fr）**且** 标题含政策词 **且** 标题含 AI 语境 | — |
+| 产品化及应用 (`agents`) | 标题同时命中产品动作（发布/上线/开源/agent/智能体/workflow…）与 AI 语境 | 招聘与课程广告 |
+| 具身智能 (`embodied`) | 话题 `embodied` **且** 标题含 robotics/robot/humanoid/vla/具身/机器人 等词 | 招聘与课程广告 |
+| 创业融资动向 (`funding`) | 标题同时命中融资/轮次/IPO/收购/估值 等词与 AI 语境 | 空投与促销 |
+| AI 生物医药 (`health`) | 标题同时命中 drug discovery/clinical/biotech/药物研发/临床 等词与 AI 语境 | 招聘与课程广告 |
 
 `keywordTitle` 只看标题，避免论文摘要里的 `raises`、`questions` 之类误命中；
 条件类型在引擎里按小写比较（`keywordTitle`、`keywordAll` 均可照常书写）。
 新增频道时同时更新 `seeds/channels.demo.json` 与 `seeds/channels.full.json`，
 再执行 `make seed`（或 `python -m app.cli seed --no-signals`）与 `python -m app.cli channels`。
+
+频道的 `sort_order` 越小越靠前（未填默认 100）；`jensen` 与 `deepseek` 为 0/1，
+因此排在所有频道最前面。`status` 为 `active` 即默认订阅，`paused` 表示取消订阅
+（默认不订阅 `legal` 与 `country`，可在订阅页随时开启；暂停期间仍保留已有归属）。
 
 ## 6. 专有源与公共池分离
 

@@ -1,9 +1,942 @@
 [
   {
+    "channel_id": "jensen",
+    "name": "黄仁勋",
+    "description": "黄仁勋本人的公开发言、行程与表态：GTC 主题演讲、听证会、访谈，以及围绕他的媒体报道。",
+    "status": "active",
+    "sort_order": 0,
+    "regions": [],
+    "dedicated_sources": [
+      {
+        "source_id": "x-jensenhuang",
+        "note": "黄仁勋官方 X 账号"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "jensen-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      },
+      {
+        "rule_id": "jensen-mentions",
+        "name": "标题提及黄仁勋",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "keywordTitle",
+          "any": [
+            "黄仁勋",
+            "jensen huang",
+            "jensen"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "deepseek",
+    "name": "DeepSeek",
+    "description": "DeepSeek（深度求索）的模型发布、开源动作、技术进展与行业影响。",
+    "status": "active",
+    "sort_order": 1,
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "deepseek-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      },
+      {
+        "rule_id": "deepseek-mentions",
+        "name": "标题提及 DeepSeek",
+        "mode": "include",
+        "priority": 10,
+        "conditions": {
+          "type": "keywordTitle",
+          "any": [
+            "deepseek",
+            "深度求索"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "channel_id": "agents",
+    "name": "产品化及应用",
+    "description": "Agent 框架、工具调用、多智能体与模型能力的产品化落地；标题须同时命中产品动作与 AI 语境。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "agents-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      },
+      {
+        "rule_id": "agents-products",
+        "name": "产品动作标题 + AI 标题",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "keywordTitle",
+            "any": [
+              "agent",
+              "agents",
+              "agentic",
+              "multi-agent",
+              "智能体",
+              "多智能体",
+              "工具调用",
+              "function calling",
+              "tool calling",
+              "tool use",
+              "workflow",
+              "工作流",
+              "copilot",
+              "插件",
+              "plugin",
+              "api",
+              "sdk",
+              "平台",
+              "platform",
+              "assistant",
+              "助手",
+              "应用",
+              "app",
+              "apps",
+              "上线",
+              "发布",
+              "推出",
+              "开源",
+              "release",
+              "releases",
+              "launch",
+              "launches",
+              "introduce",
+              "introduces",
+              "unveil",
+              "unveils",
+              "available",
+              "ship",
+              "ships",
+              "update",
+              "updates",
+              "upgrade",
+              "integration",
+              "integrate",
+              "mcp",
+              "prompt",
+              "rag",
+              "微调",
+              "fine-tune",
+              "框架",
+              "framework",
+              "工具",
+              "tool",
+              "开发者",
+              "developer"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "channel_id": "country",
+    "name": "国别 AI 政策",
+    "description": "按国家/地区观察 AI 政策与监管动作；标题须同时命中地区政策与 AI 语境。",
+    "status": "paused",
+    "regions": [
+      "us",
+      "eu",
+      "cn",
+      "uk",
+      "jp",
+      "kr",
+      "sg",
+      "in",
+      "de",
+      "fr"
+    ],
+    "dedicated_sources": [
+      {
+        "source_id": "digitalpolicyalert-org-feed-xml",
+        "note": "数字政策警报"
+      },
+      {
+        "source_id": "astanatimes-com-feed",
+        "note": "哈萨克斯坦英文媒体"
+      }
+    ],
+    "rules": [
+      {
+        "rule_id": "country-dedicated-gate",
+        "name": "专有源须是 AI 议题",
+        "mode": "exclude",
+        "priority": 2,
+        "requireInclude": [
+          {
+            "type": "keywordTitle",
+            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
+            ]
+          }
+        ]
+      },
+      {
+        "rule_id": "country-ai-policy",
+        "name": "地区 + 政策标题 + AI 标题",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "region",
+            "any": [
+              "us",
+              "eu",
+              "cn",
+              "uk",
+              "jp",
+              "kr",
+              "sg",
+              "in",
+              "de",
+              "fr"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "政策",
+              "监管",
+              "立法",
+              "法案",
+              "法规",
+              "合规",
+              "治理",
+              "出口管制",
+              "制裁",
+              "禁令",
+              "调查",
+              "反垄断",
+              "数据主权",
+              "数字主权",
+              "标准",
+              "指导意见",
+              "行动计划",
+              "白宫",
+              "国会",
+              "议会",
+              "政府",
+              "部委",
+              "regulation",
+              "policy",
+              "regulatory",
+              "legislation",
+              "law",
+              "act",
+              "bill",
+              "ban",
+              "governance",
+              "compliance",
+              "export control",
+              "sanction",
+              "antitrust",
+              "sovereignty",
+              "framework",
+              "guideline",
+              "standard",
+              "inquiry",
+              "probe",
+              "rule",
+              "rules",
+              "executive order",
+              "ministry",
+              "government",
+              "parliament",
+              "congress",
+              "white house",
+              "senate"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "channel_id": "embodied",
+    "name": "具身智能",
+    "description": "机器人、人形机器人与具身大模型：本体硬件、感知控制与落地部署。收录规则：话题命中具身智能，且标题含机器人/具身/人形/VLA 等词；排除招聘与课程。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "embodied-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      },
+      {
+        "rule_id": "embodied-topic-and-title",
+        "name": "话题=具身智能 且 标题含机器人相关词",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "topic",
+            "any": [
+              "embodied"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "robotics",
+              "robotic",
+              "robot",
+              "robots",
+              "humanoid",
+              "humanoids",
+              "embodied",
+              "vla",
+              "具身智能",
+              "具身",
+              "机器人",
+              "人形机器人",
+              "人形",
+              "空间智能"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "channel_id": "funding",
+    "name": "创业融资动向",
+    "description": "AI 创业公司的融资轮次、并购与上市动态；标题须同时命中融资与 AI 语境。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "funding-noise",
+        "name": "排除空投与促销",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "空投",
+            "crypto token",
+            "giveaway"
+          ]
+        }
+      },
+      {
+        "rule_id": "funding-ai-rounds",
+        "name": "融资标题 + AI 标题",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "keywordTitle",
+            "any": [
+              "融资",
+              "轮融资",
+              "完成",
+              "亿元",
+              "亿美元",
+              "估值",
+              "募资",
+              "收购",
+              "并购",
+              "上市",
+              "ipo",
+              "funding",
+              "funding round",
+              "seed round",
+              "pre-seed",
+              "series a",
+              "series b",
+              "series c",
+              "series d",
+              "series e",
+              "raises",
+              "raised",
+              "raise",
+              "valuation",
+              "acquisition",
+              "acquires",
+              "acquire",
+              "merger",
+              "merges",
+              "invests",
+              "investment",
+              "invest",
+              "million",
+              "billion",
+              "百万",
+              "千万",
+              "亿"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "channel_id": "health",
+    "name": "AI 生物医药",
+    "description": "AI 在药物研发、临床医疗与生物技术中的应用；标题须同时命中医疗健康与 AI 语境。",
+    "status": "active",
+    "regions": [],
+    "dedicated_sources": [],
+    "rules": [
+      {
+        "rule_id": "health-noise",
+        "name": "排除招聘与课程广告",
+        "mode": "exclude",
+        "priority": 1,
+        "conditions": {
+          "type": "keyword",
+          "any": [
+            "招聘",
+            "课程报名",
+            "hiring",
+            "webinar registration"
+          ]
+        }
+      },
+      {
+        "rule_id": "health-ai",
+        "name": "医疗健康标题 + AI 标题",
+        "mode": "include",
+        "priority": 10,
+        "conditions": [
+          {
+            "type": "keywordTitle",
+            "any": [
+              "药物研发",
+              "新药",
+              "药物",
+              "临床",
+              "临床试验",
+              "医疗",
+              "医学",
+              "医药",
+              "生物医药",
+              "生物技术",
+              "生物科技",
+              "基因",
+              "诊断",
+              "诊疗",
+              "医院",
+              "患者",
+              "癌症",
+              "肿瘤",
+              "蛋白质",
+              "drug discovery",
+              "drug",
+              "drugs",
+              "clinical",
+              "clinical trial",
+              "trial",
+              "healthcare",
+              "health",
+              "biotech",
+              "biotechnology",
+              "biomedical",
+              "precision medicine",
+              "genomics",
+              "genome",
+              "gene",
+              "diagnosis",
+              "diagnostic",
+              "patient",
+              "patients",
+              "hospital",
+              "cancer",
+              "tumor",
+              "protein",
+              "therapeutics",
+              "medicine",
+              "medical"
+            ]
+          },
+          {
+            "type": "keywordTitle",
+            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "channel_id": "legal",
     "name": "AI 法律与合规",
-    "description": "诉讼、立法、监管与版权；法务 AI 产品动态。",
-    "status": "active",
+    "description": "AI 诉讼、立法、监管与版权，以及法务 AI 产品动态；标题须同时命中法律与 AI 语境。",
+    "status": "paused",
     "regions": [],
     "dedicated_sources": [
       {
@@ -41,71 +974,6 @@
     ],
     "rules": [
       {
-        "rule_id": "legal-keywords",
-        "name": "诉讼 / 立法 / 监管 / 版权",
-        "mode": "include",
-        "priority": 10,
-        "conditions": {
-          "type": "keyword",
-          "any": [
-            "诉讼",
-            "立法",
-            "监管",
-            "版权",
-            "合规",
-            "lawsuit",
-            "regulation",
-            "legislation",
-            "copyright",
-            "compliance",
-            "consultation"
-          ]
-        }
-      },
-      {
-        "rule_id": "legal-entities",
-        "name": "法务与头部模型公司",
-        "mode": "include",
-        "priority": 20,
-        "conditions": {
-          "type": "entity",
-          "any": [
-            "harvey",
-            "openai",
-            "anthropic",
-            "eu"
-          ]
-        }
-      },
-      {
-        "rule_id": "legal-media-gate",
-        "name": "法律媒体闸门：必须带 AI/法律关键词",
-        "mode": "exclude",
-        "priority": 5,
-        "sourceIds": [
-          "law-asia-china",
-          "legalreader-com",
-          "legaltechwatch-com"
-        ],
-        "requireInclude": [
-          {
-            "type": "keyword",
-            "any": [
-              "AI",
-              "artificial intelligence",
-              "诉讼",
-              "立法",
-              "监管",
-              "版权",
-              "lawsuit",
-              "regulation",
-              "copyright",
-              "compliance"
-            ]
-          }
-        ]
-      },
-      {
         "rule_id": "legal-noise",
         "name": "排除币圈与促销",
         "mode": "exclude",
@@ -115,402 +983,271 @@
           "any": [
             "加密货币空投",
             "crypto token",
-            "giveaway"
+            "giveaway",
+            "抽奖"
           ]
         }
       },
       {
         "rule_id": "legal-dedicated-gate",
-        "name": "专有源只留法律语境",
+        "name": "专有源须是 AI 议题",
         "mode": "exclude",
         "priority": 2,
         "requireInclude": [
           {
-            "type": "keyword",
+            "type": "keywordTitle",
             "any": [
-              "法律",
-              "律师",
-              "律所",
-              "法务",
-              "诉讼",
-              "立法",
-              "监管",
-              "合规",
-              "版权",
-              "司法",
-              "legal",
-              "law",
-              "lawsuit",
-              "litigation",
-              "regulation",
-              "compliance",
-              "court",
-              "copyright",
-              "legal tech",
-              "legaltech",
-              "ai act"
-            ]
-          },
-          {
-            "type": "entity",
-            "any": [
+              "AI",
+              "人工智能",
+              "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
+              "算力",
+              "芯片",
+              "半导体",
+              "模型",
+              "具身智能",
+              "机器人",
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
               "harvey",
               "legora",
               "luminance",
               "spellbook",
-              "pkulaw",
-              "北大法宝",
-              "秘塔"
+              "pkulaw"
             ]
           }
-        ],
-        "conditions": null
-      }
-    ]
-  },
-  {
-    "channel_id": "country",
-    "name": "国别 AI 政策",
-    "description": "按国家/地区观察 AI 政策与监管动作；综合媒体须带地区信息才收录。",
-    "status": "active",
-    "regions": [
-      "us",
-      "eu",
-      "cn",
-      "uk",
-      "jp",
-      "kr",
-      "sg",
-      "in",
-      "de",
-      "fr"
-    ],
-    "dedicated_sources": [
-      {
-        "source_id": "digitalpolicyalert-org-feed-xml",
-        "note": "数字政策警报"
+        ]
       },
       {
-        "source_id": "astanatimes-com-feed",
-        "note": "哈萨克斯坦英文媒体"
-      }
-    ],
-    "rules": [
-      {
-        "rule_id": "country-policy",
-        "name": "地区 + 治理/模型/算力主题",
+        "rule_id": "legal-ai-legal",
+        "name": "标题同时命中法律与 AI 语境",
         "mode": "include",
         "priority": 10,
         "conditions": [
           {
-            "type": "region",
+            "type": "keywordTitle",
             "any": [
-              "us",
-              "eu",
-              "cn",
-              "uk",
-              "jp",
-              "kr",
-              "sg",
-              "in",
-              "de",
-              "fr"
+              "诉讼",
+              "起诉",
+              "被诉",
+              "立法",
+              "监管",
+              "合规",
+              "版权",
+              "法案",
+              "司法",
+              "判例",
+              "政策",
+              "反垄断",
+              "隐私",
+              "数据保护",
+              "禁令",
+              "制裁",
+              "出口管制",
+              "侵权",
+              "合同",
+              "责任",
+              "调查",
+              "听证",
+              "law",
+              "lawsuit",
+              "litigation",
+              "legal",
+              "regulation",
+              "regulatory",
+              "legislation",
+              "compliance",
+              "copyright",
+              "court",
+              "policy",
+              "act",
+              "bill",
+              "ban",
+              "antitrust",
+              "privacy",
+              "data protection",
+              "sanction",
+              "export control",
+              "intellectual property",
+              "trademark",
+              "liability",
+              "inquiry",
+              "probe",
+              "hearing",
+              "disclosure",
+              "gdpr",
+              "ai act",
+              "contract"
             ]
           },
           {
-            "type": "topic",
-            "any": [
-              "regulation",
-              "models",
-              "infra"
-            ]
-          }
-        ]
-      },
-      {
-        "rule_id": "country-media-gate",
-        "name": "综合媒体闸门：必须带地区",
-        "mode": "exclude",
-        "priority": 5,
-        "sourceIds": [
-          "techcrunch-ai",
-          "leiphone",
-          "tmtpost-com"
-        ],
-        "requireInclude": [
-          {
-            "type": "region",
-            "any": [
-              "us",
-              "eu",
-              "cn",
-              "uk",
-              "jp",
-              "kr",
-              "sg",
-              "in",
-              "de",
-              "fr"
-            ]
-          }
-        ]
-      },
-      {
-        "rule_id": "country-dedicated-gate",
-        "name": "专有源只留 AI 与数字政策",
-        "mode": "exclude",
-        "priority": 2,
-        "requireInclude": [
-          {
-            "type": "keyword",
+            "type": "keywordTitle",
             "any": [
               "AI",
-              "artificial intelligence",
               "人工智能",
               "大模型",
+              "大语言模型",
+              "语言模型",
+              "生成式",
+              "机器学习",
+              "深度学习",
+              "神经网络",
+              "智能体",
+              "多模态",
               "算力",
               "芯片",
               "半导体",
-              "数据中心",
-              "数字政策",
-              "数字主权",
-              "云计算",
-              "区块链",
-              "5G",
-              "digital policy",
-              "digital sovereignty",
-              "semiconductor",
-              "data center",
-              "data centre",
-              "cloud",
-              "chip"
-            ]
-          },
-          {
-            "type": "topic",
-            "any": [
-              "chips-compute",
-              "policy-regulation",
-              "foundation-models",
-              "enterprise-adoption"
-            ]
-          }
-        ],
-        "conditions": null
-      }
-    ]
-  },
-  {
-    "channel_id": "agents",
-    "name": "产品化及应用",
-    "description": "Agent 框架、工具调用、多智能体与模型能力的产品化落地：发布、上线与工作流应用。",
-    "status": "active",
-    "regions": [],
-    "dedicated_sources": [],
-    "rules": [
-      {
-        "rule_id": "agents-topics",
-        "name": "话题：Agent / 模型 / 生成媒体（agents、models、media）",
-        "mode": "include",
-        "priority": 10,
-        "conditions": {
-          "type": "topic",
-          "any": [
-            "agents",
-            "models",
-            "media"
-          ]
-        }
-      },
-      {
-        "rule_id": "agents-jobs-noise",
-        "name": "排除招聘与课程广告",
-        "mode": "exclude",
-        "priority": 1,
-        "conditions": {
-          "type": "keyword",
-          "any": [
-            "招聘",
-            "课程报名",
-            "hiring",
-            "webinar registration"
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "channel_id": "embodied",
-    "name": "具身智能",
-    "description": "机器人、人形机器人与具身大模型：本体硬件、感知控制、空间智能与落地部署。收录规则：话题命中具身智能，且标题含机器人/具身/人形/世界模型等词；排除招聘与课程。",
-    "status": "active",
-    "regions": [],
-    "dedicated_sources": [],
-    "rules": [
-      {
-        "rule_id": "embodied-topic-and-title",
-        "name": "话题=具身智能 且 标题含机器人相关词",
-        "mode": "include",
-        "priority": 10,
-        "conditions": [
-          {
-            "type": "topic",
-            "any": [
-              "embodied"
-            ]
-          },
-          {
-            "type": "keywordTitle",
-            "any": [
-              "robotics",
-              "robot",
-              "robots",
-              "humanoid",
-              "embodied",
-              "vla",
-              "world model",
+              "模型",
               "具身智能",
               "机器人",
-              "人形机器人",
-              "空间智能",
-              "世界模型"
+              "自动驾驶",
+              "推理",
+              "训练",
+              "数据集",
+              "开源",
+              "英伟达",
+              "黄仁勋",
+              "奥特曼",
+              "openai",
+              "anthropic",
+              "claude",
+              "deepseek",
+              "深度求索",
+              "通义",
+              "千问",
+              "qwen",
+              "文心",
+              "豆包",
+              "kimi",
+              "月之暗面",
+              "智谱",
+              "商汤",
+              "科大讯飞",
+              "讯飞",
+              "阶跃",
+              "minimax",
+              "混元",
+              "gpt",
+              "gemini",
+              "llama",
+              "mistral",
+              "grok",
+              "copilot",
+              "agent",
+              "agents",
+              "agentic",
+              "llm",
+              "llms",
+              "aigc",
+              "rag",
+              "mcp",
+              "transformer",
+              "diffusion",
+              "multimodal",
+              "inference",
+              "gpu",
+              "tpu",
+              "nvidia",
+              "hugging face",
+              "huggingface",
+              "embedding",
+              "generative",
+              "machine learning",
+              "deep learning",
+              "neural",
+              "foundation model",
+              "large language model",
+              "artificial intelligence",
+              "harvey",
+              "legora",
+              "luminance",
+              "spellbook",
+              "pkulaw"
             ]
           }
         ]
       },
       {
-        "rule_id": "embodied-noise",
-        "name": "排除招聘与课程广告",
-        "mode": "exclude",
-        "priority": 1,
-        "conditions": {
-          "type": "keyword",
-          "any": [
-            "招聘",
-            "课程报名",
-            "hiring",
-            "webinar registration"
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "channel_id": "funding",
-    "name": "创业融资动向",
-    "description": "AI 创业公司的融资轮次、并购与上市动态；关注金额、估值与投资方。收录规则：话题命中融资并购，且标题含融资/轮次/收购/估值等词；排除空投与促销。",
-    "status": "active",
-    "regions": [],
-    "dedicated_sources": [],
-    "rules": [
-      {
-        "rule_id": "funding-topic-and-title",
-        "name": "话题=融资并购 且 标题含轮次/金额/收购词",
+        "rule_id": "legal-vendors",
+        "name": "法务 AI 厂商动态",
         "mode": "include",
-        "priority": 10,
-        "conditions": [
-          {
-            "type": "topic",
-            "any": [
-              "funding"
-            ]
-          },
-          {
-            "type": "keywordTitle",
-            "any": [
-              "funding round",
-              "funding",
-              "series a",
-              "series b",
-              "series c",
-              "series d",
-              "series e",
-              "raises",
-              "raised",
-              "valuation",
-              "ipo",
-              "acquisition",
-              "acquires",
-              "merger",
-              "融资",
-              "轮融资",
-              "收购",
-              "并购",
-              "估值",
-              "上市"
-            ]
-          }
-        ]
-      },
-      {
-        "rule_id": "funding-noise",
-        "name": "排除空投与促销",
-        "mode": "exclude",
-        "priority": 1,
+        "priority": 20,
         "conditions": {
-          "type": "keyword",
+          "type": "keywordTitle",
           "any": [
-            "空投",
-            "crypto token",
-            "giveaway"
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "channel_id": "health",
-    "name": "AI 生物医药",
-    "description": "AI 在药物研发、临床医疗与生物技术中的应用与产品动态。收录规则：话题命中医疗健康，且标题含药物研发/临床/生物技术等词；排除招聘与课程。",
-    "status": "active",
-    "regions": [],
-    "dedicated_sources": [],
-    "rules": [
-      {
-        "rule_id": "health-topic-and-title",
-        "name": "话题=医疗健康 且 标题含医药/临床/生物词",
-        "mode": "include",
-        "priority": 10,
-        "conditions": [
-          {
-            "type": "topic",
-            "any": [
-              "health"
-            ]
-          },
-          {
-            "type": "keywordTitle",
-            "any": [
-              "drug discovery",
-              "biotech",
-              "biotechnology",
-              "clinical",
-              "clinical trial",
-              "healthcare",
-              "biomedical",
-              "precision medicine",
-              "生物医药",
-              "药物研发",
-              "临床",
-              "医药",
-              "医疗",
-              "生物技术"
-            ]
-          }
-        ]
-      },
-      {
-        "rule_id": "health-noise",
-        "name": "排除招聘与课程广告",
-        "mode": "exclude",
-        "priority": 1,
-        "conditions": {
-          "type": "keyword",
-          "any": [
-            "招聘",
-            "课程报名",
-            "hiring",
-            "webinar registration"
+            "harvey",
+            "legora",
+            "luminance",
+            "spellbook",
+            "pkulaw",
+            "北大法宝",
+            "秘塔",
+            "legal tech",
+            "legaltech",
+            "法律科技"
           ]
         }
       }

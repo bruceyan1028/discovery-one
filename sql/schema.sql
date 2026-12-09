@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS channels (
   description TEXT,
   status VARCHAR(40) NOT NULL,
   regions TEXT,
+  sort_order INTEGER,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL
 );

@@ -14,11 +14,11 @@ def test_demo_mode_scores_without_key(tmp_path):
 
     result = score.score_pending(db, settings)
     assert result["demo"] is True
-    assert result["scored"] == 20
+    assert result["scored"] == 22
     assert result["model"] == "demo-local"
 
     scored = db.query_one("SELECT COUNT(*) AS n FROM signals WHERE score IS NOT NULL")
-    assert int(scored["n"]) == 20
+    assert int(scored["n"]) == 22
     models = db.query("SELECT DISTINCT model FROM signal_scores")
     assert [row["model"] for row in models] == ["demo-local"]
 
