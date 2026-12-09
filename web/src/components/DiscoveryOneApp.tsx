@@ -40,8 +40,37 @@ export function DiscoveryOneApp() {
 
   // the live snapshot, when the page is served (or built) with one
   const [data, setData] = useState<Snapshot | null>(null);
+  // dev serves the collection database over /api/pipeline/live; when present
+  // the sidebar's pipeline card follows a running job without a rebuild
+  const [live, setLive] = useState<{
+    signals: number;
+    signals_today: number;
+    sources: number;
+    last_write: string | null;
+    running: boolean;
+  } | null>(null);
   const arts = useMemo<Article[] | null>(() => (data ? toArticles(data) : null), [data]);
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
+
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      try {
+        const res = await fetch("/api/pipeline/live", { cache: "no-store" });
+        if (!res.ok) return;
+        const payload = await res.json();
+        if (alive && payload && payload.live) setLive(payload);
+      } catch {
+        // static deployments have no API: keep the snapshot figures
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 15000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -156,10 +185,13 @@ export function DiscoveryOneApp() {
         pipeline={
           data
             ? {
-                signals: data.counts.signals,
-                sources: data.counts.sources,
+                signals: live?.signals ?? data.counts.signals,
+                sources: live?.sources ?? data.counts.sources,
                 channels: data.counts.channels,
                 generatedAt: data.generated_at,
+                today: live?.signals_today,
+                running: live?.running,
+                lastWrite: live?.last_write ?? null,
               }
             : null
         }

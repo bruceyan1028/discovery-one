@@ -406,6 +406,75 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=404, detail="signal not found")
         return {"signal_id": signal_id, "view": view}
 
+    @app.get("/api/pipeline/live")
+    def pipeline_live() -> dict[str, Any]:
+        """Live collection figures read from the environment's MySQL database.
+
+        In dev the production collectors write ``ai_signal_dev`` while the
+        workbench serves a baked snapshot; this lets the sidebar's pipeline
+        card follow a running job between snapshot rebuilds. Environments
+        without ``MYSQL_*`` (or without a collection database) answer
+        ``live: false`` and the workbench keeps the snapshot figures.
+        """
+        import os
+
+        host = os.environ.get("MYSQL_HOST")
+        if not host:
+            return {"live": False}
+
+        import pymysql
+
+        try:
+            conn = pymysql.connect(
+                host=host,
+                port=int(os.environ.get("MYSQL_PORT") or 3306),
+                user=os.environ.get("MYSQL_USER") or "",
+                password=os.environ.get("MYSQL_PASSWORD") or "",
+                database=os.environ.get("MYSQL_DATABASE") or "",
+                cursorclass=pymysql.cursors.DictCursor,
+                connect_timeout=3,
+                read_timeout=5,
+            )
+        except Exception as exc:  # noqa: BLE001 - the card must not break the page
+            return {"live": False, "error": f"{type(exc).__name__}"}
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) AS n, MAX(created_at) AS last, "
+                    "COALESCE(SUM(created_at >= CURDATE()), 0) AS today FROM signals"
+                )
+                sig = cur.fetchone() or {}
+                cur.execute("SELECT COUNT(*) AS n FROM sources")
+                src = cur.fetchone() or {}
+                cur.execute(
+                    "SELECT job, period, status, stage, started_at, finished_at, updated_at "
+                    "FROM job_runs ORDER BY updated_at DESC LIMIT 3"
+                )
+                jobs = []
+                for row in cur.fetchall():
+                    jobs.append(
+                        {
+                            key: value.isoformat() if hasattr(value, "isoformat") else value
+                            for key, value in row.items()
+                        }
+                    )
+        except Exception as exc:  # noqa: BLE001 - same: degrade to snapshot figures
+            return {"live": False, "error": f"{type(exc).__name__}"}
+        finally:
+            conn.close()
+
+        last = sig.get("last")
+        return {
+            "live": True,
+            "signals": int(sig.get("n") or 0),
+            "signals_today": int(sig.get("today") or 0),
+            "sources": int(src.get("n") or 0),
+            "last_write": last.isoformat() if hasattr(last, "isoformat") else last,
+            "running": any(str(job.get("status")) == "running" for job in jobs),
+            "jobs": jobs,
+        }
+
     @app.get("/api/stats")
     def aggregated(group_by: str = "channel") -> dict[str, Any]:
         try:
