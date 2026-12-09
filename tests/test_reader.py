@@ -423,6 +423,7 @@ def test_extract_uses_the_source_content_selector(monkeypatch, tmp_path):
         "</body></html>"
     )
     monkeypatch.setattr(extract_mod, "fetch_html", lambda url, settings: html)
+    monkeypatch.setattr(extract_mod, "jina_blocks", lambda url, settings: [])
     monkeypatch.setattr(pdf_mod, "arxiv_pdf_url", lambda url: None)
     monkeypatch.setattr(pdf_mod, "extract_pdf_blocks", lambda *args, **kwargs: [])
 
