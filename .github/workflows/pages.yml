@@ -2,27 +2,13 @@ name: pages
 
 # Publish the workbench as a static GitHub Pages site.
 #
-# This is the stateless "newspaper" mode: every run collects from scratch,
-# builds one snapshot and deploys it. Rolling history, channel trends and the
-# weekly brief stay shallow here; run the worker on a host if you need those.
-#
-# The snapshot produced here is also the dev environment's data source: the
-# dev app serves /app/data/discovery-one.json from this deployment, so a daily
-# collection run reaches dev without a rebuild.
+# This is the stateless "newspaper" mode: a run collects from scratch, builds
+# one snapshot and deploys it. Manual only: the daily automatic collection and
+# the push trigger are off on purpose, because collecting from stale upstream
+# feeds stamped every old post as freshly published. Publish deliberately with
+# workflow_dispatch, or publish the dev workbench with pages-dev-snapshot.yml.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "web/**"
-      - "seeds/**"
-      - "sql/**"
-      - "pyproject.toml"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
-  schedule:
-    # 00:17 UTC = 08:17 Asia/Shanghai
-    - cron: "17 0 * * *"
 
 permissions:
   contents: read
