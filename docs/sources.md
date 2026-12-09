@@ -129,7 +129,27 @@ playwright install chromium
 | `config.max_items` | 单次最多写入条数，默认 60 |
 | `config.website` | 仅前端展示用的原站链接（网站首页/节目页/账号主页）；采集器忽略 |
 | `config.max_bytes` / `config.timeout` | 仅 RSS：按源覆盖全局抓取上限（播客大 feed 可设 `8388608` / `30`） |
+| `config.content_selector` | 仅 `article`：正文容器的 CSS 选择器，如 `div.post-content`；命中不到时自动回退通用规则 |
+| `config.content_remove` | 仅 `article`：在正文内额外剔除的选择器列表（最多 8 个），如 `["div.cmplz-cookiebanner"]` |
 | `enabled` | 0/1；接入 Agent 保存的源默认 0，试跑确认后再启用 |
+
+### 按源定位正文
+
+正文抽取先找 `article` / `main` / `.post-content` 等容器里纯正文段落最多的一块，再删除
+侧栏、相关阅读、Cookie 弹窗等噪声；类名只表示布局的容器（例如 WordPress 的
+`div.main.right-sidebar`，意思是"右侧有栏")不会被当成侧栏删掉。少数站点靠通用规则
+仍会抓错（杂志主题、SPA 外壳、弹窗遮住正文），这时在源配置里写：
+
+```json
+"config": {
+  "content_type": "article",
+  "content_selector": "div.post-content",
+  "content_remove": ["div.cmplz-cookiebanner", "div.off-canvas-content"]
+}
+```
+
+选择器失效（站点改版）时会自动回退通用规则，不会把正文变空。抽取规则升级后
+`signals.extract_rev` 会让旧正文在下一轮 `run` 中重新抓取。
 
 ## 3. jsonapi 配置
 

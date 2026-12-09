@@ -16,6 +16,10 @@ from ..util import truncate
 
 MAX_BLOCKS = 48
 
+# Bump when the extraction rules change enough that stored bodies must be
+# rebuilt (``ensure_view`` re-extracts rows below this revision).
+EXTRACT_REV = 2
+
 
 def _clean(text: str) -> str:
     return " ".join((text or "").split())
@@ -24,7 +28,8 @@ def _clean(text: str) -> str:
 BOILERPLATE = re.compile(
     r"(related|recommend|hot[-_]?list|ranking|rank[-_]?list|sidebar|comment|share|social|"
     r"footer|promo|advert|ads?[-_]|breadcrumb|pagination|nav[-_]?list|read[-_]?more|"
-    r"article[-_]?list|news[-_]?list)",
+    r"article[-_]?list|news[-_]?list|cookie|consent|cmplz|gdpr|off[-_]?canvas|offcanvas|"
+    r"mobile[-_]?menu|newsletter|subscribe|popup|modal|overlay)",
     re.IGNORECASE,
 )
 
@@ -43,6 +48,88 @@ def _link_ratio(el: Any) -> float:
         return 1.0
     linked = sum(len(_clean(a.get_text(" ", strip=True))) for a in el.find_all("a"))
     return linked / total
+
+
+# Where a page usually keeps its prose, most specific first. A site whose main
+# column is not matched here can still declare ``content_selector`` in its
+# source config (see ``html_to_blocks``).
+ROOT_SELECTORS = (
+    ".post-content",
+    ".entry-content",
+    ".article-body",
+    ".article-content",
+    ".story-body",
+    ".post-body",
+    "#article",
+    "article",
+    "main",
+    "[role=main]",
+    "#content",
+)
+
+ROOT_MIN_PROSE = 200
+
+
+def _prose_len(el: Any) -> int:
+    """Characters of real prose under ``el``: paragraphs that are not link lists."""
+    total = 0
+    for p in el.find_all(["p", "blockquote"]):
+        if p.find_parent("table") is not None:
+            continue
+        text = _clean(p.get_text(" ", strip=True))
+        if len(text) >= 40 and _link_ratio(p) <= 0.5:
+            total += len(text)
+    return total
+
+
+def _main_root(soup: Any) -> Any:
+    """The container that holds the article, not the first card that says <article>.
+
+    Magazine themes wrap the whole single-post column in ``div.main`` while
+    listing related stories as small ``<article>`` cards first in the markup;
+    picking the first ``<article>`` there returns a teaser, not the story.
+    """
+    best: Any = None
+    best_score = 0
+    seen: set[int] = set()
+    for selector in ROOT_SELECTORS:
+        try:
+            candidates = soup.select(selector)
+        except Exception:
+            continue
+        for el in candidates:
+            if id(el) in seen:
+                continue
+            seen.add(id(el))
+            score = _prose_len(el)
+            if score > best_score:
+                best, best_score = el, score
+    if best is not None and best_score > 0:
+        return best
+    return soup.find("article") or soup.find("main") or soup.body or soup
+
+
+def _prune_chrome(root: Any) -> None:
+    """Drop link lists, side bars and consent banners inside ``root``.
+
+    A container that holds most of the page's text is a layout wrapper (for
+    example WordPress' ``div.main.right-sidebar``: "right-sidebar" here means
+    the page *has* a side bar, not that this element *is* one), so it is never
+    removed on a class-name match alone.
+    """
+    total = len(_clean(root.get_text(" ", strip=True)))
+    keep_above = max(120, int(total * 0.35))
+    for el in list(root.find_all(True)):
+        if getattr(el, "decomposed", False):
+            continue  # removed with a parent container earlier in this pass
+        if el.name in ("html", "body", "article", "main"):
+            continue
+        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
+        if not marker or not BOILERPLATE.search(marker):
+            continue
+        if len(_clean(el.get_text(" ", strip=True))) > keep_above:
+            continue
+        el.decompose()
 
 
 _IMG_SKIP = re.compile(
@@ -109,18 +196,35 @@ def _image_block(img: Any, base: str) -> dict[str, Any] | None:
     }
 
 
-def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> list[dict[str, Any]]:
+def html_to_blocks(
+    html: str,
+    *,
+    limit: int = MAX_BLOCKS,
+    base: str = "",
+    root_selector: str = "",
+    drop_selectors: tuple[str, ...] = (),
+) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
         tag.decompose()
-    # link lists, recommendations and side bars are furniture: drop the whole container
-    for el in soup.find_all(True):
-        if not el.attrs or el.name in ("html", "body", "article", "main"):
+    root = None
+    if root_selector:
+        try:
+            root = soup.select_one(root_selector)
+        except Exception:
+            root = None
+    if root is None:
+        # link lists, recommendations and side bars are furniture: drop the
+        # whole container, but only after the article container is known, so a
+        # layout wrapper's class name ("has-sidebar") cannot remove the story
+        root = _main_root(soup)
+    _prune_chrome(root)
+    for selector in drop_selectors:
+        try:
+            for el in root.select(selector):
+                el.decompose()
+        except Exception:
             continue
-        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
-        if marker and BOILERPLATE.search(marker):
-            el.decompose()
-    root = soup.find("article") or soup.find("main") or soup.body or soup
     # arXiv/LaTeXML math: the TeX annotation is the most readable form
     for math in root.find_all("math"):
         annotation = math.find("annotation")
@@ -345,9 +449,60 @@ def fetch_html(url: str, settings: Settings) -> str | None:
     return result.text
 
 
-def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "") -> dict[str, Any] | None:
+def _selector_config(source_config: dict[str, Any] | None) -> tuple[str, tuple[str, ...]]:
+    """""content_selector" / "content_remove" from a source's config.
+
+    These are the per-source escape hatch for pages whose markup the generic
+    rules cannot locate (a magazine layout, a theme that hides the body behind
+    a cookie dialog, an SPA shell). They are plain CSS selectors so a broken
+    source can be fixed in ``seeds/*.json`` without touching code.
+    """
+    config = source_config if isinstance(source_config, dict) else {}
+    root = str(config.get("content_selector") or "").strip()
+    raw = config.get("content_remove") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    drop = tuple(str(item).strip() for item in raw if str(item).strip())[:8]
+    return root, drop
+
+
+def _article_html_blocks(
+    html: str,
+    url: str,
+    *,
+    root_selector: str,
+    drop_selectors: tuple[str, ...],
+    limit: int = MAX_BLOCKS,
+) -> list[dict[str, Any]]:
+    blocks = html_to_blocks(
+        html,
+        base=url,
+        limit=limit,
+        root_selector=root_selector,
+        drop_selectors=drop_selectors,
+    )
+    if root_selector and sum(len(block.get("text") or "") for block in blocks) < 200:
+        # the selector went stale after a redesign: the generic rules are
+        # better than an empty body, and the source stays readable
+        generic = html_to_blocks(html, base=url, limit=limit)
+        if sum(len(block.get("text") or "") for block in generic) > sum(
+            len(block.get("text") or "") for block in blocks
+        ):
+            return generic
+    return blocks
+
+
+def extract(
+    url: str,
+    settings: Settings,
+    signal_id: str = "",
+    feed_url: str = "",
+    source_config: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     """Return {blocks, via} for a public article URL, or None."""
     from .pdf import arxiv_pdf_url, extract_pdf_blocks
+
+    root_selector, drop_selectors = _selector_config(source_config)
 
     # arXiv papers: the LaTeXML HTML has real sections, MathML formulas, figures
     # and tables; the PDF is the fallback when a paper has no HTML yet
@@ -373,7 +528,16 @@ def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "
         }
 
     html = fetch_html(url, settings)
-    blocks = html_to_blocks(html, base=url) if html else []
+    blocks = (
+        _article_html_blocks(
+            html,
+            url,
+            root_selector=root_selector,
+            drop_selectors=drop_selectors,
+        )
+        if html
+        else []
+    )
     via = "html"
     if sum(len(block.get("text") or "") for block in blocks) < 300:
         # the page refused or hid the body: the source's own feed often ships it whole

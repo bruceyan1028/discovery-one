@@ -322,7 +322,7 @@ def test_extract_pending_prefetches_pages_before_writing(db, settings, monkeypat
 
     calls: list[str] = []
 
-    def fake_extract(url, settings, signal_id=None, feed_url=""):
+    def fake_extract(url, settings, signal_id=None, feed_url="", source_config=None):
         calls.append(signal_id or "")
         return {"blocks": [{"t": "p", "text": "Hello body paragraph."}], "via": "html"}
 
@@ -334,3 +334,168 @@ def test_extract_pending_prefetches_pages_before_writing(db, settings, monkeypat
     assert row["extract_status"] == "ok"
     assert "Hello body paragraph." in row["body"]
     assert row["view_meta"]
+
+
+def test_layout_wrapper_class_does_not_remove_the_article():
+    """A WordPress "right-sidebar" wrapper describes the layout, not a sidebar."""
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<html><body>"
+        '<div class="mobile-menu-container off-canvas s-dark">'
+        '<div class="spc-newsletter"><p>Get the best South African technology news delivered to your e-mail inbox every morning.</p></div>'
+        "</div>"
+        '<div class="main ts-contain cf right-sidebar">'
+        '<div class="post-content cf entry-content">'
+        "<p>At the end of November the sky fell, or so social media had it. Word spread that an AI lab had cracked encryption.</p>"
+        "<p>Encryption is not broken. It will be fine. What is not fine is the way the labs handled the claim.</p>"
+        "</div>"
+        '<div class="sidebar widget"><a>Related story one</a><a>Related story two</a></div>'
+        "</div>"
+        '<div class="cmplz-cookiebanner"><p>TechCentral uses cookies to enhance its offerings. Consenting to these technologies allows us to serve you better.</p></div>'
+        "</body></html>"
+    )
+    texts = [b.get("text") or "" for b in html_to_blocks(html)]
+    joined = " ".join(texts)
+    assert "sky fell" in joined and "Encryption is not broken" in joined
+    assert "e-mail inbox" not in joined
+    assert "cookies to enhance" not in joined
+    assert "Related story" not in joined
+
+
+def test_first_article_card_is_not_mistaken_for_the_story():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<html><body>"
+        '<article class="l-post grid-post"><h2><a>Should WhatsApp be regulated like a telco?</a></h2></article>'
+        '<article class="l-post grid-post"><h2><a>What MTN really wants from Telkom</a></h2></article>'
+        '<div class="main right-sidebar"><div class="post-content">'
+        "<p>The real story starts here and runs long enough to count as prose for the extractor.</p>"
+        "<p>A second real paragraph keeps the body above the teaser threshold used by the reader.</p>"
+        "</div></div>"
+        "</body></html>"
+    )
+    texts = [b.get("text") or "" for b in html_to_blocks(html)]
+    joined = " ".join(texts)
+    assert "real story starts here" in joined
+    assert "Should WhatsApp" not in joined
+
+
+def test_content_selector_picks_the_configured_container():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<html><body>"
+        '<div class="teaser"><p>A teaser paragraph long enough to look like prose but not the story at all.</p></div>'
+        '<div class="story"><p>The configured story paragraph is the one the reader should keep here.</p></div>'
+        '<div class="story other"><p>Another story block that the selector must not merge into the body.</p></div>'
+        "</body></html>"
+    )
+    blocks = html_to_blocks(html, root_selector="div.story")
+    joined = " ".join(b.get("text") or "" for b in blocks)
+    assert "configured story paragraph" in joined
+    assert "teaser paragraph" not in joined
+
+
+def test_content_selector_falls_back_when_it_no_longer_matches():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<html><body><article>"
+        "<p>The page was redesigned but the seed still carries the old content selector value.</p>"
+        "<p>A second paragraph keeps the generic extraction over the reader's minimum length.</p>"
+        "</article></body></html>"
+    )
+    blocks = html_to_blocks(html, root_selector="div.gone")
+    assert any("redesigned" in (b.get("text") or "") for b in blocks)
+
+
+def test_extract_uses_the_source_content_selector(monkeypatch, tmp_path):
+    from app.reader import extract as extract_mod
+    from app.reader import pdf as pdf_mod
+
+    html = (
+        "<html><body>"
+        '<div class="cookie"><p>We use cookies on this website and you should accept them to continue.</p></div>'
+        '<div class="article"><p>The body behind the cookie dialog is what the reader needs to show.</p>'
+        "<p>A second paragraph makes the selector result long enough to be kept as the body.</p></div>"
+        "</body></html>"
+    )
+    monkeypatch.setattr(extract_mod, "fetch_html", lambda url, settings: html)
+    monkeypatch.setattr(pdf_mod, "arxiv_pdf_url", lambda url: None)
+    monkeypatch.setattr(pdf_mod, "extract_pdf_blocks", lambda *args, **kwargs: [])
+
+    settings = make_settings(tmp_path)
+    got = extract_mod.extract(
+        "https://example.com/post", settings, source_config={"content_selector": "div.article"}
+    )
+    assert got is not None
+    joined = " ".join(b.get("text") or "" for b in got["blocks"])
+    assert "body behind the cookie dialog" in joined
+    assert "We use cookies" not in joined
+
+
+def test_ensure_view_reextracts_bodies_from_an_older_rule_set(db, settings, monkeypatch):
+    from app.reader import view as view_mod
+
+    now = now_ms()
+    db.insert(
+        "sources",
+        {
+            "source_id": "stale-src",
+            "name": "Stale Source",
+            "type": "rss",
+            "url": "https://example.com/feed",
+            "tier": "media",
+            "enabled": 1,
+            "license": "",
+            "notes": "",
+            "config": '{"content_type": "article", "content_selector": "div.post-content"}',
+            "last_fetched_at": now,
+            "last_status": "ok",
+            "last_error": "",
+            "created_at": now,
+            "updated_at": now,
+        },
+    )
+    db.insert(
+        "signals",
+        {
+            "signal_id": "stale-1",
+            "source_id": "stale-src",
+            "url": "https://example.com/post",
+            "url_key": "u-stale-1",
+            "dedup_key": "d-stale-1",
+            "title": "An old body",
+            "summary": "Short summary.",
+            "content_type": "article",
+            "lang": "en",
+            "regions": "",
+            "published_at": now,
+            "fetched_at": now,
+            "topics": "[]",
+            "entities": "[]",
+            "evidence": "[]",
+            "relevance": 0.9,
+            "analysis": "{}",
+            "body": '[{"t": "p", "text": "Cookie banner only."}]',
+            "view_meta": '{"kind": "essay", "blocks": []}',
+            "extract_status": "ok",
+            "extracted_at": now,
+        },
+    )
+    seen: dict[str, object] = {}
+
+    def fake_extract(url, settings, signal_id=None, feed_url="", source_config=None):
+        seen["config"] = source_config
+        return {"blocks": [{"t": "p", "text": "Fresh body paragraph from the selector."}], "via": "html"}
+
+    monkeypatch.setattr(view_mod, "extract", fake_extract)
+    view = view_mod.ensure_view(db, settings, "stale-1")
+    assert seen["config"] == {"content_type": "article", "content_selector": "div.post-content"}
+    assert view is not None
+    assert any("Fresh body paragraph" in (b.get("text") or "") for b in view["blocks"])
+    row = db.query_one("SELECT body, extract_rev FROM signals WHERE signal_id='stale-1'")
+    assert row["extract_rev"] == view_mod.EXTRACT_REV
+    assert "Fresh body paragraph" in row["body"]

@@ -240,6 +240,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
+      "content_selector": "div.post-content",
       "logo": "logos/sources/techcentral-co-za-feed.png"
     }
   },

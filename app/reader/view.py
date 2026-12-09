@@ -12,7 +12,7 @@ from ..papers import FLOOR as PAPER_FLOOR
 from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..snapshot import CATS, _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, map_concurrent, now_ms, truncate
-from .extract import extract, summary_blocks
+from .extract import EXTRACT_REV, extract, summary_blocks
 from .platforms import body_policy, clean_summary
 
 VIEW_KINDS = {
@@ -383,18 +383,21 @@ def ensure_view(
     row = _row_with_source(db, signal_id)
     if not row:
         return None
-    if not force and row.get("view_meta"):
+
+    source = _source_of(row)
+    cat = _cat_for(source, row.get("content_type") or "article")
+    config = source.get("config") if isinstance(source.get("config"), dict) else {}
+    blocks = load_json(row.get("body"), [])
+    stale = int(row.get("extract_rev") or 0) < EXTRACT_REV
+    if not force and row.get("view_meta") and not stale:
         cached = load_json(row.get("view_meta"), {})
         if isinstance(cached, dict) and cached.get("kind"):
             return cached
 
-    source = _source_of(row)
-    cat = _cat_for(source, row.get("content_type") or "article")
-    blocks = load_json(row.get("body"), [])
-    if not isinstance(blocks, list) or not blocks:
-        # videos, podcasts, posts and HN threads have no article page to pull:
-        # their own summary is the body
-        if settings.demo_mode or not row.get("url") or cat in {"video", "podcast", "x", "xhs", "hn"}:
+    summary_kind = cat in {"video", "podcast", "x", "xhs", "hn"}
+    summary_only = settings.demo_mode or not row.get("url") or summary_kind
+    if not blocks or (stale and not summary_only):
+        if summary_only:
             blocks = summary_blocks(row.get("summary") or "")
             status = "summary"
         else:
@@ -402,7 +405,11 @@ def ensure_view(
                 got = prefetched[signal_id]
             else:
                 got = extract(
-                    str(row.get("url") or ""), settings, signal_id=signal_id, feed_url=str(source.get("url") or "")
+                    str(row.get("url") or ""),
+                    settings,
+                    signal_id=signal_id,
+                    feed_url=str(source.get("url") or ""),
+                    source_config=config,
                 )
             blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
             status = "ok" if got else "summary"
@@ -413,8 +420,13 @@ def ensure_view(
                 "body": json.dumps(blocks, ensure_ascii=False),
                 "extract_status": status,
                 "extracted_at": now_ms(),
+                "extract_rev": EXTRACT_REV,
             },
         )
+    elif stale:
+        # a body that needs no refetch (demo, platform kinds) still records the
+        # revision, otherwise it would be reconsidered on every run
+        db.update("signals", {"signal_id": signal_id}, {"extract_rev": EXTRACT_REV})
 
     # paper bodies stay in English (academic text); other kinds get translated
     if translate and not settings.demo_mode and cat != "paper":
@@ -481,13 +493,14 @@ def extract_pending(
 ) -> dict[str, Any]:
     since = now_ms() - days * 86400000
     rows = db.query(
-        "SELECT s.signal_id, s.source_id, s.content_type, s.relevance, "
+        "SELECT s.signal_id, s.source_id, s.content_type, s.relevance, s.extract_rev, "
         "src.name AS src_name, src.type AS src_type, src.config AS src_config "
         "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
         "WHERE s.published_at >= ? "
-        "AND (s.extract_status IS NULL OR s.extract_status = '' OR s.extract_status = 'failed') "
+        "AND (s.extract_status IS NULL OR s.extract_status = '' OR s.extract_status = 'failed' "
+        "OR s.extract_rev IS NULL OR s.extract_rev < ?) "
         "ORDER BY s.published_at DESC",
-        (since,),
+        (since, EXTRACT_REV),
     )
     picked = _pick_pending(rows, limit)
     # page fetches are network-bound: run them concurrently first, then write
@@ -499,7 +512,7 @@ def extract_pending(
         detail = {
             row["signal_id"]: row
             for row in db.query(
-                "SELECT s.signal_id, s.source_id, s.url, s.body, s.content_type, "
+                "SELECT s.signal_id, s.source_id, s.url, s.body, s.content_type, s.extract_rev, "
                 "src.type AS src_type, src.url AS src_url, src.config AS src_config "
                 "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
                 f"WHERE s.signal_id IN ({marks})",
@@ -511,7 +524,7 @@ def extract_pending(
             if not row or settings.demo_mode or not row.get("url"):
                 continue
             body = load_json(row.get("body"), [])
-            if isinstance(body, list) and body:
+            if isinstance(body, list) and body and int(row.get("extract_rev") or 0) >= EXTRACT_REV:
                 continue
             source = {
                 "source_id": row.get("source_id") or "",
@@ -522,9 +535,15 @@ def extract_pending(
             cat = _cat_for(source, row.get("content_type") or "article")
             if cat in {"video", "podcast", "x", "xhs", "hn"}:
                 continue
-            jobs.append((signal_id, str(row["url"]), str(source.get("url") or "")))
+            jobs.append((signal_id, str(row["url"]), str(source.get("url") or ""), source.get("config") or {}))
         fetched_blocks = map_concurrent(
-            lambda job: extract(job[1], settings, signal_id=job[0], feed_url=job[2]),
+            lambda job: extract(
+                job[1],
+                settings,
+                signal_id=job[0],
+                feed_url=job[2],
+                source_config=job[3],
+            ),
             jobs,
             settings.reader_concurrency,
         )
