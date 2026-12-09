@@ -18,7 +18,7 @@ MAX_BLOCKS = 48
 
 # Bump when the extraction rules change enough that stored bodies must be
 # rebuilt (``ensure_view`` re-extracts rows below this revision).
-EXTRACT_REV = 3
+EXTRACT_REV = 4
 
 _INLINE_TAGS = {
     "br", "span", "a", "strong", "em", "b", "i", "code", "u", "small",
@@ -42,7 +42,9 @@ BOILERPLATE = re.compile(
 NOISE = re.compile(
     r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
     r"点击(阅读|查看)原文|扫码关注|长按识别|thank you for visiting nature\.com|"
-    r"browser version with limited support|enable javascript)",
+    r"browser version with limited support|enable javascript|"
+    r"official websites use \.gov|secure \.gov websites use https|"
+    r"share sensitive information only on official|here's how you know)",
     re.IGNORECASE,
 )
 

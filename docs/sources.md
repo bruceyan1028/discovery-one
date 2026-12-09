@@ -182,10 +182,16 @@ playwright install chromium
   "summary_selector": "p",
   "published_selector": "time",
   "published_attr": "datetime",
+  "link_path_include": ["/news/20\\d\\d/"],
+  "link_path_exclude": ["/tag/"],
   "content_type": "article",
   "max_items": 40
 }
 ```
+
+- `link_path_include` / `link_path_exclude` 是作用于链接路径的正则（字符串或列表），用来把分类页、标签页、导航链接从文章链接里分出来。
+- 卡片本身就是 `<a>`（如图片瓦片网格）时，`item_selector` 可直接选 `<a>`，`link_selector` 保留 `a` 即可，采集器会用节点自身的 href。
+- 卡片标题常见的前后日期（`Dec 8, 2026 …`）会被自动去掉。
 
 内置 `list_parser` 目前支持智谱研究页（`zhipu_research`，读取 Next.js 序列化数据）；Qwen 的 `/research` 已不暴露列表，使用其官方博客 RSS 作为替代 URL。
 只保存列表页上的标题、摘要和链接，**不抓取条目正文**。如果站点改版，选择器会失效；

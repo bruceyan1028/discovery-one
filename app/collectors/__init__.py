@@ -74,6 +74,7 @@ def collect(source: dict[str, Any], settings: Settings) -> list[RawItem]:
 
 def clean_items(items: list[RawItem], max_items: int) -> list[RawItem]:
     cleaned: list[RawItem] = []
+    seen: set[str] = set()
     for item in items:
         title = (item.title or "").strip()
         url = (item.url or "").strip()
@@ -81,6 +82,10 @@ def clean_items(items: list[RawItem], max_items: int) -> list[RawItem]:
             continue
         if url and not (url.startswith("http://") or url.startswith("https://")):
             url = ""
+        if url and url in seen:
+            continue  # the same card often links its title, image and a "Read more"
+        if url:
+            seen.add(url)
         cleaned.append(
             RawItem(
                 title=title,

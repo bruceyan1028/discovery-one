@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup
 
@@ -73,6 +73,23 @@ def _zhipu_items(html: str, base_url: str, config: dict[str, Any], *, news: bool
     return items[:max_items]
 
 
+_DATE_LEAD = re.compile(
+    r"^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})\s*[·|–—-]?\s*"
+)
+_DATE_TAIL = re.compile(
+    r"\s*[·|–—-]?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})$"
+)
+
+
+def _clean_title(title: str) -> str:
+    """Card titles often carry the publish date and decorative arrows."""
+    value = " ".join((title or "").split())
+    for _ in range(2):
+        value = _DATE_LEAD.sub("", value).strip()
+        value = _DATE_TAIL.sub("", value).strip()
+    return re.sub(r"^[→›«»:：|·\s]+|[→›«»:：|·\s]+$", "", value).strip()
+
+
 def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[RawItem]:
     list_parser = str(config.get("list_parser") or "").strip().lower()
     if list_parser in {"zhipu_research", "zhipu_news"}:
@@ -92,14 +109,32 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
     items: list[RawItem] = []
     for node in soup.select(item_selector):
         link_node = node.select_one(link_selector)
+        if link_node is None and node.name == "a" and node.get("href"):
+            # the card itself is the anchor (e.g. a grid of <a> tiles)
+            link_node = node
         if link_node is None:
             continue
         href = (link_node.get("href") or "").strip()
         if not href:
             continue
+        # regex path filters separate article links from category/nav links in
+        # a list that mixes both; a bare string is one pattern, not characters
+        def _patterns(key: str) -> list[str]:
+            raw = config.get(key) or []
+            if isinstance(raw, str):
+                raw = [raw]
+            return [str(pattern) for pattern in raw if str(pattern)]
+
+        path = urlsplit(href).path
+        include = _patterns("link_path_include")
+        exclude = _patterns("link_path_exclude")
+        if include and not any(re.search(pattern, path) for pattern in include):
+            continue
+        if exclude and any(re.search(pattern, path) for pattern in exclude):
+            continue
         title_node = node.select_one(title_selector) or link_node
-        title = title_node.get_text(" ", strip=True)
-        if not title:
+        title = _clean_title(title_node.get_text(" ", strip=True))
+        if not title or len(title) < 4:
             continue
         summary = ""
         if summary_selector:

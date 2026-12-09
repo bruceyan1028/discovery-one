@@ -742,29 +742,39 @@
   {
     "source_id": "techweb-com-cn",
     "name": "TechWeb",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.techweb.com.cn/",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 327 条 / 累计 327 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 327 条 / 累计 327 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/techweb-com-cn.ico"
+      "logo": "logos/sources/techweb-com-cn.ico",
+      "item_selector": "a[href*='.shtml']",
+      "link_selector": "a",
+      "link_path_include": [
+        "^/[a-z]+/\\d{4}-\\d{2}-\\d{2}/"
+      ]
     }
   },
   {
     "source_id": "legaldaily-com-cn",
     "name": "法治日报",
-    "type": "jina",
+    "type": "html_list",
     "url": "http://www.legaldaily.com.cn/",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 299 条 / 累计 299 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 299 条 / 累计 299 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/legaldaily-com-cn.ico"
+      "logo": "logos/sources/legaldaily-com-cn.ico",
+      "item_selector": "a[href*='content/']",
+      "link_selector": "a",
+      "link_path_include": [
+        "/content/\\d{4}-\\d{2}/"
+      ]
     }
   },
   {
@@ -861,15 +871,18 @@
   {
     "source_id": "harvey-ai-blog",
     "name": "Harvey",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.harvey.ai/blog",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 27 条 / 累计 27 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 27 条 / 累计 27 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/harvey-ai-blog.png"
+      "logo": "logos/sources/harvey-ai-blog.png",
+      "item_selector": "a[href^='/blog/']",
+      "link_selector": "a",
+      "title_selector": "h3, h2, h4"
     }
   },
   {
@@ -889,29 +902,36 @@
   {
     "source_id": "legora-com-newsroom",
     "name": "Legora",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://legora.com/newsroom",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 16 条 / 累计 16 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 16 条 / 累计 16 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/legora-com-newsroom.png"
+      "logo": "logos/sources/legora-com-newsroom.png",
+      "item_selector": "a[href*='/newsroom/']",
+      "link_selector": "a"
     }
   },
   {
     "source_id": "autoclaw-z-ai-blog",
     "name": "AutoClaw（智谱）",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://autoclaw.z.ai/blog/",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 10 条 / 累计 10 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 10 条 / 累计 10 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/autoclaw-z-ai-blog.png"
+      "logo": "logos/sources/autoclaw-z-ai-blog.png",
+      "item_selector": "a[href^='/en/blog/']",
+      "link_selector": "a",
+      "link_path_include": [
+        "^/en/blog/[^/]+/[^/]+/?$"
+      ]
     }
   },
   {
@@ -945,47 +965,54 @@
   {
     "source_id": "epoch-compute",
     "name": "Epoch AI Compute Data",
-    "type": "jina",
-    "url": "https://epoch.ai/latest",
+    "type": "rss",
+    "url": "https://epoch.ai/atom.xml",
     "tier": "industry",
     "license": "terms-review-required",
-    "notes": "生产源 · 算力芯片云 · 近30天 9 条 / 累计 20 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 算力芯片云 · 近30天 9 条 / 累计 20 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "link_path_include": "/gradient-updates/|/publications/|/data-insights/",
       "logo": "logos/sources/epoch-compute.svg"
     }
   },
   {
     "source_id": "stanford-hai",
     "name": "Stanford HAI News",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://hai.stanford.edu/news",
     "tier": "research",
     "license": "terms-review-required",
-    "notes": "生产源 · 技术研究开源 · 近30天 7 条 / 累计 9 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 技术研究开源 · 近30天 7 条 / 累计 9 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
       "link_path_include": [
         "^/news/"
       ],
-      "logo": "logos/sources/stanford-hai.ico"
+      "logo": "logos/sources/stanford-hai.ico",
+      "item_selector": "[class*=ContentCard_root]",
+      "link_selector": "a",
+      "title_selector": "h3, h4, h5"
     }
   },
   {
     "source_id": "english-mst-gov-vn",
     "name": "Vietnam MIC (EN)",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://english.mst.gov.vn/",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 4 条 / 累计 4 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 4 条 / 累计 4 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/english-mst-gov-vn.png"
+      "logo": "logos/sources/english-mst-gov-vn.png",
+      "item_selector": "a[href$='.htm']",
+      "link_selector": "a",
+      "link_path_include": [
+        "^/[a-z0-9-]+-\\d{15,}\\.htm$"
+      ]
     }
   },
   {
@@ -1005,14 +1032,18 @@
   {
     "source_id": "lab-berkeley-rdi",
     "name": "Berkeley RDI",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://rdi.berkeley.edu/blog",
     "tier": "research",
     "license": "terms-review-required",
-    "notes": "生产源 · 技术研究开源 · 近30天 2 条 / 累计 2 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 技术研究开源 · 近30天 2 条 / 累计 2 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
-      "max_items": 30
+      "max_items": 30,
+      "item_selector": "div.grid a[href^='/blog/']",
+      "link_selector": "a",
+      "title_selector": "h3",
+      "published_selector": "p"
     }
   },
   {
@@ -1049,48 +1080,54 @@
   {
     "source_id": "artificial-analysis",
     "name": "Artificial Analysis",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://artificialanalysis.ai/articles",
     "tier": "research",
     "license": "terms-review-required",
-    "notes": "生产源 · 模型评测基准 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 模型评测基准 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
       "link_path_include": "/articles/",
       "link_path_exclude": "_next/static|/login",
-      "logo": "logos/sources/artificial-analysis.ico"
+      "logo": "logos/sources/artificial-analysis.ico",
+      "item_selector": "a[href^='/articles/']",
+      "link_selector": "a"
     }
   },
   {
     "source_id": "benedict-evans",
     "name": "Benedict Evans",
-    "type": "jina",
-    "url": "https://www.ben-evans.com/essays",
+    "type": "html_list",
+    "url": "https://www.ben-evans.com/",
     "tier": "community",
     "license": "terms-review-required",
-    "notes": "生产源 · 其他 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 其他 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
       "link_path_include": [
-        "^/essays"
+        "^/benedictevans/\\d{4}/"
       ],
-      "logo": "logos/sources/benedict-evans.svg"
+      "logo": "logos/sources/benedict-evans.svg",
+      "item_selector": "a[href^='/benedictevans/']",
+      "link_selector": "a"
     }
   },
   {
     "source_id": "minimax-ai",
     "name": "MiniMax News",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.minimax.io/news",
     "tier": "official",
     "license": "terms-review-required",
-    "notes": "生产源 · 前沿模型公司 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 前沿模型公司 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/minimax-ai.png"
+      "logo": "logos/sources/minimax-ai.png",
+      "item_selector": "a[href^='/news/']",
+      "link_selector": "a"
     }
   },
   {
@@ -1140,33 +1177,39 @@
   {
     "source_id": "lab-caltech-cms",
     "name": "Caltech CMS AI",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.cms.caltech.edu/",
     "tier": "research",
     "license": "terms-review-required",
-    "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 技术研究开源 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/lab-caltech-cms.png"
+      "logo": "logos/sources/lab-caltech-cms.png",
+      "item_selector": "a[href*='/news/']",
+      "link_selector": "a",
+      "link_path_include": [
+        "^/news-events/news/"
+      ]
     }
   },
   {
     "source_id": "nist-caisi",
     "name": "NIST CAISI News",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.nist.gov/news-events/news-updates/tag/2810121",
     "tier": "policy",
     "license": "terms-review-required",
-    "notes": "生产源 · 政策监管地缘 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 政策监管地缘 · 近30天 0 条 / 累计 0 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "policy",
       "max_items": 12,
       "link_path_include": [
-        "^/news-events/news/",
-        "^/news-events/news-updates/"
+        "^/news-events/news/\\d{4}/"
       ],
-      "logo": "logos/sources/nist-caisi.svg"
+      "logo": "logos/sources/nist-caisi.svg",
+      "item_selector": "a[href*='/news-events/news/']",
+      "link_selector": "a"
     }
   },
   {
