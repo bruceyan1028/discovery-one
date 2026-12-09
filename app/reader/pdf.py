@@ -15,12 +15,17 @@ from __future__ import annotations
 
 import io
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
 from ..config import Settings
 from ..fetch import FetchError, safe_get
 from ..util import truncate
+
+# PDFium (pypdfium2) is not thread-safe, and ``extract_pending`` runs page
+# extraction on several threads; two renders at once segfault the process.
+_PDFIUM_LOCK = threading.Lock()
 
 ARXIV = re.compile(r"^https?://(?:www\.)?arxiv\.org/(?:abs|pdf)/([^?#]+?)(?:v\d+)?(?:\.pdf)?/?$", re.IGNORECASE)
 SECTION = re.compile(
@@ -150,16 +155,17 @@ def _crop(pdf_bytes: bytes, page_index: int, box: tuple[float, float, float, flo
     try:
         import pypdfium2 as pdfium
 
-        pdf = pdfium.PdfDocument(io.BytesIO(pdf_bytes))
-        page = pdf[page_index]
-        height = page.get_height()
-        left, top, right, bottom = box
-        crop = (left, height - bottom, right, height - top)  # pdfium wants bottom-left origin
-        bitmap = page.render(scale=PAGE_SCALE, crop=crop)
-        image = bitmap.to_pil()
-        out.parent.mkdir(parents=True, exist_ok=True)
-        image.save(out)
-        return image.width >= 80 and image.height >= 60
+        with _PDFIUM_LOCK:
+            pdf = pdfium.PdfDocument(io.BytesIO(pdf_bytes))
+            page = pdf[page_index]
+            height = page.get_height()
+            left, top, right, bottom = box
+            crop = (left, height - bottom, right, height - top)  # pdfium wants bottom-left origin
+            bitmap = page.render(scale=PAGE_SCALE, crop=crop)
+            image = bitmap.to_pil()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            image.save(out)
+            return image.width >= 80 and image.height >= 60
     except Exception:
         return False
 

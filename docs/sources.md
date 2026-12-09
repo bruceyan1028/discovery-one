@@ -168,7 +168,27 @@ playwright install chromium
 | `config.max_items` | 单次最多写入条数，默认 60 |
 | `config.website` | 仅前端展示用的原站链接（网站首页/节目页/账号主页）；采集器忽略 |
 | `config.max_bytes` / `config.timeout` | 仅 RSS：按源覆盖全局抓取上限（播客大 feed 可设 `8388608` / `30`） |
+| `config.content_selector` | 仅 `article`：正文容器的 CSS 选择器，如 `div.post-content`；命中不到时自动回退通用规则 |
+| `config.content_remove` | 仅 `article`：在正文内额外剔除的选择器列表（最多 8 个），如 `["div.cmplz-cookiebanner"]` |
 | `enabled` | 0/1；接入 Agent 保存的源默认 0，试跑确认后再启用 |
+
+### 按源定位正文
+
+正文抽取先找 `article` / `main` / `.post-content` 等容器里纯正文段落最多的一块，再删除
+侧栏、相关阅读、Cookie 弹窗等噪声；类名只表示布局的容器（例如 WordPress 的
+`div.main.right-sidebar`，意思是"右侧有栏")不会被当成侧栏删掉。少数站点靠通用规则
+仍会抓错（杂志主题、SPA 外壳、弹窗遮住正文），这时在源配置里写：
+
+```json
+"config": {
+  "content_type": "article",
+  "content_selector": "div.post-content",
+  "content_remove": ["div.cmplz-cookiebanner", "div.off-canvas-content"]
+}
+```
+
+选择器失效（站点改版）时会自动回退通用规则，不会把正文变空。抽取规则升级后
+`signals.extract_rev` 会让旧正文在下一轮 `run` 中重新抓取。
 
 ## 3. jsonapi 配置
 
@@ -201,10 +221,16 @@ playwright install chromium
   "summary_selector": "p",
   "published_selector": "time",
   "published_attr": "datetime",
+  "link_path_include": ["/news/20\\d\\d/"],
+  "link_path_exclude": ["/tag/"],
   "content_type": "article",
   "max_items": 40
 }
 ```
+
+- `link_path_include` / `link_path_exclude` 是作用于链接路径的正则（字符串或列表），用来把分类页、标签页、导航链接从文章链接里分出来。
+- 卡片本身就是 `<a>`（如图片瓦片网格）时，`item_selector` 可直接选 `<a>`，`link_selector` 保留 `a` 即可，采集器会用节点自身的 href。
+- 卡片标题常见的前后日期（`Dec 8, 2026 …`）会被自动去掉。
 
 内置 `list_parser` 目前支持智谱研究页（`zhipu_research`，读取 Next.js 序列化数据）；Qwen 的 `/research` 已不暴露列表，使用其官方博客 RSS 作为替代 URL。
 只保存列表页上的标题、摘要和链接，**不抓取条目正文**。如果站点改版，选择器会失效；

@@ -2,7 +2,9 @@
 
 The reader renders whatever ``text_zh`` the blocks carry, so translation never
 waits on a user click; paragraphs already Chinese (or already translated) are
-left alone, and any model failure just leaves the original text.
+left alone, and any model failure just leaves the original text. The model is
+preferred when its budget allows it; the rest falls back to Google Translate so
+a stateless daily build still ships a translated page.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .. import llm
+from .. import gtranslate, llm
 from ..config import Settings
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
@@ -26,6 +28,18 @@ def needs_zh(text: str) -> bool:
     if not letters:
         return False
     return len(CJK.findall(text)) / len(letters) < 0.3
+
+
+def untranslated(blocks: list[dict[str, Any]]) -> list[int]:
+    """Indexes of foreign text blocks that carry no Chinese yet."""
+    return [
+        index
+        for index, block in enumerate(blocks)
+        if block.get("t") in TRANSLATABLE
+        and str(block.get("text") or "").strip()
+        and not str(block.get("text_zh") or "").strip()
+        and needs_zh(str(block.get("text") or ""))
+    ]
 
 
 def _batches(indexes: list[int], blocks: list[dict[str, Any]]) -> list[list[int]]:
@@ -44,22 +58,7 @@ def _batches(indexes: list[int], blocks: list[dict[str, Any]]) -> list[list[int]
     return out
 
 
-def translate_blocks(blocks: list[dict[str, Any]], settings: Settings) -> bool:
-    """Fill ``text_zh`` on every foreign paragraph; True when something changed."""
-    eff = effective_model(settings)
-    if not eff["enabled"]:
-        return False
-    todo = [
-        i
-        for i, block in enumerate(blocks)
-        if block.get("t") in TRANSLATABLE
-        and str(block.get("text") or "").strip()
-        and not str(block.get("text_zh") or "").strip()
-        and needs_zh(str(block.get("text") or ""))
-    ]
-    if not todo:
-        return False
-
+def _translate_with_model(blocks: list[dict[str, Any]], indexes: list[int], settings: Settings) -> None:
     def _one_batch(batch: list[int]) -> tuple[list[int], dict[str, Any]]:
         lines = [f'{n}. {str(blocks[i].get("text") or "")[:1200]}' for n, i in enumerate(batch)]
         messages = [
@@ -75,7 +74,7 @@ def translate_blocks(blocks: list[dict[str, Any]], settings: Settings) -> bool:
             {"role": "user", "content": "\n".join(lines)},
         ]
         parsed = None
-        for model_name in model_choices(settings) or [eff["model"]]:
+        for model_name in model_choices(settings) or [effective_model(settings)["model"]]:
             parsed = llm.complete_json(
                 messages, settings, temperature=0, max_tokens=3000, timeout=90, model=model_name
             )
@@ -84,12 +83,41 @@ def translate_blocks(blocks: list[dict[str, Any]], settings: Settings) -> bool:
         raw = (parsed or {}).get("translations")
         return batch, raw if isinstance(raw, dict) else {}
 
-    # batches are independent network calls; the blocks are written back here
-    changed = False
-    for batch, raw in map_concurrent(_one_batch, _batches(todo, blocks), settings.llm_concurrency):
+    for batch, raw in map_concurrent(_one_batch, _batches(indexes, blocks), settings.llm_concurrency):
         for n, idx in enumerate(batch):
             zh = str(raw.get(str(n)) or "").strip()
             if zh:
                 blocks[idx]["text_zh"] = zh[:2000]
+
+
+def translate_blocks(
+    blocks: list[dict[str, Any]],
+    settings: Settings,
+    *,
+    use_llm: bool = True,
+) -> bool:
+    """Fill ``text_zh`` on every foreign paragraph; True when something changed.
+
+    ``use_llm`` lets the caller spend its bounded model budget on the first
+    views of a run; anything the model does not cover goes through Google
+    Translate, so coverage no longer depends on that budget.
+    """
+    todo = untranslated(blocks)
+    if not todo:
+        return False
+    changed = False
+
+    if use_llm and effective_model(settings)["enabled"]:
+        _translate_with_model(blocks, todo, settings)
+        if any(str(blocks[index].get("text_zh") or "").strip() for index in todo):
+            changed = True
+        todo = [index for index in todo if not str(blocks[index].get("text_zh") or "").strip()]
+
+    if todo and getattr(settings, "google_translate", True):
+        translated = gtranslate.translate_texts([str(blocks[index].get("text") or "") for index in todo])
+        for index, zh in zip(todo, translated, strict=False):
+            if zh:
+                blocks[index]["text_zh"] = zh[:2000]
                 changed = True
+
     return changed

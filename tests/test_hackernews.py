@@ -90,10 +90,10 @@ def test_collect_hackernews_fetches_lists_and_stories(monkeypatch, settings):
         "https://hacker-news.firebaseio.com/v0/topstories.json": [1, 2],
         "https://hacker-news.firebaseio.com/v0/showstories.json": [2, 3],
         "https://hacker-news.firebaseio.com/v0/item/1.json": _story(
-            id=1, time=now - 3600, title="An LLM inference benchmark"
+            id=1, time=now - 3600, title="An LLM inference benchmark", url="https://example.com/bench"
         ),
         "https://hacker-news.firebaseio.com/v0/item/2.json": _story(
-            id=2, time=now - 3600, title="Show HN: agent toolkit"
+            id=2, time=now - 3600, title="Show HN: agent toolkit", url="https://example.com/toolkit"
         ),
         "https://hacker-news.firebaseio.com/v0/item/3.json": None,
     }

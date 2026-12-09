@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS signals (
   body TEXT,
   view_meta TEXT,
   extract_status VARCHAR(20),
-  extracted_at BIGINT
+  extracted_at BIGINT,
+  extract_rev INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS channels (

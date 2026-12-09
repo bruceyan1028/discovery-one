@@ -14,3 +14,13 @@ regexes = [
   '''sk-test-1234567890abcdef''',
   '''sk-secret-123456789''',
 ]
+
+[[allowlists]]
+# Vite inlines hashed CSS-module class names ("_keyRow_15kvy_360") into the
+# generated bundle; generic-api-key reads the "key" segment as a credential.
+# Built output is generated from web/ (which is scanned), so scanning the
+# published bundle in history only produces this false positive.
+description = "generated front-end bundles"
+paths = [
+  '''site/app/assets/.*\.js''',
+]

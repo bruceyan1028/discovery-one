@@ -1,0 +1,69 @@
+name: pages-dev-snapshot
+
+# Publish the current dev workbench to GitHub Pages as a one-shot snapshot.
+#
+# The dev environment (https://discovery-one-dev.modelbest.co) is the source
+# of truth for the front end. Its API exposes a read-only /site-manifest that
+# lists every built file, so this job copies the exact static site instead of
+# crawling links (lazily loaded chunks and fonts would be missed).
+#
+# The dev host only resolves on the internal network, so this runs on the
+# repository's self-hosted macOS runner. The daily pages.yml collection stays
+# independent; this workflow is manual-only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: [self-hosted, macOS, ARM64, discovery-one]
+    env:
+      DEV_SITE: https://discovery-one-dev.modelbest.co
+    steps:
+      - name: Download the dev workbench
+        run: |
+          set -euo pipefail
+          rm -rf site manifest.json
+          mkdir -p site
+          curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/site-manifest" -o manifest.json
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+
+          base = os.environ["DEV_SITE"]
+          with open("manifest.json", encoding="utf-8") as fh:
+              files = json.load(fh)["files"]
+          if not files:
+              raise SystemExit("empty manifest")
+          for rel in files:
+              parts = pathlib.PurePosixPath(rel).parts
+              if rel.startswith("/") or ".." in parts:
+                  raise SystemExit(f"unsafe path: {rel}")
+              dest = pathlib.Path("site", rel)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              with urllib.request.urlopen(f"{base}/app/{rel}", timeout=120) as src:
+                  dest.write_bytes(src.read())
+          print(f"mirrored {len(files)} files")
+          PY
+          test -s site/index.html
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: mirror
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

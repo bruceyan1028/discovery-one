@@ -16,6 +16,15 @@ from ..util import truncate
 
 MAX_BLOCKS = 48
 
+# Bump when the extraction rules change enough that stored bodies must be
+# rebuilt (``ensure_view`` re-extracts rows below this revision).
+EXTRACT_REV = 4
+
+_INLINE_TAGS = {
+    "br", "span", "a", "strong", "em", "b", "i", "code", "u", "small",
+    "mark", "sup", "sub", "font", "picture", "img", "time", "abbr",
+}
+
 
 def _clean(text: str) -> str:
     return " ".join((text or "").split())
@@ -24,7 +33,8 @@ def _clean(text: str) -> str:
 BOILERPLATE = re.compile(
     r"(related|recommend|hot[-_]?list|ranking|rank[-_]?list|sidebar|comment|share|social|"
     r"footer|promo|advert|ads?[-_]|breadcrumb|pagination|nav[-_]?list|read[-_]?more|"
-    r"article[-_]?list|news[-_]?list)",
+    r"article[-_]?list|news[-_]?list|cookie|consent|cmplz|gdpr|off[-_]?canvas|offcanvas|"
+    r"mobile[-_]?menu|newsletter|subscribe|popup|modal|overlay)",
     re.IGNORECASE,
 )
 
@@ -32,7 +42,32 @@ BOILERPLATE = re.compile(
 NOISE = re.compile(
     r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
     r"点击(阅读|查看)原文|扫码关注|长按识别|thank you for visiting nature\.com|"
-    r"browser version with limited support|enable javascript)",
+    r"browser version with limited support|enable javascript|"
+    r"official websites use \.gov|secure \.gov websites use https|"
+    r"share sensitive information only on official|here's how you know)",
+    re.IGNORECASE,
+)
+
+# Datelines and bylines are site furniture that repeats on every article of a
+# source; left in, two stories of the same outlet open with the same paragraph.
+# Only short blocks are considered, and each alternative needs a date or a
+# name, so ordinary prose ("By 2026, …", "Published research shows …") stays.
+BYLINE = re.compile(
+    r"^(?:"
+    r"(?:posted|published|updated)\s*(?:on)?\s*:?\s*\D{0,20}\d{1,2}.{0,50}"
+    r"|(?:发布于|发表时间|更新时间)\s*[:：]?\s*.{0,50}"
+    r"|by\s+[A-Z][\w.'’-]+(?:\s+[A-Z][\w.'’-]+){0,4}(?:[,，].{0,80})?"
+    r"|.{1,40}\d{4}\s*[|·•–—]\s*(?:by|By)\s+\S.{0,40}"
+    r"|\d{1,2}\s+\S+\s+\d{4}(?:\s*[|·•–—].*)?"
+    r"|\d{4}-\d{1,2}-\d{1,2}(?:\s+\d{1,2}:\d{2})?(?:\s*[|·•–—].*)?"
+    r")$",
+    re.IGNORECASE,
+)
+
+# "Photo: FIDE / Michal Walusza" and its equivalents sit above the body
+CREDIT = re.compile(
+    r"^(?:photo|image|illustration|credit|photo credit|image credit|"
+    r"图(?:片|源)?|图片来源|摄影)\s*[:：/–—|-].{0,70}$",
     re.IGNORECASE,
 )
 
@@ -43,6 +78,88 @@ def _link_ratio(el: Any) -> float:
         return 1.0
     linked = sum(len(_clean(a.get_text(" ", strip=True))) for a in el.find_all("a"))
     return linked / total
+
+
+# Where a page usually keeps its prose, most specific first. A site whose main
+# column is not matched here can still declare ``content_selector`` in its
+# source config (see ``html_to_blocks``).
+ROOT_SELECTORS = (
+    ".post-content",
+    ".entry-content",
+    ".article-body",
+    ".article-content",
+    ".story-body",
+    ".post-body",
+    "#article",
+    "article",
+    "main",
+    "[role=main]",
+    "#content",
+)
+
+ROOT_MIN_PROSE = 200
+
+
+def _prose_len(el: Any) -> int:
+    """Characters of real prose under ``el``: paragraphs that are not link lists."""
+    total = 0
+    for p in el.find_all(["p", "blockquote"]):
+        if p.find_parent("table") is not None:
+            continue
+        text = _clean(p.get_text(" ", strip=True))
+        if len(text) >= 40 and _link_ratio(p) <= 0.5:
+            total += len(text)
+    return total
+
+
+def _main_root(soup: Any) -> Any:
+    """The container that holds the article, not the first card that says <article>.
+
+    Magazine themes wrap the whole single-post column in ``div.main`` while
+    listing related stories as small ``<article>`` cards first in the markup;
+    picking the first ``<article>`` there returns a teaser, not the story.
+    """
+    best: Any = None
+    best_score = 0
+    seen: set[int] = set()
+    for selector in ROOT_SELECTORS:
+        try:
+            candidates = soup.select(selector)
+        except Exception:
+            continue
+        for el in candidates:
+            if id(el) in seen:
+                continue
+            seen.add(id(el))
+            score = _prose_len(el)
+            if score > best_score:
+                best, best_score = el, score
+    if best is not None and best_score > 0:
+        return best
+    return soup.find("article") or soup.find("main") or soup.body or soup
+
+
+def _prune_chrome(root: Any) -> None:
+    """Drop link lists, side bars and consent banners inside ``root``.
+
+    A container that holds most of the page's text is a layout wrapper (for
+    example WordPress' ``div.main.right-sidebar``: "right-sidebar" here means
+    the page *has* a side bar, not that this element *is* one), so it is never
+    removed on a class-name match alone.
+    """
+    total = len(_clean(root.get_text(" ", strip=True)))
+    keep_above = max(120, int(total * 0.35))
+    for el in list(root.find_all(True)):
+        if getattr(el, "decomposed", False):
+            continue  # removed with a parent container earlier in this pass
+        if el.name in ("html", "body", "article", "main"):
+            continue
+        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
+        if not marker or not BOILERPLATE.search(marker):
+            continue
+        if len(_clean(el.get_text(" ", strip=True))) > keep_above:
+            continue
+        el.decompose()
 
 
 _IMG_SKIP = re.compile(
@@ -109,18 +226,39 @@ def _image_block(img: Any, base: str) -> dict[str, Any] | None:
     }
 
 
-def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> list[dict[str, Any]]:
+def html_to_blocks(
+    html: str,
+    *,
+    limit: int = MAX_BLOCKS,
+    base: str = "",
+    root_selector: str = "",
+    drop_selectors: tuple[str, ...] = (),
+) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
         tag.decompose()
-    # link lists, recommendations and side bars are furniture: drop the whole container
-    for el in soup.find_all(True):
-        if not el.attrs or el.name in ("html", "body", "article", "main"):
+    # a <br> is a visual space; text nodes join without one, so split words
+    # across inline spans ("B</span>y the end") come out whole
+    for br in soup.find_all("br"):
+        br.replace_with(" ")
+    root = None
+    if root_selector:
+        try:
+            root = soup.select_one(root_selector)
+        except Exception:
+            root = None
+    if root is None:
+        # link lists, recommendations and side bars are furniture: drop the
+        # whole container, but only after the article container is known, so a
+        # layout wrapper's class name ("has-sidebar") cannot remove the story
+        root = _main_root(soup)
+    _prune_chrome(root)
+    for selector in drop_selectors:
+        try:
+            for el in root.select(selector):
+                el.decompose()
+        except Exception:
             continue
-        marker = " ".join(str(el.get(attr) or "") for attr in ("class", "id"))
-        if marker and BOILERPLATE.search(marker):
-            el.decompose()
-    root = soup.find("article") or soup.find("main") or soup.body or soup
     # arXiv/LaTeXML math: the TeX annotation is the most readable form
     for math in root.find_all("math"):
         annotation = math.find("annotation")
@@ -151,7 +289,22 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
             block["caption"] = caption
         push("img", block)
 
-    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"]):
+    # React/Tailwind sites wrap each paragraph in a <div> instead of a <p>;
+    # such a div is a paragraph only when it is a text leaf (inline children
+    # only), so layout wrappers and menus are not picked up
+    def _block_candidate(el: Any) -> bool:
+        name = el.name
+        if name in ("h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"):
+            return True
+        if name not in ("div", "section"):
+            return False
+        if el.find_parent(["figure", "table"]) is not None:
+            return False
+        if len(_clean(el.get_text(" ", strip=True))) < 40:
+            return False
+        return all(child.name in _INLINE_TAGS for child in el.find_all(recursive=False))
+
+    for el in root.find_all(_block_candidate):
         if el.name != "table" and el.find_parent("table") is not None:
             continue
         if el.name == "img" and el.find_parent("figure") is not None:
@@ -181,8 +334,10 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
                 caption = el.find("figcaption")
                 push_image(img, _clean(caption.get_text(" ", strip=True))[:300] if caption is not None else "")
             continue
-        text = _clean(el.get_text(" ", strip=True))
+        text = _clean(el.get_text())
         heading = el.name in ("h1", "h2", "h3")
+        if not heading and len(text) <= 90 and (BYLINE.match(text) or CREDIT.match(text)):
+            continue
         if len(text) < (2 if heading else 20):
             img = el if el.name == "img" else (el.find("img") if el.name in ("p", "li") else None)
             if img is not None:
@@ -210,7 +365,7 @@ def html_to_blocks(html: str, *, limit: int = MAX_BLOCKS, base: str = "") -> lis
                     continue
             push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
         # prose containers often hold their images as children
-        if el.name in ("p", "li") and room("img"):
+        if el.name in ("p", "li", "div", "section") and room("img"):
             for img in el.find_all("img"):
                 push_image(img)
     return _trim_trailing_images(blocks)
@@ -345,9 +500,60 @@ def fetch_html(url: str, settings: Settings) -> str | None:
     return result.text
 
 
-def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "") -> dict[str, Any] | None:
+def _selector_config(source_config: dict[str, Any] | None) -> tuple[str, tuple[str, ...]]:
+    """""content_selector" / "content_remove" from a source's config.
+
+    These are the per-source escape hatch for pages whose markup the generic
+    rules cannot locate (a magazine layout, a theme that hides the body behind
+    a cookie dialog, an SPA shell). They are plain CSS selectors so a broken
+    source can be fixed in ``seeds/*.json`` without touching code.
+    """
+    config = source_config if isinstance(source_config, dict) else {}
+    root = str(config.get("content_selector") or "").strip()
+    raw = config.get("content_remove") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    drop = tuple(str(item).strip() for item in raw if str(item).strip())[:8]
+    return root, drop
+
+
+def _article_html_blocks(
+    html: str,
+    url: str,
+    *,
+    root_selector: str,
+    drop_selectors: tuple[str, ...],
+    limit: int = MAX_BLOCKS,
+) -> list[dict[str, Any]]:
+    blocks = html_to_blocks(
+        html,
+        base=url,
+        limit=limit,
+        root_selector=root_selector,
+        drop_selectors=drop_selectors,
+    )
+    if root_selector and sum(len(block.get("text") or "") for block in blocks) < 200:
+        # the selector went stale after a redesign: the generic rules are
+        # better than an empty body, and the source stays readable
+        generic = html_to_blocks(html, base=url, limit=limit)
+        if sum(len(block.get("text") or "") for block in generic) > sum(
+            len(block.get("text") or "") for block in blocks
+        ):
+            return generic
+    return blocks
+
+
+def extract(
+    url: str,
+    settings: Settings,
+    signal_id: str = "",
+    feed_url: str = "",
+    source_config: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
     """Return {blocks, via} for a public article URL, or None."""
     from .pdf import arxiv_pdf_url, extract_pdf_blocks
+
+    root_selector, drop_selectors = _selector_config(source_config)
 
     # arXiv papers: the LaTeXML HTML has real sections, MathML formulas, figures
     # and tables; the PDF is the fallback when a paper has no HTML yet
@@ -373,7 +579,16 @@ def extract(url: str, settings: Settings, signal_id: str = "", feed_url: str = "
         }
 
     html = fetch_html(url, settings)
-    blocks = html_to_blocks(html, base=url) if html else []
+    blocks = (
+        _article_html_blocks(
+            html,
+            url,
+            root_selector=root_selector,
+            drop_selectors=drop_selectors,
+        )
+        if html
+        else []
+    )
     via = "html"
     if sum(len(block.get("text") or "") for block in blocks) < 300:
         # the page refused or hid the body: the source's own feed often ships it whole

@@ -21,9 +21,10 @@ from .delivery.feishu import send_daily
 from .delivery.webhook import send_digest as send_webhook_digest
 from .papers import qualify as qualify_papers
 from .pipeline.collect import collect_all
+from .pipeline.localize import localize_pending
 from .pipeline.seed import seed_demo
 from .pipeline.tagging import analyze_pending
-from .reader.view import extract_pending
+from .reader.view import extract_pending, translate_pending
 from .relevance import recompute as recompute_relevance
 from .schedule import next_run
 from .scoring.score import score_pending
@@ -94,11 +95,16 @@ def run_pipeline(
             log.info("collection skipped (demo mode or --no-collect)")
 
         stats["analyze"] = analyze_pending(db, settings)
+        # model enrichment only covers the newest signals; fill the rest of the
+        # titles and summaries so cards and decks are Chinese too
+        stats["localize"] = localize_pending(db, settings)
         # the last two days pass the relevance gate so mixed feeds stay clean
         stats["relevance"] = recompute_relevance(db, settings, days=2)
         stats["papers"] = qualify_papers(db, settings, days=2)
         stats["scoring"] = score_pending(db, settings)
         stats["reader"] = extract_pending(db, settings)
+        # cached bodies from earlier runs may precede the translation pass
+        stats["translate"] = translate_pending(db, settings)
         stats["channels"] = recompute_channels(db)
         stats["daily"] = build_daily(db, settings)
         if weekly is True or (weekly is None and datetime.now(ZoneInfo(settings.tz)).weekday() == 0):
