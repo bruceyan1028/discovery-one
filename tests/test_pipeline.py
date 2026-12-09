@@ -52,6 +52,23 @@ def test_duplicate_repairs_a_fetch_time_stamped_as_publish_time(settings, db):
     assert row["published_at"] < fetched
 
 
+def test_undated_items_default_to_stale_not_fetch_time(settings, db):
+    strict = {"source_id": "strict", "config": {}}
+    current = {"source_id": "current", "config": {"date_policy": "fetch_time"}}
+    fetched = now_ms()
+    item = RawItem(title="Undated", url="https://example.com/undated")
+
+    assert store_item(db, strict, item, settings, fetched) == "new"
+    assert store_item(db, current, RawItem(title="Undated", url="https://example.com/current"), settings, fetched) == "new"
+
+    rows = {
+        row["source_id"]: int(row["published_at"])
+        for row in db.query("SELECT source_id, published_at FROM signals WHERE title='Undated'")
+    }
+    assert rows["strict"] == fetched - 30 * 86400000
+    assert rows["current"] == fetched
+
+
 def test_collect_source_records_status(settings, db, monkeypatch):
     import app.pipeline.collect as collect_module
 
