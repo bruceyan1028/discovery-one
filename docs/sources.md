@@ -388,29 +388,32 @@ UDA 源列表（platform=xiaohongshu，前缀 UDA_SUBSCRIPTION_PREFIX）
 - 调度建议与生产一致：UDA 侧 03:00 采集，本仓库每日 05:00 之后消费；不配置的话随
   worker 的每日管线一起跑。
 
-## 11. 生产采集链路的只读镜像（dev）
+## 11. dev 环境：与生产共用同一套采集调度
 
-dev 的采集由生产 collector/jobs 完成（同一套 `src/` 代码、同一批源与规则），它们写入
-生产 schema 的 MySQL。开源工作台不直接读那张库，而是通过一个**只读镜像**把最近条目
-搬进自己的库：
+dev 的每日原始内容抓取与生产完全一致——**同一批 CronJob、同一份 `src/` 代码与
+collector 镜像、同一批源与清洗规则**，差异只在落库目标和前端交付：
 
 ```
-生产 collector / jobs（RSS、Scrape、Social、HackerNews、UDA 小红书…）
-  → 生产 schema MySQL（signals / sources）
-  → app.pipeline.mirror 只读查询（title、url、summary、published_at、source）
-  → store_item（guid=mirror:<signal_id>，跨轮去重）
-  → 本机 analyze / reader / channels / snapshot
+生产 / dev 各自一套 CronJob（同一镜像、同一命令）
+  → 各自的 MySQL（生产 ai_signal_prod / dev ai_signal_dev）
+  → 开源工作台直接读 signals 表（本机 app.reader 解析正文、构建视图）
 ```
 
-- 不复制生产库的 `body`：正文解析与视图构建仍由 `app.reader` 完成，这是 dev 与生产
-  分开的部分。
-- 配置 `MIRROR_DB_URL`（完整 DSN），或在 dev 里设 `MIRROR_FROM_MYSQL=1` 复用已有的
-  `MYSQL_HOST/PORT/USER/PASSWORD/DATABASE`，避免第二次保存密码。
-- `MIRROR_LOOKBACK_DAYS`（默认 7）、`MIRROR_MAX_ITEMS`（默认 1000）控制每轮搬运量。
-- 镜像登记的生产源在开源库里是 `type=mirror`，不会再被 `collect_all` 抓一遍；
-  `sudo` 角度上它只是展示源，采集仍由生产链路负责。
-- 单容器部署可以让 api 进程同时跑 worker：`WORKER_IN_PROCESS=1`（或
-  `python -m app.cli serve-api --worker`），再让站点容器的 `SNAPSHOT_UPSTREAM`
-  指向 api 服务，即可把当日快照代理出去。
-- 小红书能否出现在镜像里，取决于生产 UDA 链路是否在本环境跑过；dev 需要
-  `UDA_API_TOKEN`，没有 token 时该链路不会产生新批次。
+- 采集 CronJob 使用生产 collector 镜像，`envFrom: discovery-one-job-secrets`；
+  dev 的 secret 指向 `ai_signal_dev`，所以同一套代码写进两套库，互不影响。
+- 开源工作台（`app/`）与采集共用同一张 dev MySQL 的 `signals` / `sources` 表，
+  正文解析、频道、日报仍由本仓库 `app.reader` 完成——这是 dev 与生产分开的部分。
+- 与生产对齐的任务清单（18 个 CronJob）：`board-*`（5 个榜单）、`cover-refresh`、
+  `job-daily`、`job-paper`、`job-hackernews`、`job-podcast`、`job-rankings`、
+  `job-refresh`、`job-social`（生产暂停中，dev 同）、`job-source-probe`、
+  `job-stackoverflow`、`job-video`、`job-weekly`、`uda-xhs`。新增任务时从生产
+  CronJob 规格复制，只把 namespace/secret 换成 dev 的即可。
+- 新增采集链路：**Hacker News**（Firebase API + AI 关键词清洗）与**小红书**
+  （UDA 订阅批次 + OBS 回执，配置见 §10，dev 需要 `UDA_API_TOKEN`）。
+- `MIRROR_*` 只读镜像（`app/pipeline/mirror.py`）保留为可选桥接：适用于无法
+  运行 `src/` 采集（例如单独部署的开源版连不上生产库也不跑采集）的场景；
+  dev/生产这种同构部署不需要它。
+
+注意：`app/collectors/hackernews.py`、`app/pipeline/uda_xhs.py` 这类应用内采集器
+服务于**独立开源部署**（只有本仓库、没有 `src/` 代码时）；集群里的 dev/生产
+一律走 `src.jobs` / `src.uda_subscription`。

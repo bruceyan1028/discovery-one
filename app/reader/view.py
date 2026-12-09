@@ -316,17 +316,25 @@ def build_view(
             "toc": [],
         }
     if kind == "note":
+        media = [
+            str(item.get("url"))
+            for item in (analysis.get("media") or [])
+            if isinstance(item, dict) and item.get("url")
+        ]
+        if not media:
+            media = [str(b.get("src")) for b in blocks if b.get("t") == "img" and b.get("src")]
+        stats = analysis.get("stats") or {}
         return {
             "kind": "note",
             "logo": _logo(source),
             "author": name,
             "ago": ago,
-            "titleZh": title_zh,
-            "images": [],
+            "titleZh": title_zh or title,
+            "images": media,
             "caption": truncate(_body_text(blocks) or summary, 2000),
             "tags": topics[:8],
-            "likes": "",
-            "saves": "",
+            "likes": str(stats.get("likes") or ""),
+            "saves": str(stats.get("collects") or ""),
             "ai": ai,
             "toc": [],
         }
