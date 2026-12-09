@@ -119,3 +119,18 @@ def test_anthropic_tiles_use_card_date_and_require_it():
     assert len(items) == 1
     assert items[0].published == "Oct 7, 2026"
     assert items[0].summary == "A small, fast model."
+
+
+def test_card_title_can_supply_the_publish_date():
+    html = """
+    <a href="/blog/old">
+      <h3>How Cohere’s AI helps Lemy support frontline workers Dec 07, 2026 4 min read</h3>
+    </a>
+    """
+    items = parse_html_items(
+        html,
+        "https://cohere.com/blog",
+        {"item_selector": "a[href^='/blog/']", "link_selector": "a", "title_selector": "h3"},
+    )
+    assert items[0].published == "Dec 07, 2026"
+    assert items[0].title == "How Cohere’s AI helps Lemy support frontline workers"
