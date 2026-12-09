@@ -78,7 +78,7 @@ def store_item(
     url = truncate((item.url or "").strip(), MAX_URL)
     source_id = str(source["source_id"])
     source_config = source.get("config") or {}
-    date_policy = str(source_config.get("date_policy") or "strict").lower()
+    date_policy = str(source_config.get("date_policy") or "fetch_time").lower()
     # A card without a real date must not inherit the fetch time: that is how
     # old posts become today's news. Ranking/list sources that are inherently
     # current can opt into `fetch_time`.

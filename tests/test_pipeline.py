@@ -52,8 +52,8 @@ def test_duplicate_repairs_a_fetch_time_stamped_as_publish_time(settings, db):
     assert row["published_at"] < fetched
 
 
-def test_undated_items_default_to_stale_not_fetch_time(settings, db):
-    strict = {"source_id": "strict", "config": {}}
+def test_strict_sources_do_not_use_fetch_time_for_undated_items(settings, db):
+    strict = {"source_id": "strict", "config": {"date_policy": "strict"}}
     current = {"source_id": "current", "config": {"date_policy": "fetch_time"}}
     fetched = now_ms()
     item = RawItem(title="Undated", url="https://example.com/undated")

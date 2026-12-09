@@ -271,8 +271,9 @@ All notable changes are documented here. Format follows
 - 美股走势改用东方财富公开分钟线补齐（腾讯行情仍提供报价），拿不到真实
   序列时显示“暂无走势”，不再用昨收和现价画出误导性的直线；侧栏底部的
   GitHub Star 入口恢复，并在窄栏模式下自动收起文字。
-- 新增 `date_policy` / `title_exclude_regex`：无真实日期的条目默认按 30 天前
-  处理，不再继承抓取时间；GitHub Trending 等排行榜源可显式使用 `fetch_time`。
+- 新增 `date_policy` / `title_exclude_regex`：信源可选择 `strict`，让无真实日期
+  的条目按 30 天前处理，避免旧文章冒充新内容；RSS 采集支持按标题正则剔除误收
+  或过期条目。
   RSS 采集支持按标题正则剔除误收或过期条目。
 - The article body is located before page furniture is pruned: the container with the most
   prose among `article` / `main` / `.post-content` / `.entry-content` wins, and a layout

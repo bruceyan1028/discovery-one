@@ -951,6 +951,7 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
+        "date_policy": "strict",
       "logo": "logos/sources/cohere-blog.png",
       "item_selector": "a[href^='/blog/']",
       "link_selector": "a",
@@ -1039,6 +1040,7 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
+        "date_policy": "strict",
       "logo": "logos/sources/anthropic-news.png",
       "item_selector": "article[class*=tile]",
       "link_selector": "a[class*=tileLink]",
