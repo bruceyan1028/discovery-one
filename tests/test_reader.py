@@ -500,3 +500,54 @@ def test_ensure_view_reextracts_bodies_from_an_older_rule_set(db, settings, monk
     row = db.query_one("SELECT body, extract_rev FROM signals WHERE signal_id='stale-1'")
     assert row["extract_rev"] == view_mod.EXTRACT_REV
     assert "Fresh body paragraph" in row["body"]
+
+
+def test_byline_and_credit_blocks_are_dropped_but_prose_stays():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<article>"
+        "<p>ธันวาคม 8, 2026 | By Techsauce Team</p>"
+        "<p>Photo: FIDE / Michal Walusza</p>"
+        "<p>By Seizo Onoe, Director of the ITU Telecommunication Standardization Bureau</p>"
+        "<p>By 2026, most enterprises will run agents in production, and the board wants proof.</p>"
+        "<p>Published research shows that retrieval helps long-document question answering.</p>"
+        "<p>The real story begins here and runs long enough to be kept as the article body.</p>"
+        "</article>"
+    )
+    texts = [b.get("text") or "" for b in html_to_blocks(html)]
+    joined = " ".join(texts)
+    assert "Techsauce Team" not in joined
+    assert "Photo: FIDE" not in joined
+    assert "By Seizo Onoe" not in joined
+    assert "By 2026, most enterprises" in joined
+    assert "Published research shows" in joined
+    assert "The real story begins here" in joined
+
+
+def test_div_paragraphs_are_extracted():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        "<article><div class='prose'>"
+        "<div class='mb-4'>今天，我们上线并开源 GLM-5.4，这是 GLM-5 系列的首个原生多模态模型。</div>"
+        "<div class='mb-4'>GLM-5.4 同时进行了多项架构升级，在保持精准长上下文能力的同时降低服务成本。</div>"
+        "<div class='flex gap-2'><a href='/x'>Read the model card</a></div>"
+        "</div></article>"
+    )
+    texts = [b.get("text") or "" for b in html_to_blocks(html)]
+    joined = " ".join(texts)
+    assert "今天，我们上线并开源 GLM-5.4" in joined
+    assert "多项架构升级" in joined
+    assert "Read the model card" not in joined
+
+
+def test_drop_cap_span_does_not_split_the_first_word():
+    from app.reader.extract import html_to_blocks
+
+    html = (
+        '<article><p><span class="custom-dropcap-red">B</span>y the end of 2025, Chinese judgments '
+        "had won recognition and enforcement in three broad sets of jurisdictions.</p></article>"
+    )
+    text = html_to_blocks(html)[0]["text"]
+    assert text.startswith("By the end of 2025")

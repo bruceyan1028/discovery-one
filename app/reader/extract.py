@@ -18,7 +18,12 @@ MAX_BLOCKS = 48
 
 # Bump when the extraction rules change enough that stored bodies must be
 # rebuilt (``ensure_view`` re-extracts rows below this revision).
-EXTRACT_REV = 2
+EXTRACT_REV = 3
+
+_INLINE_TAGS = {
+    "br", "span", "a", "strong", "em", "b", "i", "code", "u", "small",
+    "mark", "sup", "sub", "font", "picture", "img", "time", "abbr",
+}
 
 
 def _clean(text: str) -> str:
@@ -38,6 +43,29 @@ NOISE = re.compile(
     r"(未经授权.{0,8}转载|转载须知|版权所有|all rights reserved|subscribe|sign up for|"
     r"点击(阅读|查看)原文|扫码关注|长按识别|thank you for visiting nature\.com|"
     r"browser version with limited support|enable javascript)",
+    re.IGNORECASE,
+)
+
+# Datelines and bylines are site furniture that repeats on every article of a
+# source; left in, two stories of the same outlet open with the same paragraph.
+# Only short blocks are considered, and each alternative needs a date or a
+# name, so ordinary prose ("By 2026, …", "Published research shows …") stays.
+BYLINE = re.compile(
+    r"^(?:"
+    r"(?:posted|published|updated)\s*(?:on)?\s*:?\s*\D{0,20}\d{1,2}.{0,50}"
+    r"|(?:发布于|发表时间|更新时间)\s*[:：]?\s*.{0,50}"
+    r"|by\s+[A-Z][\w.'’-]+(?:\s+[A-Z][\w.'’-]+){0,4}(?:[,，].{0,80})?"
+    r"|.{1,40}\d{4}\s*[|·•–—]\s*(?:by|By)\s+\S.{0,40}"
+    r"|\d{1,2}\s+\S+\s+\d{4}(?:\s*[|·•–—].*)?"
+    r"|\d{4}-\d{1,2}-\d{1,2}(?:\s+\d{1,2}:\d{2})?(?:\s*[|·•–—].*)?"
+    r")$",
+    re.IGNORECASE,
+)
+
+# "Photo: FIDE / Michal Walusza" and its equivalents sit above the body
+CREDIT = re.compile(
+    r"^(?:photo|image|illustration|credit|photo credit|image credit|"
+    r"图(?:片|源)?|图片来源|摄影)\s*[:：/–—|-].{0,70}$",
     re.IGNORECASE,
 )
 
@@ -207,6 +235,10 @@ def html_to_blocks(
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
         tag.decompose()
+    # a <br> is a visual space; text nodes join without one, so split words
+    # across inline spans ("B</span>y the end") come out whole
+    for br in soup.find_all("br"):
+        br.replace_with(" ")
     root = None
     if root_selector:
         try:
@@ -255,7 +287,22 @@ def html_to_blocks(
             block["caption"] = caption
         push("img", block)
 
-    for el in root.find_all(["h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"]):
+    # React/Tailwind sites wrap each paragraph in a <div> instead of a <p>;
+    # such a div is a paragraph only when it is a text leaf (inline children
+    # only), so layout wrappers and menus are not picked up
+    def _block_candidate(el: Any) -> bool:
+        name = el.name
+        if name in ("h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"):
+            return True
+        if name not in ("div", "section"):
+            return False
+        if el.find_parent(["figure", "table"]) is not None:
+            return False
+        if len(_clean(el.get_text(" ", strip=True))) < 40:
+            return False
+        return all(child.name in _INLINE_TAGS for child in el.find_all(recursive=False))
+
+    for el in root.find_all(_block_candidate):
         if el.name != "table" and el.find_parent("table") is not None:
             continue
         if el.name == "img" and el.find_parent("figure") is not None:
@@ -285,8 +332,10 @@ def html_to_blocks(
                 caption = el.find("figcaption")
                 push_image(img, _clean(caption.get_text(" ", strip=True))[:300] if caption is not None else "")
             continue
-        text = _clean(el.get_text(" ", strip=True))
+        text = _clean(el.get_text())
         heading = el.name in ("h1", "h2", "h3")
+        if not heading and len(text) <= 90 and (BYLINE.match(text) or CREDIT.match(text)):
+            continue
         if len(text) < (2 if heading else 20):
             img = el if el.name == "img" else (el.find("img") if el.name in ("p", "li") else None)
             if img is not None:
@@ -314,7 +363,7 @@ def html_to_blocks(
                     continue
             push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
         # prose containers often hold their images as children
-        if el.name in ("p", "li") and room("img"):
+        if el.name in ("p", "li", "div", "section") and room("img"):
             for img in el.find_all("img"):
                 push_image(img)
     return _trim_trailing_images(blocks)
