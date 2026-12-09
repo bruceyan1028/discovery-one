@@ -310,7 +310,11 @@ def build_view(
             "link": row.get("url") or "",
             "ask": title,
             "titleZh": title_zh,
-            "body": [str(block.get("text") or "") for block in blocks if block.get("t") == "p"],
+            "body": [
+                str(block.get("text_zh") or block.get("text") or "")
+                for block in blocks
+                if block.get("t") == "p"
+            ],
             "ai": ai,
             "picks": [],
             "toc": [],
