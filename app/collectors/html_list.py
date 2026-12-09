@@ -104,6 +104,11 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
     published_selector = config.get("published_selector")
     published_attr = config.get("published_attr") or "datetime"
     content_type = config.get("content_type", "article")
+    title_filter = config.get("title_exclude_regex")
+    try:
+        title_re = re.compile(title_filter, re.I) if title_filter else None
+    except re.error:
+        title_re = None
 
     soup = BeautifulSoup(html, "html.parser")
     items: list[RawItem] = []
@@ -135,6 +140,8 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
         title_node = node.select_one(title_selector) or link_node
         title = _clean_title(title_node.get_text(" ", strip=True))
         if not title or len(title) < 4:
+            continue
+        if title_re and title_re.search(title):
             continue
         summary = ""
         if summary_selector:

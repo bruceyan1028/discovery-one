@@ -258,6 +258,27 @@ All notable changes are documented here. Format follows
 - The top bar keeps only the brand (and, on phones, the menu button): navigation lives in
   the sidebar, and the tab row would otherwise duplicate it.
 
+### Fixed
+
+- The article body is located before page furniture is pruned: the container with the most
+  prose among `article` / `main` / `.post-content` / `.entry-content` wins, and a layout
+  wrapper whose class merely mentions "sidebar" (WordPress' `div.main.right-sidebar`) is no
+  longer deleted along with the story. Cookie/consent dialogs, off-canvas menus, newsletter
+  boxes and US `.gov` site banners are dropped; a container holding most of the page's text
+  is never removed on a class-name match alone.
+- Dateline/byline/photo-credit lines no longer open every body of an outlet with the same
+  paragraph; paragraphs wrapped in `<div>` (React/Tailwind sites) are read as paragraphs;
+  inline spans join without an injected space, so a drop-cap `B</span>y` stays one word.
+- Sources can pin the body with `content_selector` / `content_remove` in their seed config,
+  falling back to the generic rules when a selector goes stale; `signals.extract_rev`
+  re-fetches bodies built by older extraction rules on the next run.
+- 19 web sources that only collected through Jina (unreachable from the Pages runner) now
+  collect from their static list pages via `html_list` or an RSS/Atom feed. `html_list`
+  gains regex `link_path_include` / `link_path_exclude` (a bare string is one pattern),
+  anchor-card tiles, `title_exclude_regex`, date/decorative-punctuation cleanup in titles,
+  duplicate-URL dropping, and a short-title guard. `scripts/audit-bodies.py` audits every
+  web source's extracted body (length, noise share, duplicate openings, fetch retries).
+
 ## [0.1.0] - 2026-11-24
 
 Initial pre-release skeleton.

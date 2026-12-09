@@ -780,16 +780,19 @@
   {
     "source_id": "github-trending",
     "name": "GitHub Trending",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://github.com/trending",
     "tier": "research",
     "license": "terms-review-required",
-    "notes": "生产源 · 技术研究开源 · 近30天 284 条 / 累计 531 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 技术研究开源 · 近30天 284 条 / 累计 531 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 15,
       "title_exclude_regex": "(awesome|roadmap|interview|cheat-?sheet|tutorial|handbook|course|free-?code-?camp)",
-      "logo": "logos/sources/github-trending.svg"
+      "logo": "logos/sources/github-trending.svg",
+      "item_selector": "article.Box-row",
+      "link_selector": "h2 a",
+      "title_selector": "h2 a"
     }
   },
   {
@@ -937,15 +940,21 @@
   {
     "source_id": "cohere-blog",
     "name": "Cohere Blog",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://cohere.com/blog",
     "tier": "official",
     "license": "terms-review-required",
-    "notes": "生产源 · 前沿模型公司 · 近30天 10 条 / 累计 30 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 前沿模型公司 · 近30天 10 条 / 累计 30 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 20,
-      "logo": "logos/sources/cohere-blog.png"
+      "logo": "logos/sources/cohere-blog.png",
+      "item_selector": "a[href^='/blog/']",
+      "link_selector": "a",
+      "link_path_include": [
+        "^/blog/(?!tag/)[a-z0-9][a-z0-9-]+$"
+      ],
+      "title_exclude_regex": "learn more|read more"
     }
   },
   {
@@ -1018,15 +1027,18 @@
   {
     "source_id": "anthropic-news",
     "name": "Anthropic News",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.anthropic.com/news",
     "tier": "official",
     "license": "terms-review-required",
-    "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 18 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 18 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 20,
-      "logo": "logos/sources/anthropic-news.png"
+      "logo": "logos/sources/anthropic-news.png",
+      "item_selector": "article[class*=tile]",
+      "link_selector": "a[class*=tileLink]",
+      "title_selector": "h3[class*=tileTitle]"
     }
   },
   {
@@ -1049,32 +1061,41 @@
   {
     "source_id": "bytedance-seed",
     "name": "ByteDance Seed",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://seed.bytedance.com/en/",
     "tier": "official",
     "license": "terms-review-required",
-    "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 2 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 前沿模型公司 · 近30天 2 条 / 累计 2 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "article",
       "max_items": 8,
-      "logo": "logos/sources/bytedance-seed.ico"
+      "logo": "logos/sources/bytedance-seed.ico",
+      "item_selector": "a[href^='/en/blog/']",
+      "link_selector": "a",
+      "title_selector": "h3, h2",
+      "title_exclude_regex": "^tech blog$",
+      "link_path_include": [
+        "^/en/blog/[^/]+$"
+      ]
     }
   },
   {
     "source_id": "uk-aisi",
     "name": "UK AI Security Institute",
-    "type": "jina",
+    "type": "html_list",
     "url": "https://www.aisi.gov.uk/blog",
     "tier": "policy",
     "license": "terms-review-required",
-    "notes": "生产源 · 政策监管地缘 · 近30天 1 条 / 累计 4 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time.",
+    "notes": "生产源 · 政策监管地缘 · 近30天 1 条 / 累计 4 条。 Jina Reader；需 JINA_API_KEY 或匿名配额；通用列表解析器，必要时需站点 parser。 robots.txt checked at collection time. 列表用 html_list 静态解析（2026-12-09 排查）。",
     "config": {
       "content_type": "policy",
       "max_items": 12,
       "link_path_include": [
-        "^/blog/"
+        "^/blog/[^/]+$"
       ],
-      "logo": "logos/sources/uk-aisi.png"
+      "logo": "logos/sources/uk-aisi.png",
+      "item_selector": "a[href*='/blog/']",
+      "link_selector": "a"
     }
   },
   {
