@@ -53,6 +53,8 @@ jobs:
       LLM_CONCURRENCY: "6"
       # Jina is unreachable from this runner; fail these sources fast
       JINA_TIMEOUT: "8"
+      # a native crash (PDFium, PIL) prints its Python stack instead of dying silently
+      PYTHONFAULTHANDLER: "1"
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
