@@ -6,6 +6,7 @@
 import type { Article, CatId } from "../articles";
 import type { Channel } from "../channels";
 import type { ChannelIntro, Source, SourceGroup } from "../sources";
+import { readableTitle } from "../lib/title";
 
 export type SnapshotArticle = {
   id: string;
@@ -127,7 +128,8 @@ export function toArticles(s: Snapshot): Article[] {
     tone: a.tone,
     logo: a.logo,
     age: a.age,
-    title: a.title_zh || a.title,
+    title: readableTitle(a.title, a.title_zh),
+    originalTitle: a.title,
     summary: a.summary || a.ai_points?.[0] || "",
     unread: a.unread,
     url: a.url,

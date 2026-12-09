@@ -103,6 +103,7 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
     summary_selector = config.get("summary_selector")
     published_selector = config.get("published_selector")
     published_attr = config.get("published_attr") or "datetime"
+    require_published = bool(config.get("require_published"))
     content_type = config.get("content_type", "article")
     title_filter = config.get("title_exclude_regex")
     try:
@@ -153,6 +154,11 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
             published_node = node.select_one(published_selector)
             if published_node is not None:
                 published = published_node.get(published_attr) or published_node.get_text(" ", strip=True)
+        # Some feeds keep old posts in their list forever. If the source's dates
+        # are known to be present, a card without one must not be stamped with
+        # the fetch time: that is how an October post becomes today's top story.
+        if require_published and not str(published or "").strip():
+            continue
         items.append(
             RawItem(
                 title=title,

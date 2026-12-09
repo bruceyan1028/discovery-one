@@ -414,6 +414,16 @@
   }
 }
 .stocks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stockState {
+  display: grid;
+  place-items: center;
+  min-height: 132px;
+  border-radius: 14px;
+  background: var(--reader);
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+  color: var(--reader-muted);
+  font: 400 12px/1.5 var(--sans);
+}
 @container (max-width: 860px) {
   .stocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

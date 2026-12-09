@@ -260,6 +260,13 @@ All notable changes are documented here. Format follows
 
 ### Fixed
 
+- AI 热点不再把抓取时间当成发布时间：Anthropic 的列表卡读取真实的
+  `<time>`，缺日期的卡片会被丢弃，重复入库时也会用源站日期修正旧记录；
+  热点簇增加 36 小时时效门槛，前端再过滤一次以免陈旧条目占据榜单。
+- 标题翻译保护 Claude / GPT / Gemini / Qwen 等模型与公司原名，并拒绝把
+  `Claude Haiku` 显示成“克劳德俳句”这类丢失专名的译文。
+- GitHub Pages 的 AI 概念股直接读取腾讯财经公开行情与分时接口，静态站不再
+  依赖不存在的 `/api/stocks`；自托管实例仍保留 API 回退。
 - The article body is located before page furniture is pruned: the container with the most
   prose among `article` / `main` / `.post-content` / `.entry-content` wins, and a layout
   wrapper whose class merely mentions "sidebar" (WordPress' `div.main.right-sidebar`) is no

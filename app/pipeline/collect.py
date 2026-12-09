@@ -80,10 +80,18 @@ def store_item(
     url_key, dedup_key = build_keys(source_id, item)
 
     existing = db.query_one(
-        "SELECT signal_id FROM signals WHERE url_key=? OR dedup_key=?",
+        "SELECT signal_id, published_at FROM signals WHERE url_key=? OR dedup_key=?",
         (url_key, dedup_key),
     )
     if existing:
+        # Older collectors sometimes stored the fetch time when a card had no
+        # parsed date. When the source now supplies a real date, repair the
+        # existing row instead of leaving a month-old story looking fresh.
+        if item.published not in (None, ""):
+            published_at = parse_published(item.published, fetched_at)
+            current = int(existing.get("published_at") or 0)
+            if published_at < current:
+                db.update("signals", {"signal_id": existing["signal_id"]}, {"published_at": published_at})
         return "duplicate"
 
     published_at = parse_published(item.published, fetched_at)

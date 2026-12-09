@@ -35,6 +35,23 @@ def test_store_item_is_idempotent(settings, db):
     assert row["n"] == 1
 
 
+def test_duplicate_repairs_a_fetch_time_stamped_as_publish_time(settings, db):
+    source = {"source_id": "src-a", "config": {}}
+    fetched = now_ms()
+    first = RawItem(title="Introducing Claude Haiku 5.5", url="https://example.com/old", content_type="article")
+    assert store_item(db, source, first, settings, fetched) == "new"
+
+    dated = RawItem(
+        title=first.title,
+        url=first.url,
+        published="Oct 7, 2026",
+        content_type="article",
+    )
+    assert store_item(db, source, dated, settings, fetched) == "duplicate"
+    row = db.query_one("SELECT published_at FROM signals WHERE source_id='src-a'")
+    assert row["published_at"] < fetched
+
+
 def test_collect_source_records_status(settings, db, monkeypatch):
     import app.pipeline.collect as collect_module
 

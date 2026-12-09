@@ -18,6 +18,7 @@ from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..util import load_json, now_ms, sha256
 
 WINDOW_HOURS = 48
+HOT_MAX_AGE_HOURS = 36
 SIMILARITY = 0.55
 
 
@@ -201,20 +202,28 @@ def hot_clusters(
     now: int | None = None,
     limit: int = 10,
     min_participants: int = 2,
+    max_age_hours: int = HOT_MAX_AGE_HOURS,
     exclude_sources: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     now = now or now_ms()
     clusters = rebuild_clusters(db, settings, now=now, exclude_sources=exclude_sources)
+    # A 48-hour clustering window is useful for counting corroboration, but a
+    # stale cluster should never lead the daily board just because several
+    # outlets covered it late yesterday or the day before.
+    freshest = now - max(1, max_age_hours) * 3600000
+    clusters = [cluster for cluster in clusters if int(cluster["last_seen"]) >= freshest]
     eligible = [c for c in clusters if len(c["participants"]) >= min_participants]
     if not eligible:  # a young install has no cross-source events yet
         eligible = [c for c in clusters if c["participants"]]
     out = []
     for cluster in eligible:
-        # the entry must point at a story the board will actually show; the
-        # cluster root is often a low-relevance item filtered from the snapshot
+        # the entry must point at a story the board will actually show, and it
+        # should land on the newest relevant member: an old high-relevance post
+        # must not become the headline for a cluster that has fresh coverage.
         members = cluster.get("members") or []
-        rep = max(members, key=lambda row: float(row.get("relevance") or 0)) if members else None
-        if not rep or float(rep.get("relevance") or 0) < RELEVANCE_FLOOR:
+        relevant = [row for row in members if float(row.get("relevance") or 0) >= RELEVANCE_FLOOR]
+        rep = max(relevant, key=lambda row: (int(row["published_at"]), float(row.get("relevance") or 0))) if relevant else None
+        if not rep:
             continue
         out.append(
             {

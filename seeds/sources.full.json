@@ -1038,7 +1038,10 @@
       "logo": "logos/sources/anthropic-news.png",
       "item_selector": "article[class*=tile]",
       "link_selector": "a[class*=tileLink]",
-      "title_selector": "h3[class*=tileTitle]"
+      "title_selector": "h3[class*=tileTitle]",
+      "summary_selector": "p[class*=summary]",
+      "published_selector": "time",
+      "require_published": true
     }
   },
   {

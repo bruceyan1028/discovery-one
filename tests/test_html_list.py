@@ -86,3 +86,36 @@ def test_duplicate_card_links_keep_one_item():
         {"item_selector": "article", "link_selector": "a", "max_items": 10},
     )
     assert [item.url for item in items] == ["https://example.com/p/1", "https://example.com/p/2"]
+
+
+def test_anthropic_tiles_use_card_date_and_require_it():
+    html = """
+    <article class="tile">
+      <header><p><a>Announcements</a></p><time>Oct 7, 2026</time></header>
+      <a class="tileLink" href="/claude-haiku-5-5">
+        <h3 class="tileTitle">Introducing Claude Haiku 5.5</h3>
+        <p class="summary">A small, fast model.</p>
+      </a>
+    </article>
+    <article class="tile">
+      <header><p><a>Announcements</a></p></header>
+      <a class="tileLink" href="/undated">
+        <h3 class="tileTitle">An undated old card</h3>
+      </a>
+    </article>
+    """
+    items = parse_html_items(
+        html,
+        "https://www.anthropic.com/news",
+        {
+            "item_selector": "article[class*=tile]",
+            "link_selector": "a[class*=tileLink]",
+            "title_selector": "h3[class*=tileTitle]",
+            "summary_selector": "p[class*=summary]",
+            "published_selector": "time",
+            "require_published": True,
+        },
+    )
+    assert len(items) == 1
+    assert items[0].published == "Oct 7, 2026"
+    assert items[0].summary == "A small, fast model."

@@ -99,3 +99,32 @@ def test_hot_falls_back_to_single_participant_clusters(tmp_path):
     hot = heat.hot_clusters(db, settings, now=now)
     assert len(hot) == 1
     assert hot[0]["participants"] == 1
+
+
+def test_hot_drops_old_clusters(tmp_path):
+    settings = make_settings(tmp_path)
+    db = init_database(settings)
+    _source(db, "a", "Acme News")
+    _source(db, "b", "Another Wire")
+    now = int(time.time() * 1000)
+    title = "An old story that keeps circulating"
+    _signal(db, "s1", "a", title, now - 40 * 3600000)
+    _signal(db, "s2", "b", title, now - 39 * 3600000)
+
+    assert heat.hot_clusters(db, settings, now=now) == []
+
+
+def test_hot_uses_the_newest_relevant_member(tmp_path):
+    settings = make_settings(tmp_path)
+    db = init_database(settings)
+    _source(db, "a", "Acme News")
+    _source(db, "b", "Another Wire")
+    now = int(time.time() * 1000)
+    title = "OpenAI releases a model for enterprise agents"
+    _signal(db, "old", "a", title, now - 20 * 3600000)
+    _signal(db, "fresh", "b", title, now - 3600000)
+    db.update("signals", {"signal_id": "old"}, {"relevance": 0.99})
+    db.update("signals", {"signal_id": "fresh"}, {"relevance": 0.7})
+
+    hot = heat.hot_clusters(db, settings, now=now)
+    assert hot[0]["id"] == "fresh"
