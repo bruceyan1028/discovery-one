@@ -25,6 +25,11 @@ from ..util import (
 
 log = logging.getLogger("pipeline.collect")
 
+# Sources whose data arrives through a separate delivery channel instead of a
+# page fetch. 小红书 rows are registered here for the UI, then filled by
+# ``app.pipeline.uda_xhs`` from UDA batches.
+DEFERRED_TYPES = {"uda_xhs", "mirror"}
+
 MAX_TITLE = 500
 MAX_SUMMARY = 3000
 MAX_URL = 1000
@@ -126,6 +131,37 @@ def _prepare_source(source: dict[str, Any]) -> dict[str, Any]:
     return source
 
 
+def cadence_minutes(source: dict[str, Any]) -> int:
+    """Per-source collection interval in minutes; 0 means every run.
+
+    Production cadence rules travel with the source: HN and XHS are daily
+    (1440), realtime feeds leave it unset. The value lives next to the feed
+    config so the worker can throttle without a second scheduler.
+    """
+    config = load_json(source.get("config"), {})
+    if not isinstance(config, dict):
+        return 0
+    for key in ("cadence_minutes", "cadence"):
+        raw = config.get(key)
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if value > 0:
+            return value
+    return 0
+
+
+def _within_cadence(source: dict[str, Any], at_ms: int) -> bool:
+    minutes = cadence_minutes(source)
+    if not minutes:
+        return False
+    last = int(source.get("last_fetched_at") or 0)
+    if not last or str(source.get("last_status") or "") != "ok":
+        return False
+    return last + minutes * 60000 > at_ms
+
+
 def _fetch_source(source: dict[str, Any], settings: Settings) -> dict[str, Any]:
     """Network-only half of a collection round; safe to run concurrently."""
     source = _prepare_source(source)
@@ -197,18 +233,39 @@ def collect_all(
     settings: Settings,
     *,
     source_ids: list[str] | None = None,
+    force: bool = False,
 ) -> dict[str, Any]:
     rows = db.query("SELECT * FROM sources WHERE enabled=1 ORDER BY source_id")
     if source_ids:
         wanted = set(source_ids)
         rows = [row for row in rows if row["source_id"] in wanted]
+    deferred = [row["source_id"] for row in rows if row.get("type") in DEFERRED_TYPES]
+    rows = [row for row in rows if row.get("type") not in DEFERRED_TYPES]
+    skipped_cadence: list[str] = []
+    if not force:
+        at_ms = now_ms()
+        kept = []
+        for row in rows:
+            if _within_cadence(row, at_ms):
+                skipped_cadence.append(row["source_id"])
+            else:
+                kept.append(row)
+        rows = kept
     # the network half runs concurrently; every database write stays here
     fetched = map_concurrent(
         lambda row: _fetch_source(row, settings),
         rows,
         settings.collect_concurrency,
     )
-    stats: dict[str, Any] = {"sources": len(rows), "new": 0, "duplicate": 0, "errors": [], "results": []}
+    stats: dict[str, Any] = {
+        "sources": len(rows),
+        "skipped_cadence": skipped_cadence,
+        "deferred_sources": deferred,
+        "new": 0,
+        "duplicate": 0,
+        "errors": [],
+        "results": [],
+    }
     for entry in fetched:
         source_id = entry["source"]["source_id"]
         result = _store_source(db, settings, entry)

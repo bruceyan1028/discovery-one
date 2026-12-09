@@ -135,6 +135,29 @@ class Settings:
     # that document at /app/data/discovery-one.json (with the baked file as
     # fallback), so content updates need no rebuild
     snapshot_upstream: str = ""
+    # Production collection chains ported onto the OSS collectors: Hacker News
+    # uses the official Firebase API (no credential), Xiaohongshu is delivered
+    # by UDA subscription batches through OBS (token + read-only object creds).
+    uda_api_base: str = "https://uda.modelbest.co"
+    uda_api_token: str = ""
+    uda_subscription_prefix: str = "discovery-one-xhs-"
+    uda_batch_bucket: str = "crawl-l0"
+    uda_batch_lookback_days: int = 30
+    uda_checksum_fallback: bool = False
+    obs_endpoint: str = ""
+    obs_region: str = "cn-north-4"
+    obs_access_key_id: str = ""
+    obs_secret_access_key: str = ""
+    obs_security_token: str = ""
+    # Read-only bridge to the production-schema database that the production
+    # collector/jobs write in this environment (dev): titles, links and
+    # summaries come across; body parsing stays in app.reader.
+    mirror_db_url: str = ""
+    # In dev the production database connection already exists as MYSQL_*;
+    # building the DSN from it avoids duplicating the password in MIRROR_DB_URL.
+    mirror_from_mysql: bool = False
+    mirror_lookback_days: int = 7
+    mirror_max_items: int = 1000
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -151,6 +174,21 @@ class Settings:
             feishu_chat_id=_env("FEISHU_CHAT_ID"),
             site_dir=_path("SITE_DIR", "site"),
             snapshot_upstream=_env("SNAPSHOT_UPSTREAM"),
+            uda_api_base=_env("UDA_API_BASE", "https://uda.modelbest.co").rstrip("/"),
+            uda_api_token=_env("UDA_API_TOKEN"),
+            uda_subscription_prefix=_env("UDA_SUBSCRIPTION_PREFIX", "discovery-one-xhs-"),
+            uda_batch_bucket=_env("UDA_BATCH_BUCKET", "crawl-l0"),
+            uda_batch_lookback_days=_int("UDA_BATCH_LOOKBACK_DAYS", 30),
+            uda_checksum_fallback=_bool("UDA_CHECKSUM_FALLBACK", False),
+            obs_endpoint=_env("OBS_ENDPOINT").rstrip("/"),
+            obs_region=_env("OBS_REGION", "cn-north-4"),
+            obs_access_key_id=_env("OBS_ACCESS_KEY_ID"),
+            obs_secret_access_key=_env("OBS_SECRET_ACCESS_KEY"),
+            obs_security_token=_env("OBS_SECURITY_TOKEN"),
+            mirror_db_url=_env("MIRROR_DB_URL"),
+            mirror_from_mysql=_bool("MIRROR_FROM_MYSQL", False),
+            mirror_lookback_days=_int("MIRROR_LOOKBACK_DAYS", 7),
+            mirror_max_items=_int("MIRROR_MAX_ITEMS", 1000),
             data_dir=_path("DATA_DIR", "data"),
             sources_file=_path("SOURCES_FILE", "seeds/sources.demo.json"),
             channels_file=_path("CHANNELS_FILE", "seeds/channels.demo.json"),

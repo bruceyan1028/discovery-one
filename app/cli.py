@@ -74,13 +74,28 @@ def cmd_relevance(args: argparse.Namespace) -> int:
 
 def cmd_collect(args: argparse.Namespace) -> int:
     db, settings = _db(args)
-    _print(collect_all(db, settings, source_ids=args.source or None))
+    result: dict[str, Any] = collect_all(
+        db, settings, source_ids=args.source or None, force=args.force
+    )
+    if args.uda_xhs:
+        from .pipeline.uda_xhs import ingest_uda_xhs
+
+        result["uda_xhs"] = ingest_uda_xhs(db, settings)
+    _print(result)
     return 0
 
 
 def cmd_analyze(args: argparse.Namespace) -> int:
     db, settings = _db(args)
     _print(analyze_pending(db, settings, limit=args.limit, force=args.force))
+    return 0
+
+
+def cmd_mirror(args: argparse.Namespace) -> int:
+    from .pipeline.mirror import mirror_prod_signals
+
+    db, settings = _db(args)
+    _print(mirror_prod_signals(db, settings))
     return 0
 
 
@@ -131,7 +146,7 @@ def cmd_board(args: argparse.Namespace) -> int:
 def cmd_serve_api(args: argparse.Namespace) -> int:
     from .api import run_api
 
-    run_api(args.host, args.port)
+    run_api(args.host, args.port, worker=args.worker)
     return 0
 
 
@@ -344,6 +359,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     collect = sub.add_parser("collect", help="fetch enabled sources (network)")
     collect.add_argument("--source", action="append", help="only these source ids (repeatable)")
+    collect.add_argument("--force", action="store_true", help="ignore per-source cadence")
+    collect.add_argument(
+        "--uda-xhs", action="store_true", help="also consume pending UDA 小红书 batches"
+    )
     collect.set_defaults(func=cmd_collect)
 
     papers = sub.add_parser("papers", help="qualify arXiv papers (venue + citations + lexicon)")
@@ -362,6 +381,9 @@ def build_parser() -> argparse.ArgumentParser:
     analyze.add_argument("--force", action="store_true", help="re-analyse all signals")
     analyze.add_argument("--limit", type=int, default=2000)
     analyze.set_defaults(func=cmd_analyze)
+
+    mirror = sub.add_parser("mirror", help="copy recent production-schema signals into this database")
+    mirror.set_defaults(func=cmd_mirror)
 
     channels = sub.add_parser("channels", help="recompute channel membership")
     channels.set_defaults(func=cmd_channels)
@@ -390,6 +412,11 @@ def build_parser() -> argparse.ArgumentParser:
     api = sub.add_parser("serve-api", help="serve REST API + /mcp")
     api.add_argument("--host", default="127.0.0.1")
     api.add_argument("--port", type=int, default=8080)
+    api.add_argument(
+        "--worker",
+        action="store_true",
+        help="also run the daily pipeline in this process (or set WORKER_IN_PROCESS=1)",
+    )
     api.set_defaults(func=cmd_serve_api)
 
     mcp = sub.add_parser("mcp", help="run the MCP server on stdio")

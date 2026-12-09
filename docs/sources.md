@@ -15,9 +15,48 @@ Discovery One 只支持**公开、无需登录、无付费墙**的结构化来�
 | `x_api` | X 官方 API v2 | `X_BEARER_TOKEN` |
 | `youtube_api` | YouTube Data API v3 | `YOUTUBE_API_KEY` + `channel_id` |
 | `browser` | Playwright 渲染 JS 列表页 | 可选 `browser` extra + Chromium |
+| `hackernews` | Hacker News 官方 Firebase API（生产链路） | 无 |
+| `uda_xhs` | 小红书 UDA 订阅源批次（生产链路） | `UDA_API_TOKEN` + OBS 只读凭证 |
 
 不支持：登录后内容、付费墙、验证码、需要绕过反爬的站点，以及小红书 / 公众号等无公开 API 的平台。
+小红书走生产同一条 UDA 订阅链路（见 §10），不做站内采集；公众号等无公开 API 的平台仍不支持。
 X 只支持官方 API，不做网页抓取；JS 列表页可以尝试 `jina`（需 key）。
+
+### cadence（按源节流）
+
+`config.cadence_minutes` 声明该源的采集间隔（分钟），`collect_all` 在
+`last_status=ok` 且未到间隔时跳过它；`python -m app.cli collect --force` 可强制重抓。
+`config.cadence` 仍是给前端展示的文案（如「每日」「实时」），两者可以一起写：
+
+```json
+{ "cadence": "每日", "cadence_minutes": 1440 }
+```
+
+### hackernews（生产链路）
+
+只走官方 Firebase API（`hn.algolia.com` 在集群代理上不可用），规则与生产一致：
+
+```json
+{
+  "source_id": "hackernews-firebase",
+  "name": "Hacker News (AI)",
+  "type": "hackernews",
+  "url": "https://hacker-news.firebaseio.com/v0",
+  "config": {
+    "platform": "hn",
+    "lists": ["topstories", "showstories"],
+    "max_items_per_list": 30,
+    "min_score": 3,
+    "lookback_hours": 48,
+    "cadence_minutes": 1440,
+    "content_type": "article"
+  }
+}
+```
+
+标题或正文命中 AI 关键词才入选；去重键为 `hn:<id>`；讨论链接、分数、评论数和作者
+写入摘要。README 里说的正文抓取仍由本机 `app.reader` 完成。
+
 
 ### jina（可选）
 
@@ -320,3 +359,58 @@ VALUES ('example-rss', 'Example', 'rss', 'https://example.com/feed', 'media', 1,
   调度层加。
 - **每次采集前都会读取并遵守 robots.txt**；被禁止的路径会以 `robots_disallow` 失败，没有 override。
 - 失败写入 `sources.last_error`，不会中断其他源。
+
+## 10. 小红书：UDA 订阅源批次（生产链路）
+
+小红书匿名主页已跳登录、签名路线会被服务端拒绝，因此与生产一致：不做站内采集，
+账号由 UDA（`https://uda.modelbest.co`）的订阅源通道按天采集，把每轮结果写成
+`records.jsonl` 批次放在 OBS（桶 `crawl-l0`，前缀 `discovery-one/`）。本仓库负责取数、
+入库和回执：
+
+```
+UDA 源列表（platform=xiaohongshu，前缀 UDA_SUBSCRIPTION_PREFIX）
+  → 取 pending 批次（produced / replay_pending）
+  → OBS GET <object_path>/records.jsonl（S3 SigV4）
+  → 校验条数 + SHA-256（不一致：不写库，请求重放）
+  → store_item 跨轮去重（guid=xhs:<note_id>）
+  → 成功后 ack，推进 UDA 的交付游标
+```
+
+- 源行由采集自动登记（`type=uda_xhs`，`platform=xhs`，`enabled=1`，每日一次），
+  与普通源一样参与频道、日报和本机 reader。
+- 配置：`UDA_API_TOKEN`、`UDA_API_BASE`、`UDA_SUBSCRIPTION_PREFIX`、
+  `UDA_BATCH_BUCKET`、`OBS_ENDPOINT` / `OBS_REGION`。OBS 凭证优先用 CCE Pod Identity
+  （`HC_CONTAINER_*`），本地联调可用 `OBS_ACCESS_KEY_ID` / `OBS_SECRET_ACCESS_KEY`。
+- `UDA_CHECKSUM_FALLBACK=1`：UDA 登记的 checksum 偶发错误但对象条数一致时允许入库并
+  丢弃该批；条数不一致仍然拒收并请求 replay。
+- 未回执的批次会被 UDA 重新交付，去重键保证不重复入库；未配置 token 时这一链路静默跳过，
+  不影响其它源。
+- 调度建议与生产一致：UDA 侧 03:00 采集，本仓库每日 05:00 之后消费；不配置的话随
+  worker 的每日管线一起跑。
+
+## 11. 生产采集链路的只读镜像（dev）
+
+dev 的采集由生产 collector/jobs 完成（同一套 `src/` 代码、同一批源与规则），它们写入
+生产 schema 的 MySQL。开源工作台不直接读那张库，而是通过一个**只读镜像**把最近条目
+搬进自己的库：
+
+```
+生产 collector / jobs（RSS、Scrape、Social、HackerNews、UDA 小红书…）
+  → 生产 schema MySQL（signals / sources）
+  → app.pipeline.mirror 只读查询（title、url、summary、published_at、source）
+  → store_item（guid=mirror:<signal_id>，跨轮去重）
+  → 本机 analyze / reader / channels / snapshot
+```
+
+- 不复制生产库的 `body`：正文解析与视图构建仍由 `app.reader` 完成，这是 dev 与生产
+  分开的部分。
+- 配置 `MIRROR_DB_URL`（完整 DSN），或在 dev 里设 `MIRROR_FROM_MYSQL=1` 复用已有的
+  `MYSQL_HOST/PORT/USER/PASSWORD/DATABASE`，避免第二次保存密码。
+- `MIRROR_LOOKBACK_DAYS`（默认 7）、`MIRROR_MAX_ITEMS`（默认 1000）控制每轮搬运量。
+- 镜像登记的生产源在开源库里是 `type=mirror`，不会再被 `collect_all` 抓一遍；
+  `sudo` 角度上它只是展示源，采集仍由生产链路负责。
+- 单容器部署可以让 api 进程同时跑 worker：`WORKER_IN_PROCESS=1`（或
+  `python -m app.cli serve-api --worker`），再让站点容器的 `SNAPSHOT_UPSTREAM`
+  指向 api 服务，即可把当日快照代理出去。
+- 小红书能否出现在镜像里，取决于生产 UDA 链路是否在本环境跑过；dev 需要
+  `UDA_API_TOKEN`，没有 token 时该链路不会产生新批次。

@@ -57,6 +57,10 @@ def collect(source: dict[str, Any], settings: Settings) -> list[RawItem]:
         from .jina import collect_jina
 
         return collect_jina(source, settings)
+    if source_type == "hackernews":
+        from .hackernews import collect_hackernews
+
+        return collect_hackernews(source, settings)
     if source_type == "x_api":
         from .x_api import collect_x_api
 

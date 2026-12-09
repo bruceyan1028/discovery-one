@@ -625,10 +625,30 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     return app
 
 
-def run_api(host: str = "127.0.0.1", port: int = 8080, *, settings: Settings | None = None) -> None:
+def run_api(host: str = "127.0.0.1", port: int = 8080, *, settings: Settings | None = None, worker: bool = False) -> None:
+    import os
+    import threading
+
     import uvicorn
 
+    settings = settings or get_settings()
     app = create_app(settings)
+    in_process = worker or os.environ.get("WORKER_IN_PROCESS", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if in_process:
+        from .worker import run_loop
+
+        threading.Thread(
+            target=run_loop,
+            args=(settings,),
+            name="pipeline-worker",
+            daemon=True,
+        ).start()
+
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

@@ -67,9 +67,29 @@ def run_pipeline(
             # re-date the synthetic signals on every run so the 24h digest never goes stale
             stats["seed"] = seed_demo(db, settings, refresh_signals=True)
 
+        # Production collection runs in the production-schema database; mirror
+        # its recent items in before analysis so the same run scores and reads them.
+        if settings.mirror_db_url and not settings.demo_mode:
+            try:
+                from .pipeline.mirror import mirror_prod_signals
+
+                stats["mirror"] = mirror_prod_signals(db, settings)
+            except Exception as exc:  # noqa: BLE001 - an upstream outage must not fail the pipeline
+                log.exception("production signal mirror failed")
+                stats["mirror_error"] = f"{type(exc).__name__}: {exc}"
+
         should_collect = collect_network if collect_network is not None else not settings.demo_mode
         if should_collect:
             stats["collect"] = collect_all(db, settings)
+            # 小红书 is delivered by UDA batches rather than a page collector;
+            # ingest it with the same run so both chains share one cadence.
+            try:
+                from .pipeline.uda_xhs import ingest_uda_xhs
+
+                stats["uda_xhs"] = ingest_uda_xhs(db, settings)
+            except Exception as exc:  # noqa: BLE001 - UDA outage must not fail the pipeline
+                log.exception("UDA XHS ingest failed")
+                stats["uda_xhs_error"] = f"{type(exc).__name__}: {exc}"
         else:
             log.info("collection skipped (demo mode or --no-collect)")
 

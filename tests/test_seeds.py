@@ -61,7 +61,7 @@ def test_full_example_profile_is_consistent():
     demo_signals = _read("data.full.json")
 
     source_ids = {source["source_id"] for source in sources}
-    assert len(sources) == 113
+    assert len(sources) == 114
     assert len(source_ids) == len(sources)
 
     referenced = {row["source_id"] for row in demo_signals}

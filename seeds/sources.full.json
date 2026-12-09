@@ -1661,5 +1661,29 @@
       "platform": "podcast",
       "logo": "logos/sources/podcast-last-week-in-ai.jpg"
     }
+  },
+  {
+    "source_id": "hackernews-firebase",
+    "name": "Hacker News (AI)",
+    "type": "hackernews",
+    "url": "https://hacker-news.firebaseio.com/v0",
+    "tier": "community",
+    "license": "hn-api-terms",
+    "notes": "生产采集链路 · Firebase 官方 API top+show；AI 关键词过滤，min score 3，48h 窗口；每日一次。",
+    "config": {
+      "content_type": "article",
+      "platform": "hn",
+      "max_items": 60,
+      "max_items_per_list": 30,
+      "min_score": 3,
+      "lookback_hours": 48,
+      "lists": [
+        "topstories",
+        "showstories"
+      ],
+      "cadence": "每日",
+      "cadence_minutes": 1440,
+      "logo": "logos/sources/hackernews-ai.png"
+    }
   }
 ]
