@@ -1,6 +1,6 @@
 name: pages-dev-snapshot
 
-# Publish the current dev workbench to GitHub Pages as a one-shot snapshot.
+# Publish the current dev workbench to GitHub Pages as a full snapshot.
 #
 # The dev environment (https://discovery-one-dev.modelbest.co) is the source
 # of truth for the front end. Its API exposes a read-only /site-manifest that
@@ -8,8 +8,8 @@ name: pages-dev-snapshot
 # crawling links (lazily loaded chunks and fonts would be missed).
 #
 # The dev host only resolves on the internal network, so this runs on the
-# repository's self-hosted macOS runner. The daily pages.yml collection stays
-# independent; this workflow is manual-only.
+# repository's self-hosted macOS runner. Publish deliberately with
+# workflow_dispatch; the daily pages.yml collection stays manual too.
 on:
   workflow_dispatch:
 
@@ -53,6 +53,39 @@ jobs:
           print(f"mirrored {len(files)} files")
           PY
           test -s site/index.html
+
+      - name: Verify the snapshot is complete
+        # A full snapshot must carry the front end and both data documents.
+        run: |
+          set -euo pipefail
+          test -s site/data/discovery-one.json
+          test -s site/data/board.json
+          python3 - <<'PY'
+          import json
+          snapshot = json.load(open("site/data/discovery-one.json", encoding="utf-8"))
+          board = json.load(open("site/data/board.json", encoding="utf-8"))
+          print("articles:", len(snapshot.get("articles", [])))
+          print("snapshot:", snapshot.get("generated_at"), snapshot.get("snapshot_date"))
+          print("board:", board.get("generatedAt"))
+          PY
+
+      - name: Point the mirrored app at the relative snapshot
+        # The dev build calls its API with origin-absolute paths; the Pages
+        # site lives under /discovery-one/, so /api/board and
+        # /app/data/board.json both miss. Rewrite them to the mirrored file so
+        # the data board page renders from the snapshot.
+        run: |
+          set -euo pipefail
+          files=$(grep -rl --include='*.js' -e '/api/board' -e '/app/data/board.json' site || true)
+          if [ -z "$files" ]; then
+            echo "no absolute board endpoints in this build"
+            exit 0
+          fi
+          for f in $files; do
+            sed -i '' -e 's#/api/board#data/board.json#g' -e 's#/app/data/board.json#data/board.json#g' "$f"
+          done
+          echo "rewrote: $files"
+
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
