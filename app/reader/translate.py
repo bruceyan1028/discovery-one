@@ -14,7 +14,6 @@ from typing import Any
 
 from .. import gtranslate, llm
 from ..config import Settings
-from ..gtranslate import translate_texts
 from ..model_settings import effective as effective_model
 from ..model_settings import models as model_choices
 from ..util import map_concurrent

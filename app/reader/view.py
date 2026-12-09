@@ -206,8 +206,6 @@ def build_view(
     ago = f"{max(1, age_ms // 3600000)} 小时前"
     chars = sum(len(str(block.get("text") or "")) for block in blocks)
     minutes = max(1, round(chars / 500)) if chars else 3
-    raw_points = analysis.get("ai_points") or analysis.get("points") or []
-    strict_points = [str(point)[:90] for point in raw_points[:3]] if isinstance(raw_points, list) else []
     ai = {"points": _points(analysis, summary)}
     topics = [str(item.get("label") or item.get("id") or "") for item in load_json(row.get("topics"), []) if item]
     kind = VIEW_KINDS.get(cat, "essay")
