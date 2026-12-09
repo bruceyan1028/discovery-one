@@ -629,7 +629,6 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           {marketQuotes.length ? (
             <div className={s.stocks}>
             {marketQuotes.map((q: TencentQuote) => {
-              const points = q.points.length > 2 ? q.points : q.prev != null ? [q.prev, q.price] : [q.price, q.price];
               return (
               <div key={q.code} className={s.stock}>
                 <div className={s.stTop}>
@@ -661,7 +660,11 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                   </span>
                 </div>
                 <div className={s.stChart}>
-                  <Spark data={points} up={q.pct >= 0} />
+                  {q.points.length > 2 ? (
+                    <Spark data={q.points} up={q.pct >= 0} />
+                  ) : (
+                    <span className={s.chartEmpty}>暂无走势</span>
+                  )}
                 </div>
               </div>
               );

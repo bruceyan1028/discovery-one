@@ -268,6 +268,9 @@ All notable changes are documented here. Format follows
   `Claude Haiku` 显示成“克劳德俳句”这类丢失专名的译文。
 - GitHub Pages 的 AI 概念股直接读取腾讯财经公开行情与分时接口，静态站不再
   依赖不存在的 `/api/stocks`；自托管实例仍保留 API 回退。
+- 美股走势改用东方财富公开分钟线补齐（腾讯行情仍提供报价），拿不到真实
+  序列时显示“暂无走势”，不再用昨收和现价画出误导性的直线；侧栏底部的
+  GitHub Star 入口恢复，并在窄栏模式下自动收起文字。
 - The article body is located before page furniture is pruned: the container with the most
   prose among `article` / `main` / `.post-content` / `.entry-content` wins, and a layout
   wrapper whose class merely mentions "sidebar" (WordPress' `div.main.right-sidebar`) is no

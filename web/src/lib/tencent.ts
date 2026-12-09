@@ -59,7 +59,23 @@ export type TencentMarket = { stocks: TencentQuote[]; source: string; updated_at
 const QUOTE_URL = "https://qt.gtimg.cn/q={codes}";
 const MINUTE_URL = "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}";
 const KLINE_URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,30,qfq";
+const EASTMONEY_MINUTE_URL =
+  "https://push2his.eastmoney.com/api/qt/stock/kline/get?secid={secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=1&fqt=1&end=20500101&lmt=390";
 const CACHE_TTL = 45_000;
+
+// Tencent's quote endpoint is good for US securities, but its minute endpoint
+// returns only the latest row for these NASDAQ symbols. Eastmoney's public
+// minute kline completes the trend; prices themselves still come from Tencent.
+const US_SECIDS: Record<string, string> = {
+  usNVDA: "105.NVDA",
+  usAMD: "105.AMD",
+  usMSFT: "105.MSFT",
+  usGOOGL: "105.GOOGL",
+  usMETA: "105.META",
+  usTSLA: "105.TSLA",
+  usAAPL: "105.AAPL",
+  usAVGO: "105.AVGO",
+};
 
 const cache = new Map<MarketId, { at: number; value: TencentMarket }>();
 const inflight = new Map<MarketId, Promise<TencentMarket>>();
@@ -110,6 +126,24 @@ function parseQuote(text: string, symbol: TencentSymbol): TencentQuote | null {
 }
 
 async function series(code: string): Promise<number[]> {
+  const secid = US_SECIDS[code];
+  if (secid) {
+    try {
+      const response = await fetch(EASTMONEY_MINUTE_URL.replace("{secid}", encodeURIComponent(secid)), {
+        cache: "no-store",
+      });
+      if (!response.ok) return [];
+      const payload = (await response.json()) as { data?: { klines?: string[] } };
+      const rows = payload.data?.klines ?? [];
+      return rows
+        .map((row) => number(row.split(",")[2]))
+        .filter((point): point is number => point != null)
+        .slice(-390);
+    } catch {
+      return [];
+    }
+  }
+
   try {
     const response = await fetch(MINUTE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store" });
     if (response.ok) {
@@ -158,7 +192,11 @@ async function fetchMarket(market: MarketId): Promise<TencentMarket> {
 
   const rawTime = text.match(/~(\d{4}[-/]\d{2}[-/]\d{2}\s+\d{2}:\d{2}:\d{2})~/)?.[1] ?? "";
   const updatedAt = rawTime.replaceAll("/", "-") || new Date().toISOString().slice(0, 19).replace("T", " ");
-  return { source: "腾讯财经", updated_at: updatedAt, stocks: quotes };
+  return {
+    source: market === "us" ? "腾讯财经 · 东方财富分时" : "腾讯财经",
+    updated_at: updatedAt,
+    stocks: quotes,
+  };
 }
 
 export async function fetchTencentMarket(market: MarketId): Promise<TencentMarket> {
