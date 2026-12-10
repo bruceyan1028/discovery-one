@@ -540,7 +540,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             counter: Counter = Counter()
             for row in rows:
                 label = str(row.get("category") or "").strip()
-                if label:
+                if label and label != "其他":
                     counter[label] += 1
                 raw = row.get("topics")
                 try:
