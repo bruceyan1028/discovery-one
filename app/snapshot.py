@@ -469,6 +469,11 @@ def build_snapshot(
         seen[cat] = seen.get(cat, 0) + 1
         articles.append(_article(row, source, cat, settings, now, channel_ids))
 
+    # note images are baked next to the app so a static mirror can serve them
+    from .reader.media import cache_note_media
+
+    cache_note_media(articles, settings)
+
     return {
         "schema": SCHEMA,
         "version": VERSION,

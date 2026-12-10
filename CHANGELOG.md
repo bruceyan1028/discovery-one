@@ -7,6 +7,13 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- 小红书 notes show their real images: the snapshot build downloads each
+  note's images once, bakes them as 1080px WebP under `site/app/media/xhs/`
+  and rewrites the view to local paths, so dev and GitHub Pages serve them
+  instead of expiring signed CDN links. Cached files are reused, media for
+  notes no longer on the board is pruned, and the set is capped at 300 MB.
+  The note view also renders image URLs (previously an invalid CSS
+  `background` value).
 - Video items play in YouTube's official embed: the collector now keeps the
   video id, thumbnail and duration (one `videos.list` call per 50 uploads), the
   reader view carries them, and the poster mounts `youtube-nocookie` when

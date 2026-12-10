@@ -5,6 +5,12 @@ import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
 import s from "./ReaderViews.module.css";
 
+/** demo notes carry a gradient string; a real note carries a baked or remote image URL */
+const fill = (value: string) =>
+  value.includes("gradient(")
+    ? { background: value }
+    : { backgroundImage: `url("${value}")`, backgroundSize: "cover", backgroundPosition: "center" };
+
 /** The 小红书 note: author, the AI summary first, then either the image set or the video, the caption and tags */
 export function NoteView({ v }: { v: Note }) {
   const [playing, setPlaying] = useState(false);
@@ -43,7 +49,7 @@ export function NoteView({ v }: { v: Note }) {
 
       {v.video ? (
         <div className={s.noteVideo}>
-          <div className={s.nvPoster} style={{ background: v.video.poster }} role="img" aria-label={v.caption.slice(0, 40)}>
+          <div className={s.nvPoster} style={fill(v.video.poster)} role="img" aria-label={v.caption.slice(0, 40)}>
             <button type="button" className={s.nvPlay} aria-label={playing ? "暂停" : "播放"} onClick={() => setPlaying((p) => !p)}>
               {playing ? (
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -71,7 +77,7 @@ export function NoteView({ v }: { v: Note }) {
         <div className={s.gallery}>
           {(v.images ?? []).map((g, i) => (
             <div key={i} className={s.shot}>
-              <div className={s.shotImg} style={{ background: g }} />
+              <div className={s.shotImg} style={fill(g)} />
               <span className={s.shotNo}>
                 {i + 1}/{(v.images ?? []).length}
               </span>
