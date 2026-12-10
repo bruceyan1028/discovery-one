@@ -228,26 +228,38 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
 
   // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
   const live = daily ?? null;
-  // the newest brief: the daily job's latest record (dev, /api/daily/latest) outranks the
-  // snapshot's, so a run that finished after the image was built still opens on its own date
-  const briefDate = brief?.date || live?.date || "";
-  // the newest brief's day on the axis: open the board on it instead of on today when the
-  // pipeline has not run yet, so the date in the header always matches the data below
+  // two days carry content: the snapshot board's own day, and the newest brief's day (the daily
+  // job writes it after the image was built). The brief is an added section on top; the board's
+  // original blocks keep rendering below it.
+  const snapshotDate = live?.date || "";
+  const briefDate = brief?.date || "";
+  const liveIdx = useMemo(() => {
+    if (!snapshotDate) return null;
+    const idx = days.findIndex((d) => dayKey(d) === snapshotDate);
+    return idx >= 0 ? idx : null;
+  }, [snapshotDate, days]);
   const briefIdx = useMemo(() => {
     if (!briefDate) return null;
     const idx = days.findIndex((d) => dayKey(d) === briefDate);
     return idx >= 0 ? idx : null;
   }, [briefDate, days]);
+  // open the board on the newest day it has content for: the brief's day, else the snapshot's
+  const openIdx = briefIdx ?? liveIdx;
   useEffect(() => {
-    if (briefIdx == null) return;
-    setOffset(DAYS - 1 - briefIdx);
-  }, [briefIdx]);
+    if (openIdx == null) return;
+    setOffset(DAYS - 1 - openIdx);
+  }, [openIdx]);
   // the brief on screen, when the axis sits on its day; a brief older than the axis is ignored
   const activeBrief = brief && briefIdx != null && briefIdx === selIdx ? brief : null;
-  // a date the snapshot has no brief for: the board shows an empty state instead of today's
-  // rows. When the brief predates the whole axis there is no date to point at, so keep showing
-  // it rather than leaving the board with nothing to open.
-  const dayHasData = brief && briefIdx != null ? briefIdx === selIdx : !live || briefIdx == null || briefIdx === selIdx;
+  // under the brief, the board's figures are the snapshot's: name that day so the two never blur
+  const snapshotNote =
+    activeBrief && snapshotDate
+      ? `快照 ${Number(snapshotDate.slice(5, 7))}月${Number(snapshotDate.slice(8, 10))}日`
+      : "";
+  // a date the board has no content for shows an empty state; when neither date falls on the
+  // axis (a demo build), every day shows the demo digest
+  const dayHasData =
+    briefIdx == null && liveIdx == null ? true : selIdx === briefIdx || selIdx === liveIdx;
   const hotItems = useMemo(() => {
     // a snapshot without a resolvable article would render as the first story; drop it instead
     if (!live) return rotate(HOT, offset);
@@ -530,23 +542,42 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
             <b className={s.emptyTitle}>这一天还没有日报</b>
             <p className={s.emptyBody}>
               日报只在管线运行的日子生成，{selDate.getMonth() + 1}月{selDate.getDate()}日 还没有内容。
-              {briefIdx != null &&
-                `最新一份是 ${days[briefIdx].getMonth() + 1}月${days[briefIdx].getDate()}日 的日报。`}
+              {openIdx != null &&
+                `最新一份是 ${days[openIdx].getMonth() + 1}月${days[openIdx].getDate()}日 的日报。`}
             </p>
-            {briefIdx != null && (
-              <button type="button" className={s.emptyAction} onClick={() => choose(DAYS - 1 - briefIdx)}>
+            {openIdx != null && (
+              <button type="button" className={s.emptyAction} onClick={() => choose(DAYS - 1 - openIdx)}>
                 回到最新日报
               </button>
             )}
           </div>
         ) : (
           <>
-        {!activeBrief ? (
+        {activeBrief && (
+        <div className={s.block}>
+          <div className={s.blockHead}>
+            <i />
+            今日简报
+            {activeBrief.title && <span className={s.sessionNote}>{activeBrief.title}</span>}
+          </div>
+          {activeBrief.intro && <p className={s.briefIntro}>{activeBrief.intro}</p>}
+          <ol className={s.briefList}>
+            {activeBrief.bullets.map((b, i) => (
+              <li key={i}>
+                <b className={s.briefTitle}>{b.title}</b>
+                {b.text && <span className={s.briefText}>{b.text}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+        )}
+
         <div className={s.hotRow}>
           <div className={s.hotList}>
             <div className={s.blockHead}>
               <i />
               AI 热点
+              {snapshotNote && <span className={s.sessionNote}>{snapshotNote}</span>}
             </div>
             <ol className={s.hotSheet} ref={hotSheet} onMouseLeave={() => setLens(null)}>
               {lens?.list === "hot" && (
@@ -606,24 +637,6 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
             })}
           </div>
         </div>
-        ) : (
-        <div className={s.block}>
-          <div className={s.blockHead}>
-            <i />
-            今日简报
-            {activeBrief.title && <span className={s.sessionNote}>{activeBrief.title}</span>}
-          </div>
-          {activeBrief.intro && <p className={s.briefIntro}>{activeBrief.intro}</p>}
-          <ol className={s.briefList}>
-            {activeBrief.bullets.map((b, i) => (
-              <li key={i}>
-                <b className={s.briefTitle}>{b.title}</b>
-                {b.text && <span className={s.briefText}>{b.text}</span>}
-              </li>
-            ))}
-          </ol>
-        </div>
-        )}
 
         <div className={s.block}>
           <div className={s.blockHead}>
@@ -714,34 +727,11 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
           </p>
         </div>
 
-        {activeBrief && activeBrief.signals.length > 0 && (
-          <div className={s.block}>
-            <div className={s.blockHead}>
-              <i />
-              今日精选
-              <span className={s.sessionNote}>{activeBrief.signals.length} 条信号</span>
-            </div>
-            <ul className={s.briefSignals}>
-              {activeBrief.signals.map((sig, i) => (
-                <li key={i}>
-                  <a href={sig.url || undefined} target="_blank" rel="noreferrer" className={s.briefSig}>
-                    <b className={s.briefSigTitle}>{sig.cn || sig.title}</b>
-                    {sig.cn && sig.title && sig.cn !== sig.title && (
-                      <em className={s.briefSigOrigin}>{sig.title}</em>
-                    )}
-                    {sig.source && <span className={s.briefSigSrc}>{sig.source}</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {!activeBrief && (
         <div className={s.block}>
           <div className={s.blockHead}>
             <i />
             {selIdx === DAYS - 1 ? "今日 AI 评分榜" : "AI 评分榜"}
+            {snapshotNote && <span className={s.sessionNote}>{snapshotNote}</span>}
           </div>
           <ol className={s.top} ref={topSheet} onMouseLeave={() => setLens(null)}>
             {lens?.list === "top" && (
@@ -786,6 +776,28 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
             ))}
           </ol>
         </div>
+
+        {activeBrief && activeBrief.signals.length > 0 && (
+          <div className={s.block}>
+            <div className={s.blockHead}>
+              <i />
+              今日精选
+              <span className={s.sessionNote}>{activeBrief.signals.length} 条信号</span>
+            </div>
+            <ul className={s.briefSignals}>
+              {activeBrief.signals.map((sig, i) => (
+                <li key={i}>
+                  <a href={sig.url || undefined} target="_blank" rel="noreferrer" className={s.briefSig}>
+                    <b className={s.briefSigTitle}>{sig.cn || sig.title}</b>
+                    {sig.cn && sig.title && sig.cn !== sig.title && (
+                      <em className={s.briefSigOrigin}>{sig.title}</em>
+                    )}
+                    {sig.source && <span className={s.briefSigSrc}>{sig.source}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
           </>
         )}
