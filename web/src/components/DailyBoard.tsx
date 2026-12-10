@@ -142,19 +142,24 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const [quoteErrors, setQuoteErrors] = useState<Partial<Record<MarketId, boolean>>>({});
   useEffect(() => {
     let alive = true;
-    fetchTencentMarket(market)
-      .catch(() => apiGet<TencentMarket>(`/api/stocks?market=${market}`))
-      .then((data) => {
-        if (!alive) return;
-        if (!data?.stocks?.length) throw new Error("empty quote payload");
-        setLiveBoards((prev) => ({ ...prev, [market]: data }));
-        setQuoteErrors((prev) => ({ ...prev, [market]: false }));
-      })
-      .catch(() => {
-        if (alive) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
-      });
+    const load = () => {
+      fetchTencentMarket(market)
+        .catch(() => apiGet<TencentMarket>(`/api/stocks?market=${market}`))
+        .then((data) => {
+          if (!alive) return;
+          if (!data?.stocks?.length) throw new Error("empty quote payload");
+          setLiveBoards((prev) => ({ ...prev, [market]: data }));
+          setQuoteErrors((prev) => ({ ...prev, [market]: false }));
+        })
+        .catch(() => {
+          if (alive) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
     return () => {
       alive = false;
+      window.clearInterval(timer);
     };
   }, [market]);
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
@@ -629,6 +634,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           {marketQuotes.length ? (
             <div className={s.stocks}>
             {marketQuotes.map((q: TencentQuote) => {
+              const points = q.points.length > 2 ? q.points : q.prev != null ? [q.prev, q.price] : [q.price, q.price];
               return (
               <div key={q.code} className={s.stock}>
                 <div className={s.stTop}>
@@ -660,11 +666,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                   </span>
                 </div>
                 <div className={s.stChart}>
-                  {q.points.length > 2 ? (
-                    <Spark data={q.points} up={q.pct >= 0} />
-                  ) : (
-                    <span className={s.chartEmpty}>暂无走势</span>
-                  )}
+                  <Spark data={points} up={q.pct >= 0} />
                 </div>
               </div>
               );

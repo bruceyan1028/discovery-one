@@ -125,25 +125,7 @@ function parseQuote(text: string, symbol: TencentSymbol): TencentQuote | null {
   };
 }
 
-async function series(code: string): Promise<number[]> {
-  const secid = US_SECIDS[code];
-  if (secid) {
-    try {
-      const response = await fetch(EASTMONEY_MINUTE_URL.replace("{secid}", encodeURIComponent(secid)), {
-        cache: "no-store",
-      });
-      if (!response.ok) return [];
-      const payload = (await response.json()) as { data?: { klines?: string[] } };
-      const rows = payload.data?.klines ?? [];
-      return rows
-        .map((row) => number(row.split(",")[2]))
-        .filter((point): point is number => point != null)
-        .slice(-390);
-    } catch {
-      return [];
-    }
-  }
-
+async function tencentSeries(code: string): Promise<number[]> {
   try {
     const response = await fetch(MINUTE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store" });
     if (response.ok) {
@@ -174,6 +156,29 @@ async function series(code: string): Promise<number[]> {
   } catch {
     return [];
   }
+}
+
+async function series(code: string): Promise<number[]> {
+  const secid = US_SECIDS[code];
+  if (!secid) return tencentSeries(code);
+
+  try {
+    const response = await fetch(EASTMONEY_MINUTE_URL.replace("{secid}", encodeURIComponent(secid)), {
+      cache: "no-store",
+    });
+    if (response.ok) {
+      const payload = (await response.json()) as { data?: { klines?: string[] } };
+      const rows = payload.data?.klines ?? [];
+      const points = rows
+        .map((row) => number(row.split(",")[2]))
+        .filter((point): point is number => point != null)
+        .slice(-390);
+      if (points.length > 2) return points;
+    }
+  } catch {
+    // Tencent's daily closes still give the tile a visible trend.
+  }
+  return tencentSeries(code);
 }
 
 async function fetchMarket(market: MarketId): Promise<TencentMarket> {
