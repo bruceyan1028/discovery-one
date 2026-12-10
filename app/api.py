@@ -475,17 +475,22 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "jobs": jobs,
         }
 
-    @app.get("/api/daily/latest")
-    def daily_latest() -> dict[str, Any]:
-        """The newest daily brief from the environment's MySQL database.
+    @app.get("/api/board")
+    def daily_board(date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")) -> dict[str, Any]:
+        """The 日报 board computed from the collection database.
 
-        The workbench normally renders ``daily`` from the baked snapshot; in
-        dev the daily job writes today's brief into MySQL, so the 日报 board
-        reads it here until a new snapshot is baked. Answers ``live: false``
-        wherever no collection database is configured.
+        The baked snapshot's daily board freezes at image build time; in dev the
+        collector keeps writing analyzed items into MySQL's 条目表, so the board
+        (热点/词云/评分榜) is computed here from a day's collected items. The day
+        defaults to the newest one with items. Answers ``live: false`` wherever
+        no collection database is configured.
         """
         import json as _json
         import os
+        from collections import Counter
+        from datetime import date as _date
+        from datetime import datetime as _datetime
+        from datetime import timedelta
 
         host = os.environ.get("MYSQL_HOST")
         if not host:
@@ -502,64 +507,140 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 database=os.environ.get("MYSQL_DATABASE") or "",
                 cursorclass=pymysql.cursors.DictCursor,
                 connect_timeout=3,
-                read_timeout=5,
+                read_timeout=15,
             )
-        except Exception as exc:  # noqa: BLE001 - the board must not break the page
-            return {"live": False, "error": f"{type(exc).__name__}"}
+        except Exception as exc:  # noqa: BLE001 - the page must not break on this
+            return {"live": False, "error": type(exc).__name__}
+
+        def jp(path: str, *, unquote: bool = True) -> str:
+            """A JSON path with a quoted key: '$."质量分"' (Chinese keys need quotes)."""
+            return f"JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '{path}'))" if unquote else (
+                f"JSON_EXTRACT(CAST(fields AS JSON), '{path}')"
+            )
+
+        def key(name: str) -> str:
+            return jp(f'$."{name}"')
+
+        cols = ", ".join(
+            [
+                "record_id",
+                f"{key('质量分')} AS q",
+                f"{key('中文标题')} AS cn",
+                f"{key('标题')} AS title",
+                f"{key('为何重要')} AS why",
+                f"{key('中文摘要')} AS summary",
+                f"{key('来源')} AS source",
+                f"{key('分类')} AS category",
+                f"{jp('$.\"主题\"', unquote=False)} AS topics",
+                f"{jp('$.\"链接\".\"link\"')} AS url",
+            ]
+        )
+
+        def terms_of(rows: list[dict[str, Any]]) -> Counter:
+            counter: Counter = Counter()
+            for row in rows:
+                label = str(row.get("category") or "").strip()
+                if label:
+                    counter[label] += 1
+                raw = row.get("topics")
+                try:
+                    tags = raw if isinstance(raw, list) else _json.loads(raw or "[]")
+                except (TypeError, ValueError):
+                    tags = []
+                for tag in tags or []:
+                    if isinstance(tag, str) and tag and tag != "其他":
+                        counter[tag] += 1
+            return counter
 
         try:
             with conn.cursor() as cur:
+                if date:
+                    day = _date.fromisoformat(date)
+                else:
+                    cur.execute("SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表'")
+                    latest = (cur.fetchone() or {}).get("m")
+                    if latest is None:
+                        return {"live": True, "date": _date.today().isoformat(), "count": 0,
+                                "hot": [], "keywords": [], "top": []}
+                    day = latest.date() if isinstance(latest, _datetime) else _date.fromisoformat(str(latest)[:10])
+                start = _datetime.combine(day, _datetime.min.time())
+                end = start + timedelta(days=1)
                 cur.execute(
-                    "SELECT record_id, updated_at FROM records "
-                    "WHERE table_key='每日简报' ORDER BY updated_at DESC LIMIT 1"
+                    f"SELECT {cols} FROM records WHERE table_key='条目表' "
+                    "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
+                    (start, end),
                 )
-                row = cur.fetchone()
-                if not row:
-                    return {"live": False}
-                cur.execute("SELECT fields FROM records WHERE record_id=%s", (row["record_id"],))
-                raw = (cur.fetchone() or {}).get("fields")
-        except Exception as exc:  # noqa: BLE001 - same: degrade to the snapshot brief
-            return {"live": False, "error": f"{type(exc).__name__}"}
+                rows = cur.fetchall()
+                cur.execute(
+                    f"SELECT {key('分类')} AS category, {jp('$.\"主题\"', unquote=False)} AS topics "
+                    "FROM records WHERE table_key='条目表' "
+                    "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
+                    (start - timedelta(days=1), start),
+                )
+                prev_rows = cur.fetchall()
+        except Exception as exc:  # noqa: BLE001 - same: the snapshot board stands
+            return {"live": False, "error": type(exc).__name__}
         finally:
             conn.close()
 
-        try:
-            fields = raw if isinstance(raw, dict) else _json.loads(raw or "{}")
-            content = fields.get("简报内容")
-            content = content if isinstance(content, dict) else _json.loads(content or "{}")
-        except (TypeError, ValueError):
-            return {"live": False}
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            title = str(row.get("title") or "").strip()
+            if not title:
+                continue
+            try:
+                score = float(row.get("q") or 0)
+            except (TypeError, ValueError):
+                score = 0.0
+            why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
+            if why.startswith("背景："):
+                why = why[len("背景："):]
+            items.append(
+                {
+                    "id": str(row.get("record_id") or ""),
+                    "title": title,
+                    "cn": str(row.get("cn") or "").strip(),
+                    "why": why[:120],
+                    "score": score,
+                    "source": str(row.get("source") or ""),
+                    "url": str(row.get("url") or ""),
+                }
+            )
+        items.sort(key=lambda it: it["score"], reverse=True)
+        scored = [it for it in items if it["score"] > 0]
 
-        def _sig(item: Any) -> dict[str, Any]:
-            if not isinstance(item, dict):
-                return {}
-            return {
-                "title": str(item.get("title") or ""),
-                "cn": str(item.get("titleCn") or ""),
-                "source": str(item.get("source") or item.get("sourceId") or ""),
-                "url": str(item.get("url") or ""),
+        hot = [
+            {"id": it["id"], "title": it["title"], "cn": it["cn"], "heat": round(it["score"])}
+            for it in scored[:5]
+        ]
+        top = [
+            {
+                "id": it["id"],
+                "title": it["title"],
+                "cn": it["cn"],
+                "why": it["why"],
+                "score": round(it["score"]),
+                "source": it["source"],
+                "url": it["url"],
             }
-
-        bullets = []
-        for bullet in content.get("bullets") or []:
-            if isinstance(bullet, dict) and bullet.get("title"):
-                bullets.append({"title": str(bullet.get("title")), "text": str(bullet.get("text") or "")})
-
-        signals = [
-            sig
-            for sig in (_sig(item) for item in (content.get("signals") or [])[:24])
-            if sig.get("title") or sig.get("cn")
+            for it in scored[:8]
         ]
 
-        updated = row.get("updated_at")
+        counts = terms_of(rows)
+        before = terms_of(prev_rows)
+        peak = max(counts.values()) if counts else 1
+        keywords = [
+            {"term": term, "heat": round(100 * n / peak), "delta": n - before.get(term, 0)}
+            for term, n in counts.most_common(18)
+        ]
+
         return {
             "live": True,
-            "date": str(content.get("date") or fields.get("简报ID") or ""),
-            "title": str(content.get("title") or fields.get("简报标题") or ""),
-            "intro": str(content.get("intro") or fields.get("导语") or ""),
-            "bullets": bullets,
-            "signals": signals,
-            "updated_at": updated.isoformat() if hasattr(updated, "isoformat") else updated,
+            "date": day.isoformat(),
+            "count": len(items),
+            "hot": hot,
+            "keywords": keywords,
+            "top": top,
         }
 
     @app.get("/api/stats")

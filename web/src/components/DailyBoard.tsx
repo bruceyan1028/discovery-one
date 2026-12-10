@@ -12,7 +12,7 @@ import {
 import { zhTitle } from "../articles";
 import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle } from "../library";
-import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type LiveBrief, type MarketId, type Stock } from "../daily";
+import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId, type Stock } from "../daily";
 import { apiGet } from "../lib/api";
 import { eIO, lerp } from "../lib/math";
 import { buildView } from "../readerContent";
@@ -144,7 +144,29 @@ function Spark({ data, up }: { data: number[]; up: boolean }) {
 const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null; brief?: LiveBrief | null }) {
+/** a day's board as the collection database computes it (/api/board) */
+type BoardHot = { id: string; title: string; cn: string; heat: number };
+type BoardTop = { id: string; title: string; cn: string; why: string; score: number; source: string; url: string };
+type Board = {
+  live: true;
+  date: string;
+  count: number;
+  hot: BoardHot[];
+  keywords: Keyword[];
+  top: BoardTop[];
+};
+/** one row of the score board, whichever source it came from */
+type ScoreRow = {
+  id: string;
+  title: string;
+  why: string;
+  score: number;
+  ai?: string;
+  sources?: { name: string; mark: string; tone: string; logo?: string | null }[];
+  url?: string;
+};
+
+export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const [market, setMarket] = useState<MarketId>("us");
   // live quotes from /api/stocks, keyed by market; the demo list stands in when the API is absent
   const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, LiveBoard>>>({});
@@ -228,56 +250,128 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
 
   // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
   const live = daily ?? null;
-  // two days carry content: the snapshot board's own day, and the newest brief's day (the daily
-  // job writes it after the image was built). The brief is an added section on top; the board's
-  // original blocks keep rendering below it.
+  // the collection database behind dev keeps today's items; the board is computed there
+  // (/api/board) and replaces the baked snapshot's figures whenever the API answers
+  const [board, setBoard] = useState<Board | null>(null);
+  const [apiState, setApiState] = useState<"loading" | "live" | "empty" | "absent">("loading");
+  const [latestDay, setLatestDay] = useState("");
   const snapshotDate = live?.date || "";
-  const briefDate = brief?.date || "";
   const liveIdx = useMemo(() => {
     if (!snapshotDate) return null;
     const idx = days.findIndex((d) => dayKey(d) === snapshotDate);
     return idx >= 0 ? idx : null;
   }, [snapshotDate, days]);
-  const briefIdx = useMemo(() => {
-    if (!briefDate) return null;
-    const idx = days.findIndex((d) => dayKey(d) === briefDate);
-    return idx >= 0 ? idx : null;
-  }, [briefDate, days]);
-  // open the board on the newest day it has content for: the brief's day, else the snapshot's
-  const openIdx = briefIdx ?? liveIdx;
+  // open the board on the newest day with collected items
   useEffect(() => {
-    if (openIdx == null) return;
-    setOffset(DAYS - 1 - openIdx);
-  }, [openIdx]);
-  // the brief on screen, when the axis sits on its day; a brief older than the axis is ignored
-  const activeBrief = brief && briefIdx != null && briefIdx === selIdx ? brief : null;
-  // under the brief, the board's figures are the snapshot's: name that day so the two never blur
-  const snapshotNote =
-    activeBrief && snapshotDate
-      ? `快照 ${Number(snapshotDate.slice(5, 7))}月${Number(snapshotDate.slice(8, 10))}日`
-      : "";
-  // a date the board has no content for shows an empty state; when neither date falls on the
-  // axis (a demo build), every day shows the demo digest
-  const dayHasData =
-    briefIdx == null && liveIdx == null ? true : selIdx === briefIdx || selIdx === liveIdx;
-  const hotItems = useMemo(() => {
+    let alive = true;
+    apiGet<Board | { live: false }>("/api/board")
+      .then((d) => {
+        if (!alive) return;
+        const b = d as Board;
+        if (!b || !b.live) {
+          setApiState("absent");
+          return;
+        }
+        setLatestDay(b.date);
+        const idx = days.findIndex((x) => dayKey(x) === b.date);
+        if (idx >= 0) setOffset(DAYS - 1 - idx);
+      })
+      .catch(() => {
+        if (alive) setApiState("absent");
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the selected day's board, straight from the collection database
+  useEffect(() => {
+    let alive = true;
+    setBoard(null);
+    setApiState("loading");
+    apiGet<Board | { live: false }>(`/api/board?date=${dayKey(selDate)}`)
+      .then((d) => {
+        if (!alive) return;
+        const b = d as Board;
+        if (!b || !b.live) {
+          setApiState("absent");
+          return;
+        }
+        setBoard(b);
+        setApiState(b.count > 0 ? "live" : "empty");
+      })
+      .catch(() => {
+        if (alive) setApiState("absent");
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selDate]);
+  // a static build (no collection database) keeps the snapshot's own day open
+  useEffect(() => {
+    if (apiState !== "absent" || liveIdx == null) return;
+    setOffset(DAYS - 1 - liveIdx);
+  }, [apiState, liveIdx]);
+  const liveMode = apiState === "live" && board != null;
+  // the snapshot day keeps its baked board; any other day without collected items is empty
+  const dayHasData = liveIdx == null || selIdx === liveIdx;
+  const latestIdx = useMemo(() => {
+    if (!latestDay) return null;
+    const idx = days.findIndex((d) => dayKey(d) === latestDay);
+    return idx >= 0 ? idx : null;
+  }, [latestDay, days]);
+  const jumpIdx = latestIdx ?? liveIdx;
+  // hot rows: the collection database's top-scored items when live, the snapshot's otherwise
+  const hotRows = useMemo(() => {
+    const titled = (id: string) => {
+      const a = findArticle(id);
+      return a ? (zhTitle(id) ?? a.title) : id;
+    };
+    if (liveMode && board) {
+      return board.hot.map((h) => ({ id: h.id, title: h.cn || h.title, heat: h.heat }));
+    }
+    if (!live) return rotate(HOT, offset).map((h) => ({ id: h.id, title: titled(h.id), heat: h.heat }));
     // a snapshot without a resolvable article would render as the first story; drop it instead
-    if (!live) return rotate(HOT, offset);
     return live.hot
       .filter((h) => hasLiveArticle(h.id))
-      .map((h) => ({ id: h.id, heat: h.heat }));
-  }, [live, offset]);
+      .map((h) => ({ id: h.id, title: titled(h.id), heat: h.heat }));
+  }, [liveMode, board, live, offset]);
   const keywords = useMemo<Keyword[]>(
     () =>
-      live
-        ? live.keywords.map((k) => ({ term: k.term_zh || k.term, heat: k.heat, delta: k.delta }))
-        : rotate(KEYWORDS, offset),
-    [live, offset],
+      liveMode && board
+        ? board.keywords
+        : live
+          ? live.keywords.map((k) => ({ term: k.term_zh || k.term, heat: k.heat, delta: k.delta }))
+          : rotate(KEYWORDS, offset),
+    [liveMode, board, live, offset],
   );
-  const topList = useMemo(
-    () => (live ? live.top : rotate(TOP, offset)),
-    [live, offset],
-  );
+  // score rows: live items link out to their sources, snapshot items open the in-app reader
+  const topRows = useMemo<ScoreRow[]>(() => {
+    if (liveMode && board) {
+      const tones = ["#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a"];
+      return board.top.map((t, i): ScoreRow => ({
+        id: t.id,
+        title: t.cn || t.title,
+        why: t.why,
+        score: t.score,
+        sources: t.source
+          ? [{ name: t.source, mark: t.source.slice(0, 1), tone: tones[i % tones.length] }]
+          : [],
+        url: t.url,
+      }));
+    }
+    // a top row whose signal is not on the board would resolve to findArticle's first-story
+    // fallback and show that story twice; keep only rows the snapshot actually carries
+    return (live ? live.top : rotate(TOP, offset))
+      .filter((t) => !live || hasLiveArticle(t.id))
+      .map((t): ScoreRow | null => {
+        const a = findArticle(t.id);
+        return a
+          ? { id: t.id, title: zhTitle(t.id) ?? a.title, why: t.why, score: t.score, ai: buildView(a).ai.points[0], sources: t.sources }
+          : null;
+      })
+      .filter((x): x is ScoreRow => !!x);
+  }, [liveMode, board, live, offset]);
 
   // the lit number disc: one per sheet, gliding to the hovered row's rank
   const hotSheet = useRef<HTMLOListElement>(null);
@@ -448,19 +542,6 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
   }, [openId, offset]);
 
   const words = useMemo(() => layout(keywords, size.w, size.h), [keywords, size.w, size.h]);
-  const top = useMemo(
-    () =>
-      topList
-        // a top row whose signal is not on the board would resolve to findArticle's first-story
-        // fallback and show that story twice; keep only rows the snapshot actually carries
-        .filter((t) => !live || hasLiveArticle(t.id))
-        .map((t) => {
-          const a = findArticle(t.id);
-          return a ? { ...t, a, ai: buildView(a).ai.points[0] } : null;
-        })
-        .filter((x): x is NonNullable<typeof x> => !!x),
-    [topList, live],
-  );
   const m = MARKETS.find((x) => x.id === market)!;
 
   // an item opens in the board's own reading page; the way back sits at the reader's top left
@@ -537,47 +618,27 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
       </header>
 
       <div className={s.scroll} key={offset}>
-        {live && !dayHasData ? (
+        {apiState === "empty" || (apiState === "absent" && live && !dayHasData) ? (
           <div className={s.empty} role="status">
-            <b className={s.emptyTitle}>这一天还没有日报</b>
+            <b className={s.emptyTitle}>这一天还没有采集结果</b>
             <p className={s.emptyBody}>
-              日报只在管线运行的日子生成，{selDate.getMonth() + 1}月{selDate.getDate()}日 还没有内容。
-              {openIdx != null &&
-                `最新一份是 ${days[openIdx].getMonth() + 1}月${days[openIdx].getDate()}日 的日报。`}
+              采集只在管线运行的日子产出条目，{selDate.getMonth() + 1}月{selDate.getDate()}日 还没有内容。
+              {jumpIdx != null &&
+                `最新一份是 ${days[jumpIdx].getMonth() + 1}月${days[jumpIdx].getDate()}日 的日报。`}
             </p>
-            {openIdx != null && (
-              <button type="button" className={s.emptyAction} onClick={() => choose(DAYS - 1 - openIdx)}>
+            {jumpIdx != null && (
+              <button type="button" className={s.emptyAction} onClick={() => choose(DAYS - 1 - jumpIdx)}>
                 回到最新日报
               </button>
             )}
           </div>
         ) : (
           <>
-        {activeBrief && (
-        <div className={s.block}>
-          <div className={s.blockHead}>
-            <i />
-            今日简报
-            {activeBrief.title && <span className={s.sessionNote}>{activeBrief.title}</span>}
-          </div>
-          {activeBrief.intro && <p className={s.briefIntro}>{activeBrief.intro}</p>}
-          <ol className={s.briefList}>
-            {activeBrief.bullets.map((b, i) => (
-              <li key={i}>
-                <b className={s.briefTitle}>{b.title}</b>
-                {b.text && <span className={s.briefText}>{b.text}</span>}
-              </li>
-            ))}
-          </ol>
-        </div>
-        )}
-
         <div className={s.hotRow}>
           <div className={s.hotList}>
             <div className={s.blockHead}>
               <i />
               AI 热点
-              {snapshotNote && <span className={s.sessionNote}>{snapshotNote}</span>}
             </div>
             <ol className={s.hotSheet} ref={hotSheet} onMouseLeave={() => setLens(null)}>
               {lens?.list === "hot" && (
@@ -585,10 +646,8 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
                   {String(lens.n).padStart(2, "0")}
                 </span>
               )}
-              {hotItems.slice(0, 5).map((h, i) => {
-                const a = findArticle(h.id);
-                const title = a ? (zhTitle(a.id) ?? a.title) : h.id;
-                const score = topList.find((t) => t.id === h.id)?.score;
+              {hotRows.slice(0, 5).map((h, i) => {
+                const score = topRows.find((t) => t.id === h.id)?.score;
                 return (
                   <li key={h.id}>
                     <button
@@ -596,10 +655,10 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
                       className={s.hotItem}
                       onMouseEnter={lensAt("hot", i + 1)}
                       onClick={() => jumpTo(h.id)}
-                      title={score != null ? `${title} · AI 评分 ${score}` : title}
+                      title={score != null ? `${h.title} · AI 评分 ${score}` : h.title}
                     >
                       <b className={s.numChip}>{String(i + 1).padStart(2, "0")}</b>
-                      <span className={s.term}>{title}</span>
+                      <span className={s.term}>{h.title}</span>
                       {score != null && <span className={s.hotScore}>{score}</span>}
                     </button>
                   </li>
@@ -731,7 +790,6 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
           <div className={s.blockHead}>
             <i />
             {selIdx === DAYS - 1 ? "今日 AI 评分榜" : "AI 评分榜"}
-            {snapshotNote && <span className={s.sessionNote}>{snapshotNote}</span>}
           </div>
           <ol className={s.top} ref={topSheet} onMouseLeave={() => setLens(null)}>
             {lens?.list === "top" && (
@@ -739,25 +797,25 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
                 {String(lens.n).padStart(2, "0")}
               </span>
             )}
-            {top.map((t, i) => (
+            {topRows.map((t, i) => (
               <li key={t.id}>
                 <button
                   type="button"
                   id={`top-${t.id}`}
                   className={flash === t.id ? `${s.topItem} ${s.topFlash}` : s.topItem}
-                  onMouseEnter={lensAt("top", i + 1)}
-                  onClick={() => openReader(t.id)}
+                  onMouseEnter={() => lensAt("top", i + 1)}
+                  onClick={() => (t.url ? window.open(t.url, "_blank", "noopener") : openReader(t.id))}
                 >
                   <span className={s.numChip}>{String(i + 1).padStart(2, "0")}</span>
                   <span className={s.topBody}>
-                    <span className={s.topTitle}>{zhTitle(t.id) ?? t.a.title}</span>
+                    <span className={s.topTitle}>{t.title}</span>
                     <span className={s.topWhy}>{t.why}</span>
-                    <span className={s.topAi}>{t.ai}</span>
+                    {t.ai && <span className={s.topAi}>{t.ai}</span>}
                   </span>
                   <span className={s.topSide}>
                     <b className={s.topScore}>{t.score}</b>
                     <span className={s.sources}>
-                      {t.sources.slice(0, 4).map((src) => (
+                      {(t.sources ?? []).slice(0, 4).map((src) => (
                         <i
                           key={src.name}
                           className={src.logo ? s.srcPillLogo : undefined}
@@ -768,7 +826,7 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
                           {src.logo ? <img src={src.logo} alt="" /> : src.mark}
                         </i>
                       ))}
-                      {t.sources.length > 4 && <em>+{t.sources.length - 4}</em>}
+                      {(t.sources ?? []).length > 4 && <em>+{(t.sources ?? []).length - 4}</em>}
                     </span>
                   </span>
                 </button>
@@ -776,29 +834,6 @@ export function DailyBoard({ daily, brief }: { daily?: Snapshot["daily"] | null;
             ))}
           </ol>
         </div>
-
-        {activeBrief && activeBrief.signals.length > 0 && (
-          <div className={s.block}>
-            <div className={s.blockHead}>
-              <i />
-              今日精选
-              <span className={s.sessionNote}>{activeBrief.signals.length} 条信号</span>
-            </div>
-            <ul className={s.briefSignals}>
-              {activeBrief.signals.map((sig, i) => (
-                <li key={i}>
-                  <a href={sig.url || undefined} target="_blank" rel="noreferrer" className={s.briefSig}>
-                    <b className={s.briefSigTitle}>{sig.cn || sig.title}</b>
-                    {sig.cn && sig.title && sig.cn !== sig.title && (
-                      <em className={s.briefSigOrigin}>{sig.title}</em>
-                    )}
-                    {sig.source && <span className={s.briefSigSrc}>{sig.source}</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
           </>
         )}
       </div>
