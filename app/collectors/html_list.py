@@ -77,7 +77,10 @@ _DATE_LEAD = re.compile(
     r"^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})\s*[·|–—-]?\s*"
 )
 _DATE_TAIL = re.compile(
-    r"\s*[·|–—-]?\s*(?:\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})$"
+    r"\s*[·|–—-]?\s*(?P<date>\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|"
+    r"[A-Z][a-z]{2,8}\.?\s+\d{1,2},\s*\d{4})"
+    r"(?:\s+\d+\s*(?:min|minute)s?\s*read)?\s*$",
+    re.I,
 )
 
 
@@ -88,6 +91,12 @@ def _clean_title(title: str) -> str:
         value = _DATE_LEAD.sub("", value).strip()
         value = _DATE_TAIL.sub("", value).strip()
     return re.sub(r"^[→›«»:：|·\s]+|[→›«»:：|·\s]+$", "", value).strip()
+
+
+def _trailing_date(text: str) -> str:
+    """A date at the end of a card title, as Cohere's list renders it."""
+    match = _DATE_TAIL.search(" ".join((text or "").split()))
+    return match.group("date") if match else ""
 
 
 def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[RawItem]:
@@ -103,6 +112,7 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
     summary_selector = config.get("summary_selector")
     published_selector = config.get("published_selector")
     published_attr = config.get("published_attr") or "datetime"
+    require_published = bool(config.get("require_published"))
     content_type = config.get("content_type", "article")
     title_filter = config.get("title_exclude_regex")
     try:
@@ -138,7 +148,8 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
         if exclude and any(re.search(pattern, path) for pattern in exclude):
             continue
         title_node = node.select_one(title_selector) or link_node
-        title = _clean_title(title_node.get_text(" ", strip=True))
+        raw_title = title_node.get_text(" ", strip=True)
+        title = _clean_title(raw_title)
         if not title or len(title) < 4:
             continue
         if title_re and title_re.search(title):
@@ -153,6 +164,16 @@ def parse_html_items(html: str, base_url: str, config: dict[str, Any]) -> list[R
             published_node = node.select_one(published_selector)
             if published_node is not None:
                 published = published_node.get(published_attr) or published_node.get_text(" ", strip=True)
+        if not str(published or "").strip():
+            # Some official blog cards carry no date node; their headline does
+            # (``... Dec 07, 2026 4 min read``). Prefer that source date over
+            # stamping the fetch time, which would let an old post lead the board.
+            published = _trailing_date(raw_title)
+        # Some feeds keep old posts in their list forever. If the source's dates
+        # are known to be present, a card without one must not be stamped with
+        # the fetch time: that is how an October post becomes today's top story.
+        if require_published and not str(published or "").strip():
+            continue
         items.append(
             RawItem(
                 title=title,

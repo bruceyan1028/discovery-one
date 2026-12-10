@@ -51,6 +51,28 @@ def test_collect_rss_defaults_to_global_limits(monkeypatch, settings):
     assert calls["timeout"] is None
 
 
+def test_collect_rss_can_exclude_a_specific_title(monkeypatch, settings):
+    monkeypatch.setattr(
+        rss,
+        "safe_get",
+        lambda url, **kwargs: FetchResult(
+            url=url,
+            status=200,
+            headers={"content-type": "application/rss+xml"},
+            body=b"""<rss version="2.0"><channel>
+            <item><title>Old Gemini 4 Live post</title><link>https://example.com/a</link></item>
+            <item><title>Another AI post</title><link>https://example.com/b</link></item>
+            </channel></rss>""",
+            content_type="application/rss+xml",
+        ),
+    )
+    source = {
+        "url": "https://example.com/feed.xml",
+        "config": {"title_exclude_regex": "^Old Gemini 4 Live post$"},
+    }
+    assert [item.title for item in rss.collect_rss(source, settings)] == ["Another AI post"]
+
+
 def test_collect_rss_returns_no_items_for_html_page(monkeypatch, settings):
     monkeypatch.setattr(
         rss,

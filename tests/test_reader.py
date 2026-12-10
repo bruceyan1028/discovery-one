@@ -578,6 +578,14 @@ def test_translate_blocks_falls_back_to_google(monkeypatch, tmp_path):
     assert "text_zh" not in blocks[1]
 
 
+def test_google_title_translation_preserves_model_names():
+    from app import gtranslate
+
+    protected, terms = gtranslate._protect_terms("Introducing Claude Haiku 5.5")
+    assert "Claude Haiku 5.5" not in protected
+    assert gtranslate._restore_terms("介绍 D1TERM0QXZ", terms) == "介绍 Claude Haiku 5.5"
+
+
 def test_translate_pending_rebuilds_cached_views(db, settings, monkeypatch):
     import json
     from dataclasses import replace

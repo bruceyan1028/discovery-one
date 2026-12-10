@@ -82,16 +82,30 @@ def store_item(
     summary = truncate(strip_html(item.summary), MAX_SUMMARY)
     url = truncate((item.url or "").strip(), MAX_URL)
     source_id = str(source["source_id"])
+    source_config = source.get("config") or {}
+    date_policy = str(source_config.get("date_policy") or "fetch_time").lower()
+    # A card without a real date must not inherit the fetch time: that is how
+    # old posts become today's news. Ranking/list sources that are inherently
+    # current can opt into `fetch_time`.
+    fallback_ms = fetched_at if date_policy == "fetch_time" else fetched_at - 30 * 86400000
     url_key, dedup_key = build_keys(source_id, item)
 
     existing = db.query_one(
-        "SELECT signal_id FROM signals WHERE url_key=? OR dedup_key=?",
+        "SELECT signal_id, published_at FROM signals WHERE url_key=? OR dedup_key=?",
         (url_key, dedup_key),
     )
     if existing:
+        # Older collectors sometimes stored the fetch time when a card had no
+        # parsed date. When the source now supplies a real date, repair the
+        # existing row instead of leaving a month-old story looking fresh.
+        if item.published not in (None, ""):
+            published_at = parse_published(item.published, fallback_ms)
+            current = int(existing.get("published_at") or 0)
+            if published_at < current:
+                db.update("signals", {"signal_id": existing["signal_id"]}, {"published_at": published_at})
         return "duplicate"
 
-    published_at = parse_published(item.published, fetched_at)
+    published_at = parse_published(item.published, fallback_ms)
     from ..taxonomy.engine import detect_lang
 
     row = {

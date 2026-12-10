@@ -168,6 +168,8 @@ playwright install chromium
 | `config.max_items` | 单次最多写入条数，默认 60 |
 | `config.website` | 仅前端展示用的原站链接（网站首页/节目页/账号主页）；采集器忽略 |
 | `config.max_bytes` / `config.timeout` | 仅 RSS：按源覆盖全局抓取上限（播客大 feed 可设 `8388608` / `30`） |
+| `config.date_policy` | `fetch_time`（默认）/ `strict`。`strict` 下无真实日期的条目不会继承抓取时间，而是按 30 天前处理，避免旧文章冒充新内容；`fetch_time` 用于 GitHub Trending、Papers with Code 等天然以抓取时刻为准的排行榜源 |
+| `config.title_exclude_regex` | RSS / HTML 列表标题过滤；可用于剔除已知过期或误收的条目 |
 | `config.content_selector` | 仅 `article`：正文容器的 CSS 选择器，如 `div.post-content`；命中不到时自动回退通用规则 |
 | `config.content_remove` | 仅 `article`：在正文内额外剔除的选择器列表（最多 8 个），如 `["div.cmplz-cookiebanner"]` |
 | `enabled` | 0/1；接入 Agent 保存的源默认 0，试跑确认后再启用 |

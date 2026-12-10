@@ -17,8 +17,8 @@ export type NavRow = {
 };
 
 export const NAV: NavRow[] = [
-  { id: "daily", label: "日报", tip: "今日 AI 日报", yOpen: 160, yRail: 184 },
-  { id: "ov", label: "平台聚合", tip: "今日更新", yOpen: 200, yRail: 228 },
+  { id: "ov", label: "平台聚合", tip: "今日更新", yOpen: 160, yRail: 184 },
+  { id: "daily", label: "日报", tip: "今日 AI 日报", yOpen: 200, yRail: 228 },
   { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
   { id: "insights", label: "数据看板", tip: "模型榜单、融资与产品", yOpen: 280, yRail: 316 },
   { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 320, yRail: 360, appOnly: true, appY: { open: 320, rail: 360 } },

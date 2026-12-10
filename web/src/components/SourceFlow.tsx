@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, type CatId } from "../articles";
-import { HOT, STOCKS, TOP } from "../daily";
+import { HOT, TOP } from "../daily";
+import { TENCENT_SYMBOLS } from "../lib/tencent";
 import { matchSource, matchText, sourceInitial, type SourceGroup } from "../sources";
 import { SourceLogo } from "./SourceLogo";
 import s from "./SourceFlow.module.css";
@@ -309,7 +310,7 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
             </span>
             <span>
               <i>AI 概念股</i>
-              <b>{Object.values(STOCKS).reduce((n, list) => n + list.length, 0)}</b>
+              <b>{Object.values(TENCENT_SYMBOLS).reduce((n, list) => n + list.length, 0)}</b>
             </span>
             <span>
               <i>AI 评分榜</i>

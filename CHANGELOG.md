@@ -260,6 +260,21 @@ All notable changes are documented here. Format follows
 
 ### Fixed
 
+- AI 热点不再把抓取时间当成发布时间：Anthropic 的列表卡读取真实的
+  `<time>`，Cohere 这类把日期写在标题尾部的卡片会解析标题日期，缺日期
+  的卡片会被丢弃，重复入库时也会用源站日期修正旧记录；
+  热点簇增加 36 小时时效门槛，前端再过滤一次以免陈旧条目占据榜单。
+- 标题翻译保护 Claude / GPT / Gemini / Qwen 等模型与公司原名，并拒绝把
+  `Claude Haiku` 显示成“克劳德俳句”这类丢失专名的译文。
+- GitHub Pages 的 AI 概念股直接读取腾讯财经公开行情与分时接口，静态站不再
+  依赖不存在的 `/api/stocks`；自托管实例仍保留 API 回退。
+- 美股走势改用东方财富公开分钟线补齐（腾讯行情仍提供报价），拿不到真实
+  序列时显示“暂无走势”，不再用昨收和现价画出误导性的直线；侧栏底部的
+  GitHub Star 入口恢复，并在窄栏模式下自动收起文字。
+- 新增 `date_policy` / `title_exclude_regex`：信源可选择 `strict`，让无真实日期
+  的条目按 30 天前处理，避免旧文章冒充新内容；RSS 采集支持按标题正则剔除误收
+  或过期条目。
+  RSS 采集支持按标题正则剔除误收或过期条目。
 - The article body is located before page furniture is pruned: the container with the most
   prose among `article` / `main` / `.post-content` / `.entry-content` wins, and a layout
   wrapper whose class merely mentions "sidebar" (WordPress' `div.main.right-sidebar`) is no

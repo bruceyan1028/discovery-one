@@ -25,6 +25,8 @@ export type Article = {
   /** hours ago: the time filter reads this, the meta line prints it */
   age: number;
   title: string;
+  /** the source-language headline, kept so a bad translation can be rejected */
+  originalTitle?: string;
   summary: string;
   unread: boolean;
   /** the story's own page, when the data pipeline knows it */

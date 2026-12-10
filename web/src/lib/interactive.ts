@@ -85,10 +85,11 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   let labelDir: 0 | 1 | -1 = 0;
   let labelStart = 0;
 
-  let active: Spot = { kind: "nav", i: 0 };
+  const defaultRow = NAV.findIndex((n) => n.id === "daily");
+  let active: Spot = { kind: "nav", i: defaultRow };
   /** which fold entry (by id) the pill sits on; the fold lists can shrink when subscriptions change */
   let activeSubId: string | null = null;
-  const openPill: Rect = { x: 12, y: navOpen(0), w: W_OPEN_APP - 24, h: 40 };
+  const openPill: Rect = { x: 12, y: navOpen(defaultRow), w: W_OPEN_APP - 24, h: 40 };
   let pillSeg = {
     fx: openPill.x,
     fy: openPill.y,

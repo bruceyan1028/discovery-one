@@ -55,7 +55,10 @@ def localize_pending(
     touched: set[str] = set()
     filled_titles = 0
     if title_jobs:
-        translated = gtranslate.translate_texts([text for _, text in title_jobs])
+        translated = gtranslate.translate_texts(
+            [text for _, text in title_jobs],
+            preserve_terms=True,
+        )
         for (signal_id, _), zh in zip(title_jobs, translated, strict=False):
             if not zh:
                 continue

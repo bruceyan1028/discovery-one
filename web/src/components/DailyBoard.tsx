@@ -12,29 +12,19 @@ import {
 import { zhTitle } from "../articles";
 import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle } from "../library";
-import { HOT, KEYWORDS, MARKETS, STOCKS, TOP, intraday, type Keyword, type MarketId, type Stock } from "../daily";
+import { HOT, KEYWORDS, MARKETS, TOP, type Keyword, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
 import { eIO, lerp } from "../lib/math";
+import { fetchTencentMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
 import { buildView } from "../readerContent";
 import { Reader } from "./Reader";
 import s from "./DailyBoard.module.css";
 
 type Placed = { term: string; x: number; y: number; size: number; heat: number; delta: number; rot: boolean };
 
-/** the live quote payload the /api/stocks endpoint returns */
-type LiveQuote = {
-  name: string;
-  code: string;
-  price: number;
-  pct: number;
-  logo?: string | null;
-  tone: string;
-  points: number[];
-};
-type LiveBoard = { stocks: LiveQuote[]; source: string; updated_at: string };
-
 /** how many days the date axis reaches back */
 const DAYS = 30;
+const HOT_MAX_AGE_HOURS = 36;
 
 /** shift a list by k, the way yesterday's digest becomes today's */
 const rotate = <T,>(arr: T[], k: number): T[] => {
@@ -168,23 +158,32 @@ type ScoreRow = {
 
 export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const [market, setMarket] = useState<MarketId>("us");
-  // live quotes from /api/stocks, keyed by market; the demo list stands in when the API is absent
-  const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, LiveBoard>>>({});
+  // Tencent's public endpoints work from the static Pages build too: no app
+  // API or CORS proxy is involved. Keep the API as a fallback for odd networks.
+  const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, TencentMarket>>>({});
+  const [quoteErrors, setQuoteErrors] = useState<Partial<Record<MarketId, boolean>>>({});
   useEffect(() => {
-    if (liveBoards[market]) return;
     let alive = true;
-    apiGet<LiveBoard>(`/api/stocks?market=${market}`)
-      .then((data) => {
-        if (!alive || !data?.stocks?.length) return;
-        setLiveBoards((prev) => ({ ...prev, [market]: data }));
-      })
-      .catch(() => {
-        /* a static build has no API: the demo quotes stay */
-      });
+    const load = () => {
+      fetchTencentMarket(market)
+        .catch(() => apiGet<TencentMarket>(`/api/stocks?market=${market}`))
+        .then((data) => {
+          if (!alive) return;
+          if (!data?.stocks?.length) throw new Error("empty quote payload");
+          setLiveBoards((prev) => ({ ...prev, [market]: data }));
+          setQuoteErrors((prev) => ({ ...prev, [market]: false }));
+        })
+        .catch(() => {
+          if (alive) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 60_000);
     return () => {
       alive = false;
+      window.clearInterval(timer);
     };
-  }, [market, liveBoards]);
+  }, [market]);
   const [activeTerm, setActiveTerm] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
@@ -333,7 +332,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
     if (!live) return rotate(HOT, offset).map((h) => ({ id: h.id, title: titled(h.id), heat: h.heat }));
     // a snapshot without a resolvable article would render as the first story; drop it instead
     return live.hot
-      .filter((h) => hasLiveArticle(h.id))
+      .filter((h) => hasLiveArticle(h.id) && findArticle(h.id).age <= HOT_MAX_AGE_HOURS)
       .map((h) => ({ id: h.id, title: titled(h.id), heat: h.heat }));
   }, [liveMode, board, live, offset]);
   const keywords = useMemo<Keyword[]>(
@@ -372,6 +371,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
       })
       .filter((x): x is ScoreRow => !!x);
   }, [liveMode, board, live, offset]);
+  const marketQuotes = liveBoards[market]?.stocks ?? [];
 
   // the lit number disc: one per sheet, gliding to the hovered row's rank
   const hotSheet = useRef<HTMLOListElement>(null);
@@ -727,34 +727,23 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
               ))}
             </div>
           </div>
-          <div className={s.stocks}>
-            {(liveBoards[market]?.stocks ?? STOCKS[market]).map((q) => {
-              const liveStock = "points" in q;
-              const st: Stock = liveStock
-                ? {
-                    name: q.name,
-                    code: q.code,
-                    price: q.price,
-                    pct: q.pct,
-                    mark: q.name.slice(0, 1),
-                    tone: q.tone,
-                    logo: q.logo ?? undefined,
-                  }
-                : (q as Stock);
-              const points = liveStock && q.points.length > 2 ? q.points : intraday(st);
+          {marketQuotes.length ? (
+            <div className={s.stocks}>
+            {marketQuotes.map((q: TencentQuote) => {
+              const points = q.points.length > 2 ? q.points : q.prev != null ? [q.prev, q.price] : [q.price, q.price];
               return (
-              <div key={st.code} className={s.stock}>
+              <div key={q.code} className={s.stock}>
                 <div className={s.stTop}>
                   <div className={s.stName}>
-                    <b>{st.name}</b>
-                    <span>{st.code.replace(/^(us|sh|sz|hk)/, "")}</span>
+                    <b>{q.name}</b>
+                    <span>{q.code.replace(/^(us|sh|sz|hk)/, "")}</span>
                   </div>
-                  <i className={s.stLogo} style={{ "--tone": st.tone } as CSSProperties} aria-hidden>
-                    <b className={s.stMark}>{st.mark}</b>
-                    {st.logo && (
+                  <i className={s.stLogo} style={{ "--tone": q.tone } as CSSProperties} aria-hidden>
+                    <b className={s.stMark}>{q.name.slice(0, 1)}</b>
+                    {q.logo && (
                       <img
                         className={s.stImg}
-                        src={st.logo}
+                        src={q.logo}
                         alt=""
                         onError={(ev) => {
                           (ev.currentTarget as HTMLImageElement).style.display = "none";
@@ -766,23 +755,30 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                 <div className={s.stRow}>
                   <span className={s.stPrice}>
                     {m.cur}
-                    {st.price.toFixed(2)}
+                    {q.price.toFixed(2)}
                   </span>
-                  <span className={st.pct >= 0 ? s.up : s.down}>
-                    {st.pct >= 0 ? "↗" : "↘"} {Math.abs(st.pct).toFixed(2)}%
+                  <span className={q.pct >= 0 ? s.up : s.down}>
+                    {q.pct >= 0 ? "↗" : "↘"} {Math.abs(q.pct).toFixed(2)}%
                   </span>
                 </div>
                 <div className={s.stChart}>
-                  <Spark data={points} up={st.pct >= 0} />
+                  <Spark data={points} up={q.pct >= 0} />
                 </div>
               </div>
               );
             })}
-          </div>
+            </div>
+          ) : (
+            <div className={s.stockState} role="status">
+              {quoteErrors[market] ? "腾讯财经行情暂不可用，请稍后重试" : "正在连接腾讯财经行情…"}
+            </div>
+          )}
           <p className={s.note}>
             {liveBoards[market]
               ? `实时行情 · ${liveBoards[market]!.source}（延迟） · 更新于 ${liveBoards[market]!.updated_at.slice(11, 16)} · 不构成投资建议`
-              : "示例数据 · 仅作展示，不构成投资建议"}
+              : quoteErrors[market]
+                ? "行情加载失败 · 不构成投资建议"
+                : "正在获取行情 · 不构成投资建议"}
           </p>
         </div>
 

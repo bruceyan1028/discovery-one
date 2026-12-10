@@ -35,6 +35,40 @@ def test_store_item_is_idempotent(settings, db):
     assert row["n"] == 1
 
 
+def test_duplicate_repairs_a_fetch_time_stamped_as_publish_time(settings, db):
+    source = {"source_id": "src-a", "config": {}}
+    fetched = now_ms()
+    first = RawItem(title="Introducing Claude Haiku 5.5", url="https://example.com/old", content_type="article")
+    assert store_item(db, source, first, settings, fetched) == "new"
+
+    dated = RawItem(
+        title=first.title,
+        url=first.url,
+        published="Oct 7, 2026",
+        content_type="article",
+    )
+    assert store_item(db, source, dated, settings, fetched) == "duplicate"
+    row = db.query_one("SELECT published_at FROM signals WHERE source_id='src-a'")
+    assert row["published_at"] < fetched
+
+
+def test_strict_sources_do_not_use_fetch_time_for_undated_items(settings, db):
+    strict = {"source_id": "strict", "config": {"date_policy": "strict"}}
+    current = {"source_id": "current", "config": {"date_policy": "fetch_time"}}
+    fetched = now_ms()
+    item = RawItem(title="Undated", url="https://example.com/undated")
+
+    assert store_item(db, strict, item, settings, fetched) == "new"
+    assert store_item(db, current, RawItem(title="Undated", url="https://example.com/current"), settings, fetched) == "new"
+
+    rows = {
+        row["source_id"]: int(row["published_at"])
+        for row in db.query("SELECT source_id, published_at FROM signals WHERE title='Undated'")
+    }
+    assert rows["strict"] == fetched - 30 * 86400000
+    assert rows["current"] == fetched
+
+
 def test_collect_source_records_status(settings, db, monkeypatch):
     import app.pipeline.collect as collect_module
 

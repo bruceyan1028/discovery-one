@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import calendar
+import re
 from typing import Any
 
 import feedparser
@@ -67,6 +68,11 @@ def parse_feed(body: bytes, *, content_type: str = "article") -> list[RawItem]:
 def collect_rss(source: dict[str, Any], settings: Settings) -> list[RawItem]:
     url = source.get("url") or ""
     config = source.get("config") or {}
+    title_exclude = str(config.get("title_exclude_regex") or "")
+    try:
+        exclude_re = re.compile(title_exclude, re.I) if title_exclude else None
+    except re.error:
+        exclude_re = None
     # Some feeds (notably podcasts) exceed the global byte or time budget,
     # so a source may override either limit through its own config.
     max_bytes = int(config.get("max_bytes") or 0) or None
@@ -84,4 +90,6 @@ def collect_rss(source: dict[str, Any], settings: Settings) -> list[RawItem]:
     if result.status >= 400:
         raise CollectorError(f"HTTP {result.status} for {url}")
     items = parse_feed(result.body, content_type=config.get("content_type", "article"))
+    if exclude_re:
+        items = [item for item in items if not exclude_re.search(item.title)]
     return clean_items(items, int(config.get("max_items", 60)))

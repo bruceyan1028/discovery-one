@@ -112,6 +112,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
+      "title_exclude_regex": "^Google Releases Gemini 4 Live and Live Translate With 0\\.39s Voice Latency$",
       "logo": "logos/sources/marktechpost-com-feed.png"
     }
   },
@@ -788,6 +789,7 @@
     "config": {
       "content_type": "article",
       "max_items": 15,
+      "date_policy": "fetch_time",
       "title_exclude_regex": "(awesome|roadmap|interview|cheat-?sheet|tutorial|handbook|course|free-?code-?camp)",
       "logo": "logos/sources/github-trending.svg",
       "item_selector": "article.Box-row",
@@ -899,6 +901,7 @@
     "config": {
       "content_type": "paper",
       "max_items": 20,
+      "date_policy": "fetch_time",
       "logo": "logos/sources/papers-with-code-trending.svg"
     }
   },
@@ -948,6 +951,7 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
+        "date_policy": "strict",
       "logo": "logos/sources/cohere-blog.png",
       "item_selector": "a[href^='/blog/']",
       "link_selector": "a",
@@ -968,6 +972,7 @@
     "config": {
       "content_type": "article",
       "max_items": 8,
+      "date_policy": "fetch_time",
       "logo": "logos/sources/modelscope-home.ico"
     }
   },
@@ -1035,10 +1040,14 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
+        "date_policy": "strict",
       "logo": "logos/sources/anthropic-news.png",
       "item_selector": "article[class*=tile]",
       "link_selector": "a[class*=tileLink]",
-      "title_selector": "h3[class*=tileTitle]"
+      "title_selector": "h3[class*=tileTitle]",
+      "summary_selector": "p[class*=summary]",
+      "published_selector": "time",
+      "require_published": true
     }
   },
   {
@@ -1162,6 +1171,7 @@
     "config": {
       "content_type": "paper",
       "max_items": 30,
+      "date_policy": "fetch_time",
       "logo": "logos/sources/papers-with-code-sota.svg"
     }
   },
@@ -1244,6 +1254,7 @@
     "config": {
       "content_type": "paper",
       "max_items": 20,
+      "date_policy": "fetch_time",
       "platform": "paper",
       "logo": "logos/sources/hf-papers-trending.ico"
     }
