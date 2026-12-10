@@ -71,6 +71,30 @@ def test_build_view_shapes(seeded_db, settings):
     assert hn["kind"] == "hn" and hn["body"]
 
 
+def test_video_view_carries_embed_data(settings):
+    import json
+
+    source = {"name": "NVIDIA YouTube", "config": {}}
+    row = {
+        "signal_id": "v1",
+        "title": "A new video",
+        "url": "https://www.youtube.com/watch?v=3GC2Km67WVk",
+        "summary": "",
+        "analysis": json.dumps({"video_id": "3GC2Km67WVk", "duration": 754}),
+        "published_at": now_ms(),
+        "topics": "[]",
+    }
+    view = build_view(row, [], cat="video", source=source, settings=settings)
+    assert view["videoId"] == "3GC2Km67WVk"
+    assert view["poster"] == "https://i.ytimg.com/vi/3GC2Km67WVk/hqdefault.jpg"
+    assert view["duration"] == 754
+
+    # views cached before the collector stored extras still get an id from the URL
+    view = build_view(dict(row, analysis="{}"), [], cat="video", source=source, settings=settings)
+    assert view["videoId"] == "3GC2Km67WVk"
+    assert view["poster"].endswith("/3GC2Km67WVk/hqdefault.jpg")
+
+
 def test_ensure_view_demo_synthesizes_and_caches(seeded_db, tmp_path):
     settings = make_settings(tmp_path, demo_mode=True)
     row = _row(seeded_db)

@@ -56,6 +56,8 @@ def test_youtube_api_collects_uploads(monkeypatch, settings):
         calls.append(url)
         if "/channels?" in url:
             return {"items": [{"contentDetails": {"relatedPlaylists": {"uploads": "UU123"}}}]}
+        if "/videos?" in url:
+            return {"items": [{"id": "abc123", "contentDetails": {"duration": "PT4M13S"}}]}
         return {
             "items": [
                 {
@@ -84,6 +86,11 @@ def test_youtube_api_collects_uploads(monkeypatch, settings):
     assert items[0].content_type == "video"
     assert "playlistItems" in calls[1]
     assert "key=test-key" in calls[1]
+    # the reader embeds the official player: id, poster and duration travel with the item
+    assert items[0].extra["video_id"] == "abc123"
+    assert items[0].extra["duration"] == 253
+    assert items[0].extra["poster"] == "https://i.ytimg.com/vi/abc123/hqdefault.jpg"
+    assert any("/videos?" in url for url in calls)
 
 
 def test_youtube_api_requires_key(settings):

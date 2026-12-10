@@ -1,7 +1,8 @@
 """YouTube collector using the official YouTube Data API v3.
 
 Uses the channel's uploads playlist (1 quota unit per page) rather than search
-(100 units). It stores video title, description and watch link only; no video
+(100 units). It stores video title, description and watch link; duration and
+the thumbnail URL come from one ``videos.list`` call per 50 uploads. No video
 or audio is downloaded and no transcript is fetched.
 
 `YOUTUBE_API_KEY` is required. Transcript extraction, when desired, remains a
@@ -10,6 +11,7 @@ separate yt-dlp/ASR step outside this collector.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
@@ -17,6 +19,37 @@ from ..config import Settings
 from ..util import truncate
 from . import CollectorError, RawItem, clean_items
 from .platform_http import get_json
+
+_ISO_DURATION = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def _duration_seconds(value: Any) -> int:
+    """ISO 8601 duration from the API (``PT1H2M3S``) → seconds."""
+    match = _ISO_DURATION.match(str(value or ""))
+    if not match:
+        return 0
+    days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    return days * 86400 + hours * 3600 + minutes * 60 + seconds
+
+
+def _durations(base: str, key: str, ids: list[str], timeout: int) -> dict[str, int]:
+    """Durations by video id; a failed lookup leaves the video playable, just untimed."""
+    out: dict[str, int] = {}
+    for start in range(0, len(ids), 50):
+        chunk = ids[start : start + 50]
+        try:
+            data = get_json(
+                f"{base}/videos?{urlencode({'part': 'contentDetails', 'id': ','.join(chunk), 'key': key})}",
+                timeout=timeout,
+            )
+        except CollectorError:
+            continue
+        for row in data.get("items") or []:
+            video_id = str(row.get("id") or "")
+            seconds = _duration_seconds((row.get("contentDetails") or {}).get("duration"))
+            if video_id and seconds:
+                out[video_id] = seconds
+    return out
 
 
 def _channel_id(source: dict[str, Any]) -> str:
@@ -74,6 +107,18 @@ def collect_youtube_api(source: dict[str, Any], settings: Settings) -> list[RawI
                 published=snippet.get("publishedAt"),
                 content_type="video",
                 guid=video_id,
+                extra={"video_id": video_id},
             )
+        )
+    # the reader embeds the official player, so no media is stored; the poster
+    # and duration are what the page needs to draw its own chrome first
+    durations = _durations(base, key, [item.extra["video_id"] for item in items], settings.youtube_timeout)
+    for item in items:
+        video_id = item.extra["video_id"]
+        item.extra.update(
+            {
+                "poster": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+                "duration": durations.get(video_id, 0),
+            }
         )
     return clean_items(items, max_items)

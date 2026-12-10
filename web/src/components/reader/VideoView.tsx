@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { mmss } from "../../lib/math";
 import type { Video } from "../../readerContent";
 import r from "../Reader.module.css";
@@ -31,9 +31,18 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
   const [full, setFull] = useState(false);
   const [miniOn, setMiniOn] = useState(false);
   const [miniBox, setMiniBox] = useState({ left: 0, top: 0, width: 420 });
+  // where the embed starts when a timestamp is picked before playback
+  const [startAt, setStartAt] = useState(0);
   const playerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const playingRef = useRef(false);
   const startedRef = useRef(false);
+  // a YouTube id means the official player is embedded; the simulated player
+  // below is the fallback for demo items that have no real video behind them
+  const embedded = Boolean(v.videoId);
+  const posterStyle: CSSProperties = /^(?:https?:|\/|url\()/.test(v.poster)
+    ? { backgroundImage: `url("${v.poster}")`, backgroundSize: "cover", backgroundPosition: "center" }
+    : { background: v.poster };
 
   useEffect(() => {
     playingRef.current = playing;
@@ -42,7 +51,8 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
   // the inline player leaving the reader's viewport starts the floating mini player (if the video has started)
   useEffect(() => {
     const box = playerRef.current;
-    if (!box) return;
+    // an embed keeps playing when scrolled away; a floating copy would restart it
+    if (!box || embedded) return;
     let el: HTMLElement | null = box.parentElement;
     while (el) {
       const cs = getComputedStyle(el);
@@ -58,10 +68,11 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
     );
     io.observe(box);
     return () => io.disconnect();
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
-    if (!playing) return;
+    // the embed reports its own clock; this interval only drives the simulated player
+    if (!playing || embedded) return;
     const h = setInterval(() => {
       setTime((t) => {
         const n = t + 0.25 * rate;
@@ -73,7 +84,7 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
       });
     }, 250);
     return () => clearInterval(h);
-  }, [playing, rate, v.duration]);
+  }, [playing, rate, v.duration, embedded]);
 
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement === playerRef.current);
@@ -111,7 +122,25 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
     startedRef.current = true;
     setPlaying((p) => !p);
   };
-  const seek = (to: number) => setTime(Math.min(v.duration, Math.max(0, to)));
+  /** timeline jumps drive the embed through YouTube's postMessage API */
+  const seek = (to: number) => {
+    const next = Math.max(0, to);
+    if (!embedded) {
+      setTime(Math.min(v.duration, next));
+      return;
+    }
+    setTime(next);
+    if (playing) {
+      frameRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func: "seekTo", args: [next, true] }),
+        "*",
+      );
+    } else {
+      setStartAt(next);
+      startedRef.current = true;
+      setPlaying(true);
+    }
+  };
   const seekTo = (e: MouseEvent<HTMLDivElement>) => {
     const b = e.currentTarget.getBoundingClientRect();
     seek(((e.clientX - b.left) / b.width) * v.duration);
@@ -133,7 +162,31 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
     <>
       <div>
         <div className={s.player} ref={playerRef}>
-          <div className={s.poster} style={{ background: v.poster }} aria-hidden />
+          {embedded ? (
+            playing ? (
+              <iframe
+                ref={frameRef}
+                className={s.embed}
+                src={`https://www.youtube-nocookie.com/embed/${v.videoId}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${startAt ? `&start=${Math.floor(startAt)}` : ""}`}
+                title={v.titleZh || v.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            ) : (
+              <>
+                <div className={s.poster} style={posterStyle} aria-hidden />
+                <div className={s.posterGrain} aria-hidden />
+                <button type="button" className={s.playZone} aria-label="播放" onClick={togglePlay}>
+                  <span className={s.playBtn}>
+                    <PlayGlyph playing={false} size={22} />
+                  </span>
+                </button>
+                <span className={s.ytBadge}>YouTube</span>
+              </>
+            )
+          ) : (
+            <>
+          <div className={s.poster} style={posterStyle} aria-hidden />
           <div className={s.posterGrain} aria-hidden />
           <button
             type="button"
@@ -241,7 +294,16 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
               )}
             </button>
           </div>
+            </>
+          )}
         </div>
+        {embedded && (
+          <div className={s.embedNote}>
+            <a href={`https://www.youtube.com/watch?v=${v.videoId}`} target="_blank" rel="noreferrer">
+              无法播放？在 YouTube 打开
+            </a>
+          </div>
+        )}
       </div>
 
       <div className={s.sourceRow}>
@@ -287,14 +349,14 @@ export function VideoView({ v, id }: { v: Video; id: string }) {
         ))}
       </div>
 
-      {miniOn && (
+      {miniOn && !embedded && (
         <div
           className={s.mini}
           role="complementary"
           aria-label="悬浮播放器"
           style={{ left: miniBox.left, top: miniBox.top, width: miniBox.width }}
         >
-          <div className={s.miniPoster} style={{ background: v.poster }} onClick={backToPlayer} role="presentation" title="回到视频">
+          <div className={s.miniPoster} style={posterStyle} onClick={backToPlayer} role="presentation" title="回到视频">
             <span className={s.miniTime}>{mmss(time)}</span>
           </div>
           <div className={s.miniBar}>

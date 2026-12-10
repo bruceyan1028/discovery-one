@@ -5,6 +5,11 @@ import { liveView } from "./library";
 export type Ai = { points: string[]; foot?: string };
 export type Toc = { id: string; num: string; label: string };
 
+const YOUTUBE_URL = /(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
+
+/** the 11-character video id behind a YouTube watch, short or shorts URL */
+export const youtubeId = (url?: string): string => YOUTUBE_URL.exec(url ?? "")?.[1] ?? "";
+
 export type Block =
   | { t: "p"; text: string; text_zh?: string }
   | { t: "h"; id: string; num: string; title: string; title_zh?: string }
@@ -69,6 +74,8 @@ export type Video = {
   title: string;
   titleZh?: string;
   meta: string;
+  /** a YouTube video id: the view embeds the official player instead of simulating one */
+  videoId?: string;
   poster: string;
   duration: number;
   /** the video's own description, when the collector has one */
@@ -1258,6 +1265,18 @@ export function buildView(a: Article): View {
   const live = liveView(a.id);
   if (live) {
     const v = live as View & { logo?: string | null };
+    // views cached before embeds existed carry no videoId; the article URL still has it
+    if (v.kind === "video" && !v.videoId) {
+      const videoId = youtubeId(a.url);
+      if (videoId) {
+        return {
+          ...v,
+          videoId,
+          poster: v.poster || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          logo: v.logo ?? a.logo ?? null,
+        } as View;
+      }
+    }
     return (v.logo ? v : { ...v, logo: a.logo ?? null }) as View;
   }
   const raw = ((): View => {

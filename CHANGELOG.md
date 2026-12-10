@@ -7,6 +7,12 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- Video items play in YouTube's official embed: the collector now keeps the
+  video id, thumbnail and duration (one `videos.list` call per 50 uploads), the
+  reader view carries them, and the poster mounts `youtube-nocookie` when
+  playback starts, with a 在 YouTube 打开 fallback for networks where the
+  embed cannot load. Views cached before this change derive the id from the
+  article URL, so existing videos play without a re-collect.
 - The 系统配置 page now lists only the dependencies; the model API lives
   solely in 模型与链路 (its duplicate server-model card in 系统配置 is gone).
   When the page is served without the API, the panel still shows the full

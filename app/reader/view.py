@@ -245,6 +245,16 @@ def build_view(
             "refs": [],
         }
     if kind == "video":
+        video_id = str(analysis.get("video_id") or "")
+        if not video_id:
+            match = re.search(
+                r"(?:youtube\.com/(?:watch\?v=|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})",
+                str(row.get("url") or ""),
+            )
+            video_id = match.group(1) if match else ""
+        poster = str(analysis.get("poster") or "")
+        if not poster and video_id:
+            poster = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
         return {
             "kind": "video",
             "logo": _logo(source),
@@ -252,8 +262,9 @@ def build_view(
             "title": title,
             "titleZh": title_zh,
             "meta": f"{published} · 视频",
-            "poster": "",
-            "duration": 0,
+            "videoId": video_id,
+            "poster": poster,
+            "duration": int(analysis.get("duration") or 0),
             "desc": truncate(summary, 1400),
             "ai": ai,
             "analysis": [],
