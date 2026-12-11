@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from .audio import unwrap
 from .covers import image_url
 
 log = logging.getLogger("livefeed")
@@ -581,14 +582,47 @@ def _when(item: dict[str, Any]) -> str:
     return datetime.fromtimestamp(ms / 1000, CN_TZ).strftime("%Y-%m-%d") if ms else ""
 
 
+def _media(row: dict[str, Any]) -> dict[str, Any]:
+    """The record's 媒体资源 object; the column is JSON_EXTRACTed, which can
+    leave the original JSON string quoted one extra time."""
+    value: Any = row.get("media")
+    for _ in range(3):
+        if isinstance(value, dict):
+            return value
+        if not isinstance(value, str):
+            return {}
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
 def _images(row: dict[str, Any]) -> list[str]:
-    media = _json(row.get("media"), {})
-    images = media.get("images") if isinstance(media, dict) else None
+    media = _media(row)
+    images = media.get("images")
     return [
         str(img.get("url"))
         for img in images or []
         if isinstance(img, dict) and str(img.get("url") or "").startswith("http")
     ]
+
+
+def _audio(row: dict[str, Any]) -> tuple[str, int]:
+    """The episode's enclosure and duration, from the record's 媒体资源."""
+    media = _media(row)
+    audio = media.get("audio")
+    if not isinstance(audio, dict):
+        return "", 0
+    url = str(audio.get("url") or "").strip()
+    url = unwrap(url)
+    if not url.startswith(("http://", "https://")):
+        return "", 0
+    try:
+        seconds = int(float(audio.get("durationSec") or 0))
+    except (TypeError, ValueError):
+        seconds = 0
+    return url, max(0, seconds)
 
 
 def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
@@ -633,13 +667,15 @@ def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
             "toc": [],
         }
     if cat == "podcast":
+        audio, seconds = _audio(row)
         return {
             "kind": "podcast",
             "show": source,
             "title": title,
             "titleZh": title_zh,
             "meta": when,
-            "duration": 0,
+            "duration": seconds,
+            "audio": audio,
             "notes": deck,
             "ai": ai,
             "analysis": [],

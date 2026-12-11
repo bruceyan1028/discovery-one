@@ -59,7 +59,7 @@ jobs:
       - name: Bake reader views per story
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, urllib.request
+          import json, os, pathlib, urllib.parse, urllib.request
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
@@ -108,6 +108,47 @@ jobs:
           with ThreadPoolExecutor(max_workers=8) as pool:
               fetched = sum(pool.map(fetch, ids))
 
+          # the enclosure usually rides in the record's 媒体资源 and the live view
+          # already carries it; when a podcast view still has none, ask the
+          # workbench to resolve it from the episode page once, then bake it
+          article_urls = {}
+          for article in snapshot.get("articles", []):
+              if (
+                  isinstance(article, dict)
+                  and article.get("id")
+                  and str(article.get("url") or "").startswith("http")
+              ):
+                  article_urls[article["id"]] = article["url"]
+
+          def probe(rid):
+              p = out / f"{rid}.json"
+              if not p.exists():
+                  return 0
+              payload = json.loads(p.read_text(encoding="utf-8"))
+              view = payload.get("view") or {}
+              if view.get("kind") != "podcast" or view.get("audio"):
+                  return 0
+              url = article_urls.get(rid)
+              if not url:
+                  return 0
+              try:
+                  with urllib.request.urlopen(
+                      f"{base}/api/audio?url={urllib.parse.quote(url, safe='')}", timeout=45
+                  ) as src:
+                      data = json.loads(src.read())
+              except Exception:
+                  return 0
+              audio = data.get("audio")
+              if not audio:
+                  return 0
+              view["audio"] = audio
+              payload["view"] = view
+              p.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+              return 1
+
+          with ThreadPoolExecutor(max_workers=6) as pool:
+              probed = sum(pool.map(probe, ids))
+
           # first paint only needs the board itself. Move every channel feed to
           # its own file; the app fetches them right after paint and merges them.
           daily = snapshot.get("daily") or {}
@@ -139,6 +180,7 @@ jobs:
           path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           print(
               f"reader views: {len(stored)} from snapshot, {fetched} from dev, {len(ids)} stories; "
+              f"{probed} podcast enclosures probed; "
               f"{len(by_cat)} feeds, {len(snapshot['articles'])} stories in first paint"
           )
           PY

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from app import livefeed
 
 
@@ -95,6 +97,48 @@ def test_paper_view_uses_the_paper_shape():
     assert view["kind"] == "paper"
     assert view["abstract"] == "Abstract: text."
     assert view["abstractZh"] == "摘要"
+
+
+def test_podcast_view_carries_the_feed_enclosure():
+    media = json.dumps(
+        {
+            "images": [],
+            "videos": [],
+            "audio": {
+                "url": "https://cdn.example.com/episode.mp3",
+                "type": "audio/mpeg",
+                "durationSec": 3386,
+            },
+        }
+    )
+    row = {"analysis": "", "cnbody": None, "rawbody": "", "media": media}
+    view = livefeed._view(_item(cat="podcast"), row)
+    assert view["kind"] == "podcast"
+    assert view["audio"] == "https://cdn.example.com/episode.mp3"
+    assert view["duration"] == 3386
+
+
+def test_podcast_view_without_media_has_no_audio():
+    row = {"analysis": "", "cnbody": None, "rawbody": "", "media": None}
+    view = livefeed._view(_item(cat="podcast"), row)
+    assert view["audio"] == ""
+    assert view["duration"] == 0
+
+
+def test_podcast_view_unwraps_a_click_tracker():
+    real = "https://aod.cos.example.com/storages/episode.m4a"
+    media = json.dumps(
+        {
+            "audio": {
+                "url": f"https://jt.example.com//episode.m4a?channel=rss&jt={real}",
+                "durationSec": 60,
+            }
+        }
+    )
+    row = {"analysis": "", "cnbody": None, "rawbody": "", "media": media}
+    view = livefeed._view(_item(cat="podcast"), row)
+    assert view["audio"] == real
+    assert view["duration"] == 60
 
 
 def test_source_logos_come_from_the_seed_registry():

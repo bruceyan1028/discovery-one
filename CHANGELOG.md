@@ -302,6 +302,12 @@ All notable changes are documented here. Format follows
 
 ### Fixed
 
+- 播客音频恢复：dev 的阅读视图此前完全没有 `audio` 字段，前端只能回落请求
+  `/api/audio`，而且该接口把直链音频当 HTML 解析。现在视图直接取采集记录
+  `媒体资源.audio` 里的 enclosure 与时长（记录里的 JSON 多包了一层也能正确
+  解析），喜马拉雅 `jt=` 跳转地址会还原成真实 CDN 文件；`/api/audio` 对直链
+  音频和 `audio/*` 响应直接返回地址。Pages 镜像在烘焙阅读视图时会对仍缺音频
+  的播客调用一次该接口补齐，静态站因此可以直接播放（`<audio>` 不经过 `/api`）。
 - AI 热点不再把抓取时间当成发布时间：Anthropic 的列表卡读取真实的
   `<time>`，Cohere 这类把日期写在标题尾部的卡片会解析标题日期，缺日期
   的卡片会被丢弃，重复入库时也会用源站日期修正旧记录；
