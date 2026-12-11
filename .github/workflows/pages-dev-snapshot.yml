@@ -107,8 +107,40 @@ jobs:
 
           with ThreadPoolExecutor(max_workers=8) as pool:
               fetched = sum(pool.map(fetch, ids))
+
+          # first paint only needs the board itself. Move every channel feed to
+          # its own file; the app fetches them right after paint and merges them.
+          daily = snapshot.get("daily") or {}
+          core = set()
+          for item in daily.get("top", []) or []:
+              if isinstance(item, dict) and item.get("id"):
+                  core.add(item["id"])
+          for item in daily.get("hot", []) or []:
+              if isinstance(item, dict) and item.get("id"):
+                  core.add(item["id"])
+          by_cat = {}
+          for article in snapshot.get("articles", []):
+              if isinstance(article, dict) and article.get("id"):
+                  cat = article.get("cat") or "article"
+                  by_cat.setdefault(cat, []).append(article)
+          feeds = site / "data" / "articles"
+          feeds.mkdir(parents=True, exist_ok=True)
+          for cat, items in by_cat.items():
+              if not isinstance(cat, str) or not cat.isalnum():
+                  continue
+              # a few per platform keep an instant switch from looking empty
+              core.update(a["id"] for a in items[:3])
+              (feeds / f"{cat}.json").write_text(
+                  json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+              )
+          snapshot["articles"] = [a for a in snapshot.get("articles", []) if a.get("id") in core]
+          snapshot["partial"] = True
+
           path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-          print(f"reader views: {len(stored)} from snapshot, {fetched} from dev, {len(ids)} stories")
+          print(
+              f"reader views: {len(stored)} from snapshot, {fetched} from dev, {len(ids)} stories; "
+              f"{len(by_cat)} feeds, {len(snapshot['articles'])} stories in first paint"
+          )
           PY
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

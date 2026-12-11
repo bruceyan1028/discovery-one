@@ -1,30 +1,35 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATS, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
 import { createInteractive } from "../lib/interactive";
 import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
 import {
+  loadCatArticles,
   loadSnapshot,
   toArticles,
   toChannels,
   toGroups,
   toIntros,
   type Snapshot,
+  type SnapshotArticle,
 } from "../data/snapshot";
 import { CHANNEL_INTROS, SOURCE_GROUPS } from "../sources";
 import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
-import { InsightsBoard } from "./InsightsBoard";
-import { PushBoard } from "./PushBoard";
-import { SettingsBoard } from "./SettingsBoard";
-import { Reader } from "./Reader";
 import { Sidebar } from "./Sidebar";
-import { SourcesBoard } from "./SourcesBoard";
 import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
+
+// first paint is the daily board; the reader (and its math renderer) and the
+// secondary boards load on demand so their code stays off the critical path
+const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
+const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
+const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
+const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
 export function DiscoveryOneApp() {
@@ -40,6 +45,7 @@ export function DiscoveryOneApp() {
 
   // the live snapshot, when the page is served (or built) with one
   const [data, setData] = useState<Snapshot | null>(null);
+  const dataRef = useRef<Snapshot | null>(null);
   // dev serves the collection database over /api/pipeline/live; when present
   // the sidebar's pipeline card follows a running job without a rebuild
   const [live, setLive] = useState<{
@@ -79,6 +85,7 @@ export function DiscoveryOneApp() {
       const items = toArticles(snap);
       registerArticles(items);
       registerViews(snap.articles);
+      dataRef.current = snap;
       setData(snap);
       setGroups(toGroups(snap));
       setIntros(toIntros(snap));
@@ -88,6 +95,37 @@ export function DiscoveryOneApp() {
       alive = false;
     };
   }, []);
+
+  // the static mirror ships only the board's stories in the snapshot; fetch each
+  // channel feed right after first paint and fold it into the board and library
+  const mergeArticles = useCallback((incoming: SnapshotArticle[]) => {
+    const cur = dataRef.current;
+    if (!cur) return;
+    const seen = new Set(cur.articles.map((a) => a.id));
+    const add = incoming.filter((a) => !seen.has(a.id));
+    if (!add.length) return;
+    const next: Snapshot = { ...cur, articles: [...cur.articles, ...add] };
+    dataRef.current = next;
+    registerArticles(toArticles(next));
+    setData(next);
+  }, []);
+
+  useEffect(() => {
+    if (!data?.partial) return;
+    let alive = true;
+    for (const cat of CATS) {
+      void loadCatArticles(cat.id)
+        .then((items) => {
+          if (alive && items.length) mergeArticles(items);
+        })
+        .catch(() => {
+          /* a missing feed leaves that board as far as the snapshot carried it */
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [data?.partial, mergeArticles]);
 
   const toggleSource = (cat: CatId, id: string) => {
     const item = groups.flatMap((g) => g.items).find((x) => x.id === id);
@@ -196,43 +234,47 @@ export function DiscoveryOneApp() {
             : null
         }
       />
-      {board === "daily" ? (
-        <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />
-      ) : board === "src" ? (
-        <SourcesBoard
-          groups={groups}
-          intros={intros}
-          onToggle={toggleSource}
-          onToggleGroup={toggleGroup}
-          onSubscribe={subscribe}
-        />
-      ) : board === "push" ? (
-        <PushBoard snap={data} />
-      ) : board === "insights" ? (
-        <InsightsBoard />
-      ) : board === "settings" ? (
-        <SettingsBoard />
-      ) : board === "ov" || board === "ch" ? (
-        <>
-          <ArticleList
-            key={board === "ov" ? `ov-${platEff ?? "none"}` : board}
-            channels={board === "ch" ? subChannels : undefined}
-            channelId={board === "ch" ? chEff : undefined}
-            cats={board === "ov" ? CATS : undefined}
-            platform={board === "ov" ? platEff : undefined}
-            articles={arts ?? undefined}
-            selected={sel}
-            onOpen={setSel}
+      <Suspense fallback={null}>
+        {board === "daily" ? (
+          <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />
+        ) : board === "src" ? (
+          <SourcesBoard
+            groups={groups}
+            intros={intros}
+            onToggle={toggleSource}
+            onToggleGroup={toggleGroup}
+            onSubscribe={subscribe}
           />
-          {sel ? (
-            <Reader id={sel} />
-          ) : (
-            <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
-          )}
-        </>
-      ) : (
-        <BoardPlaceholder id={board} />
-      )}
+        ) : board === "push" ? (
+          <PushBoard snap={data} />
+        ) : board === "insights" ? (
+          <InsightsBoard />
+        ) : board === "settings" ? (
+          <SettingsBoard />
+        ) : board === "ov" || board === "ch" ? (
+          <>
+            <ArticleList
+              key={board === "ov" ? `ov-${platEff ?? "none"}` : board}
+              channels={board === "ch" ? subChannels : undefined}
+              channelId={board === "ch" ? chEff : undefined}
+              cats={board === "ov" ? CATS : undefined}
+              platform={board === "ov" ? platEff : undefined}
+              articles={arts ?? undefined}
+              selected={sel}
+              onOpen={setSel}
+            />
+            {sel ? (
+              <Suspense fallback={<div className={s.emptyReader} role="region" aria-label="阅读视图加载中" />}>
+                <Reader id={sel} />
+              </Suspense>
+            ) : (
+              <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
+            )}
+          </>
+        ) : (
+          <BoardPlaceholder id={board} />
+        )}
+      </Suspense>
       <Tip />
     </div>
   );

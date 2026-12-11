@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useEffect,
   useMemo,
   useRef,
@@ -16,8 +18,10 @@ import { apiGet } from "../lib/api";
 import { fetchApiMarket, fetchDirectMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
 import { buildView } from "../readerContent";
 import { DailyPicks, type Pick } from "./DailyPicks";
-import { Reader } from "./Reader";
 import s from "./DailyBoard.module.css";
+
+// the reader (and its math renderer) is only needed once a pick is opened
+const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 
 /** how many days the date axis reaches back */
 const DAYS = 30;
@@ -371,17 +375,19 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
   // an item opens in the board's own reading page; the way back sits at the reader's top left
   if (openId) {
     return (
-      <Reader
-        id={openId}
-        back={{
-          label: "返回日报",
-          onClick: () => {
-            setOpenId(null);
-            // unfold the sidebar right away, so the daily page always comes back with its navigation open
-            window.dispatchEvent(new Event("discovery-one-expand"));
-          },
-        }}
-      />
+      <Suspense fallback={<section className={s.board} aria-busy="true" aria-label="阅读视图加载中" />}>
+        <Reader
+          id={openId}
+          back={{
+            label: "返回日报",
+            onClick: () => {
+              setOpenId(null);
+              // unfold the sidebar right away, so the daily page always comes back with its navigation open
+              window.dispatchEvent(new Event("discovery-one-expand"));
+            },
+          }}
+        />
+      </Suspense>
     );
   }
 

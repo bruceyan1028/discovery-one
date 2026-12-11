@@ -91,6 +91,9 @@ export type Snapshot = {
   skill: { name: string; version: string; endpoint: string; scopes: string[]; manifest: string };
   /** quotes and minute series baked for the static mirror, when the API is absent */
   stocks?: Partial<Record<MarketId, TencentMarket>>;
+  /** the static mirror carries only the board's stories here; the channel
+   * feeds arrive from data/articles/<cat>.json after first paint */
+  partial?: boolean;
 };
 
 declare global {
@@ -125,8 +128,8 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   return null;
 }
 
-export function toArticles(s: Snapshot): Article[] {
-  return s.articles.map((a) => ({
+export function toArticle(a: SnapshotArticle): Article {
+  return {
     id: a.id,
     cat: a.cat,
     source: a.source,
@@ -141,7 +144,26 @@ export function toArticles(s: Snapshot): Article[] {
     url: a.url,
     image: a.image ?? null,
     dedicated: a.dedicated ?? null,
-  }));
+  };
+}
+
+export function toArticles(s: Snapshot): Article[] {
+  return s.articles.map(toArticle);
+}
+
+/** one channel feed from the static mirror; the full list is too large for first paint */
+export async function loadCatArticles(cat: CatId): Promise<SnapshotArticle[]> {
+  for (const path of [`./data/articles/${cat}.json`, `../data/articles/${cat}.json`]) {
+    try {
+      const res = await fetch(path, { cache: "no-store" });
+      if (!res.ok) continue;
+      const json: unknown = await res.json();
+      if (Array.isArray(json)) return json as SnapshotArticle[];
+    } catch {
+      // no split files on this host: the full snapshot already carried every story
+    }
+  }
+  return [];
 }
 
 export function toChannels(s: Snapshot): Channel[] {

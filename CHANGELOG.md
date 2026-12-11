@@ -7,6 +7,11 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- 静态镜像的首屏再瘦身：快照只带日报榜单引用到的条目，八个平台各自的文章改由
+  `data/articles/<cat>.json` 在首屏绘制后并行加载并合并，首屏快照从 1.07MB
+  （gzip 415KB）降到 139KB（gzip 42KB）；Reader 与各二级看板改为按需加载的
+  独立 chunk，React 入口从 242KB（gzip）降到 132KB（gzip），KaTeX 只在打开
+  阅读视图时下载。
 - GitHub Pages 的 dev 镜像补齐静态数据：镜像工作流以 `?static=1` 拉取快照（含榜单
   引用但不在三天窗口内的记录与三大市场行情），并把每条条目的阅读视图拆成
   `data/live-views/<id>.json`，打开某条时才加载。首屏不再下发所有正文，静态站的
