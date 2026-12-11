@@ -98,10 +98,11 @@ export function InsightsBoard() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/board", { cache: "no-store" })
+    fetch("/api/industry-board", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .catch(() => fetch("/app/data/board.json").then((r) => r.json()))
       .then((data: Board) => {
+        if (!data || !Array.isArray(data.benchmarks)) throw new Error("not an industry board");
         if (alive) setBoard(data);
       })
       .catch(() => {
@@ -112,7 +113,7 @@ export function InsightsBoard() {
     };
   }, []);
 
-  const bench = board?.benchmarks.find((b) => b.key === benchKey) ?? board?.benchmarks[0];
+  const bench = (board?.benchmarks ?? []).find((b) => b.key === benchKey) ?? board?.benchmarks?.[0];
   const benchRows = useMemo(() => {
     const rows = (bench?.rows ?? []).slice(0, 16);
     const top = Math.max(...rows.map((r) => r.value), 1);

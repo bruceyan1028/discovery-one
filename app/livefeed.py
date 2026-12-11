@@ -1,0 +1,515 @@
+"""Live reads from the production-schema collection database.
+
+In dev the production collectors write ``ai_signal_dev`` while the workbench
+serves a snapshot baked at image build time. This module builds the workbench's
+daily board and platform feed from the same collected records, so both boards
+follow the collection without a rebuild.
+
+The collection's analysis names its scores differently by kind: papers carry
+``质量分`` while news carries ``影响分``/``新颖度``/``可行动性``. A board that
+reads only ``质量分`` keeps the papers and drops the day's news, so the score
+here is one composite across both kinds.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import time
+from collections import Counter
+from datetime import date, datetime, timedelta, timezone
+from typing import Any
+
+from .covers import image_url
+
+log = logging.getLogger("livefeed")
+
+CN_TZ = timezone(timedelta(hours=8))
+TONES = ("#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a", "#4f9d8f", "#8f6b4f")
+
+# a story's picture, under whichever name the collectors store it; a missing key is NULL
+COVER_PATHS = tuple(
+    path
+    for name in ("图片链接", "封面", "封面图", "图片", "头图", "cover", "image", "媒体资源")
+    for path in (f'$."{name}"', f'$."{name}"."link"', f'$."{name}"."url"')
+) + ('$."媒体资源"."images"[0]."url"',)
+
+
+def connect():
+    """The dev collection database, or None where it is not configured."""
+    host = os.environ.get("MYSQL_HOST")
+    if not host:
+        return None
+    try:
+        import pymysql
+
+        return pymysql.connect(
+            host=host,
+            port=int(os.environ.get("MYSQL_PORT") or 3306),
+            user=os.environ.get("MYSQL_USER") or "",
+            password=os.environ.get("MYSQL_PASSWORD") or "",
+            database=os.environ.get("MYSQL_DATABASE") or "",
+            cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=3,
+            read_timeout=30,
+        )
+    except Exception as exc:  # noqa: BLE001 - a page must never break on this
+        log.warning("live feed database unavailable: %s", type(exc).__name__)
+        return None
+
+
+def _expr(path: str) -> str:
+    return f"JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '{path}'))"
+
+
+def _key(name: str) -> str:
+    return _expr(f'$."{name}"')
+
+
+def _raw(path: str) -> str:
+    return f"JSON_EXTRACT(CAST(fields AS JSON), '{path}')"
+
+
+def _json(value: Any, default: Any) -> Any:
+    if value is None:
+        return default
+    if isinstance(value, (dict, list)):
+        return value
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _num(value: Any) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def now_iso() -> str:
+    return datetime.now(CN_TZ).isoformat(timespec="seconds")
+
+
+def _cover(value: Any) -> str:
+    candidates = _json(value, [])
+    for candidate in candidates if isinstance(candidates, list) else []:
+        found = image_url(candidate)
+        if found:
+            return found
+    return ""
+
+
+def _tone(source: str) -> str:
+    return TONES[sum(map(ord, source)) % len(TONES)] if source else TONES[0]
+
+
+def _score(row: dict[str, Any]) -> float:
+    """One score across papers (质量分) and news (影响分/新颖度/可行动性)."""
+    quality = _num(row.get("q"))
+    impact = _num(row.get("impact"))
+    if impact:
+        return 0.6 * impact + 0.2 * _num(row.get("novel")) + 0.2 * _num(row.get("action"))
+    return quality
+
+
+def _cat(row: dict[str, Any]) -> str:
+    sid = str(row.get("sid") or "")
+    source = str(row.get("source") or "")
+    stype = str(row.get("stype") or "")
+    route = str(row.get("route") or "")
+    if sid.startswith("discovery-one-xhs") or "小红书" in source:
+        return "xhs"
+    if stype == "论文":
+        return "paper"
+    if stype == "视频":
+        return "video"
+    if stype == "播客":
+        return "podcast"
+    if stype == "公众号":
+        return "wechat"
+    if route == "HackerNews" or source == "Hacker News":
+        return "hn"
+    if route in ("X", "Social") or source.startswith("X ·"):
+        return "x"
+    return "article"
+
+
+VIEW_TYPES = {
+    "article": "essay",
+    "hn": "essay",
+    "wechat": "essay",
+    "paper": "paper",
+    "video": "video",
+    "podcast": "podcast",
+    "x": "thread",
+    "xhs": "note",
+}
+CONTENT_TYPES = {"paper": "paper", "video": "video", "podcast": "podcast"}
+
+TOPICS_EXPR = _raw('$."主题"')
+LINK_EXPR = _expr('$."链接"."link"')
+
+COLS = ", ".join(
+    [
+        "record_id",
+        f"{_key('质量分')} AS q",
+        f"{_key('影响分')} AS impact",
+        f"{_key('新颖度')} AS novel",
+        f"{_key('可行动性')} AS action",
+        f"{_key('中文标题')} AS cn",
+        f"{_key('标题')} AS title",
+        f"{_key('为何重要')} AS why",
+        f"{_key('中文摘要')} AS summary",
+        f"{_key('卡片短摘要')} AS card",
+        f"{_key('阅读看点')} AS points",
+        f"{_key('来源')} AS source",
+        f"{_key('分类')} AS category",
+        f"{TOPICS_EXPR} AS topics",
+        f"{LINK_EXPR} AS url",
+        f"JSON_ARRAY({', '.join(_expr(p) for p in COVER_PATHS)}) AS covers",
+        f"{_key('来源类型')} AS stype",
+        f"{_key('路由来源')} AS route",
+        f"{_key('source_id')} AS sid",
+        f"{_key('分类体系')} AS tax",
+        f"{_key('发布时间')} AS published",
+        "updated_at",
+    ]
+)
+
+
+def _row(row: dict[str, Any]) -> dict[str, Any] | None:
+    title = str(row.get("title") or "").strip()
+    cn = str(row.get("cn") or "").strip()
+    if not title and not cn:
+        return None
+    tax = _json(row.get("tax"), {})
+    relevance = str((tax or {}).get("relevance") or "") if isinstance(tax, dict) else ""
+    if relevance == "off_topic":
+        return None
+    why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
+    for prefix in ("背景：", "背景价值："):
+        if why.startswith(prefix):
+            why = why[len(prefix):]
+    summary = str(row.get("summary") or "").strip()
+    if not summary:
+        summary = str(row.get("card") or "").strip() or str(row.get("points") or "").strip()
+    topics = _json(row.get("topics"), [])
+    published = _num(row.get("published"))
+    updated = row.get("updated_at")
+    updated_ms = int(updated.timestamp() * 1000) if isinstance(updated, datetime) else 0
+    return {
+        "id": str(row.get("record_id") or ""),
+        "title": title or cn,
+        "cn": cn,
+        "why": why,
+        "summary": summary,
+        "read": str(row.get("points") or "").strip(),
+        "source": str(row.get("source") or "").strip(),
+        "category": str(row.get("category") or "").strip(),
+        "topics": [str(t).strip() for t in topics if isinstance(topics, list) and str(t).strip()],
+        "url": str(row.get("url") or "").strip(),
+        "cover": _cover(row.get("covers")),
+        "score": round(_score(row), 1),
+        "cat": _cat(row),
+        "published_ms": int(published) if published else updated_ms,
+    }
+
+
+def _fetch(cur, start: datetime, end: datetime) -> list[dict[str, Any]]:
+    cur.execute(
+        f"SELECT {COLS} FROM records WHERE table_key='条目表' "
+        "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
+        (start, end),
+    )
+    items = []
+    for row in cur.fetchall():
+        item = _row(row)
+        if item:
+            items.append(item)
+    return items
+
+
+def _relevant(item: dict[str, Any]) -> bool:
+    """A board story needs an AI topic or an AI category; general feeds slip through otherwise."""
+    return item["category"] != "其他" or any(tag != "其他" for tag in item["topics"])
+
+
+def _terms(rows: list[dict[str, Any]]) -> Counter:
+    counter: Counter = Counter()
+    for row in rows:
+        label = row.get("category") or ""
+        if label and label != "其他":
+            counter[label] += 1
+        for tag in row.get("topics") or []:
+            if tag and tag != "其他":
+                counter[tag] += 1
+    return counter
+
+
+def _brief(cur, day: str) -> dict[str, Any] | None:
+    cur.execute(
+        "SELECT fields FROM records WHERE table_key='每日简报' "
+        "AND JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '$.\"简报ID\"'))=%s LIMIT 1",
+        (day,),
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+    fields = _json(row.get("fields"), {})
+    return fields if isinstance(fields, dict) else None
+
+
+def _public(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": item["id"],
+        "title": item["title"],
+        "cn": item["cn"],
+        "why": item["why"][:160],
+        "score": round(item["score"]),
+        "source": item["source"],
+        "url": item["url"],
+        "cover": item["cover"],
+    }
+
+
+def _from_brief(brief: dict[str, Any], items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The day's curated bullets first, then the brief's remaining candidates by score."""
+    payload = _json(brief.get("简报内容"), {})
+    bullets = _json(brief.get("关键要点"), [])
+    if not bullets and isinstance(payload, dict):
+        bullets = payload.get("bullets") or []
+    ids = _json(brief.get("信号记录ID"), [])
+    if not isinstance(ids, list):
+        ids = []
+    by_id = {item["id"]: item for item in items}
+    top: list[dict[str, Any]] = []
+    used: set[str] = set()
+    for index, bullet in enumerate(bullets if isinstance(bullets, list) else []):
+        if not isinstance(bullet, dict):
+            continue
+        refs = bullet.get("refs") or []
+        records = [by_id.get(ids[ref - 1]) for ref in refs if isinstance(ref, int) and 0 < ref <= len(ids)]
+        record = next((r for r in records if r), None)
+        title = str(bullet.get("title") or "").strip()
+        text = str(bullet.get("text") or "").strip()
+        if record:
+            item = dict(record)
+            item["title"] = record["title"]
+            item["cn"] = title or record["cn"]
+            item["why"] = text or record["why"]
+        else:
+            item = {
+                "id": f"brief-{index}",
+                "title": title,
+                "cn": title,
+                "why": text,
+                "summary": text,
+                "read": "",
+                "source": "",
+                "category": "",
+                "topics": [],
+                "url": "",
+                "cover": "",
+                "score": float(92 - index * 3),
+                "cat": "article",
+                "published_ms": 0,
+            }
+        if item["id"] in used:
+            continue
+        used.add(item["id"])
+        top.append(item)
+    # the brief's reference list is the day's candidate pool; fill the score board from it
+    rest = [by_id[i] for i in ids if i in by_id and i not in used]
+    rest.sort(key=lambda it: it["score"], reverse=True)
+    for item in rest:
+        if len(top) >= 12:
+            break
+        used.add(item["id"])
+        top.append(item)
+    return top
+
+
+def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
+    """A day's 日报 board from collected records; None when no database is configured."""
+    own = conn is None
+    conn = conn or connect()
+    if conn is None:
+        return None
+    try:
+        with conn.cursor() as cur:
+            if day:
+                chosen = date.fromisoformat(day)
+            else:
+                cur.execute("SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表'")
+                latest = (cur.fetchone() or {}).get("m")
+                if latest is None:
+                    return None
+                chosen = latest.date() if isinstance(latest, datetime) else date.fromisoformat(str(latest)[:10])
+            start = datetime.combine(chosen, datetime.min.time())
+            end = start + timedelta(days=1)
+            rows = _fetch(cur, start, end)
+            if not rows:
+                return {"live": True, "date": chosen.isoformat(), "count": 0, "hot": [], "keywords": [], "top": []}
+            prev_rows = _fetch(cur, start - timedelta(days=1), start)
+            brief = _brief(cur, chosen.isoformat())
+    except Exception as exc:  # noqa: BLE001 - the baked board stands
+        log.warning("daily board query failed: %s", type(exc).__name__)
+        return None
+    finally:
+        if own:
+            conn.close()
+
+    if brief:
+        top = _from_brief(brief, rows)
+    else:
+        top = [
+            item
+            for item in rows
+            if item["score"] > 0 and (item["cn"] or item["why"]) and _relevant(item)
+        ]
+        top.sort(key=lambda it: it["score"], reverse=True)
+    items = [_public(item) for item in top]
+    hot = [{"id": it["id"], "title": it["title"], "cn": it["cn"], "heat": it["score"]} for it in items[:5]]
+
+    counts = _terms(rows)
+    before = _terms(prev_rows)
+    peak = max(counts.values()) if counts else 1
+    keywords = [
+        {"term": term, "heat": round(100 * n / peak), "delta": n - before.get(term, 0)}
+        for term, n in counts.most_common(18)
+    ]
+    result: dict[str, Any] = {
+        "live": True,
+        "date": chosen.isoformat(),
+        "count": len(rows),
+        "hot": hot,
+        "keywords": keywords,
+        "top": items,
+    }
+    if brief:
+        result["source"] = "brief"
+        result["title"] = str(brief.get("简报标题") or "")
+        result["intro"] = str(brief.get("导语") or "")
+    else:
+        result["source"] = "records"
+    return result
+
+
+def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[str, Any]]:
+    """Snapshot-shaped articles from the newest records, one platform per story."""
+    own = conn is None
+    conn = conn or connect()
+    if conn is None:
+        return []
+    try:
+        end = datetime.now().replace(microsecond=0) + timedelta(minutes=1)
+        start = end - timedelta(days=max(1, days))
+        with conn.cursor() as cur:
+            rows = _fetch(cur, start, end)
+    except Exception as exc:  # noqa: BLE001 - the baked snapshot stands
+        log.warning("live article query failed: %s", type(exc).__name__)
+        return []
+    finally:
+        if own:
+            conn.close()
+
+    now_ms = int(time.time() * 1000)
+    seen_cats: Counter = Counter()
+    articles: list[dict[str, Any]] = []
+    for item in sorted(rows, key=lambda it: it["published_ms"], reverse=True):
+        # a story the analysis never wrote up in Chinese has nothing to show on a card
+        if not (item["cn"] or item["summary"] or item["why"]):
+            continue
+        if not _relevant(item):
+            continue
+        cat = item["cat"]
+        if seen_cats[cat] >= per_cat:
+            continue
+        seen_cats[cat] += 1
+        score = round(item["score"]) if item["score"] > 0 else None
+        articles.append(
+            {
+                "id": item["id"],
+                "cat": cat,
+                "source": item["source"] or "采集",
+                "mark": (item["source"] or "采")[:1],
+                "tone": _tone(item["source"]),
+                "age": round(max(0.0, (now_ms - item["published_ms"]) / 3600000), 1) if item["published_ms"] else 0.0,
+                "title": item["title"],
+                "title_zh": item["cn"],
+                "summary": item["summary"],
+                "unread": False,
+                "url": item["url"],
+                "published_at": datetime.fromtimestamp(item["published_ms"] / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
+                if item["published_ms"]
+                else "",
+                "content_type": CONTENT_TYPES.get(cat, "article"),
+                "view_type": VIEW_TYPES.get(cat, "essay"),
+                "image": item["cover"] or None,
+                "score": score,
+                "ai_points": [item["read"]] if item["read"] else [],
+                "dedicated": None,
+            }
+        )
+    return articles
+
+
+def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3) -> dict[str, Any] | None:
+    """The baked workbench snapshot with live records merged into its feeds."""
+    if not isinstance(base, dict):
+        return None
+    conn = connect()
+    if conn is None:
+        return None
+    try:
+        articles = live_articles(days=days, conn=conn)
+        board = daily_board(conn=conn)
+    finally:
+        conn.close()
+    if not articles and not (board and board.get("live")):
+        return None
+
+    snapshot = dict(base)
+    live_urls = {a["url"] for a in articles if a.get("url")}
+    live_ids = {a["id"] for a in articles}
+    baked = snapshot.get("articles") if isinstance(snapshot.get("articles"), list) else []
+    merged = articles + [
+        a
+        for a in baked
+        if isinstance(a, dict) and a.get("id") not in live_ids and a.get("url") not in live_urls
+    ]
+    snapshot["articles"] = merged
+    snapshot["generated_at"] = now_iso()
+    snapshot["snapshot_date"] = datetime.now(CN_TZ).strftime("%Y-%m-%d")
+    counts = dict(snapshot.get("counts") or {})
+    counts["signals"] = len(merged)
+    snapshot["counts"] = counts
+
+    if board and board.get("live"):
+        top = []
+        for item in board.get("top") or []:
+            top.append(
+                {
+                    "id": item["id"],
+                    "score": item["score"],
+                    "why": item["why"],
+                    "sources": (
+                        [{"name": item["source"], "mark": item["source"][:1], "tone": _tone(item["source"])}]
+                        if item.get("source")
+                        else []
+                    ),
+                }
+            )
+        snapshot["daily"] = {
+            "date": board["date"],
+            "demo": False,
+            "hot": board.get("hot") or [],
+            "keywords": board.get("keywords") or [],
+            "top": top,
+            "stocks": [],
+            "today_count": board.get("count") or 0,
+        }
+    return snapshot

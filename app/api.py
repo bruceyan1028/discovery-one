@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field
 from . import __version__, model_settings
 from .channels import recompute_channels
 from .config import Settings, get_settings
-from .covers import image_url
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
 from .insights import (
@@ -486,186 +485,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         defaults to the newest one with items. Answers ``live: false`` wherever
         no collection database is configured.
         """
-        import json as _json
-        import os
-        from collections import Counter
-        from datetime import date as _date
-        from datetime import datetime as _datetime
-        from datetime import timedelta
+        from .livefeed import daily_board as live_daily_board
 
-        host = os.environ.get("MYSQL_HOST")
-        if not host:
-            return {"live": False}
-
-        import pymysql
-
-        try:
-            conn = pymysql.connect(
-                host=host,
-                port=int(os.environ.get("MYSQL_PORT") or 3306),
-                user=os.environ.get("MYSQL_USER") or "",
-                password=os.environ.get("MYSQL_PASSWORD") or "",
-                database=os.environ.get("MYSQL_DATABASE") or "",
-                cursorclass=pymysql.cursors.DictCursor,
-                connect_timeout=3,
-                read_timeout=15,
-            )
-        except Exception as exc:  # noqa: BLE001 - the page must not break on this
-            return {"live": False, "error": type(exc).__name__}
-
-        def jp(path: str, *, unquote: bool = True) -> str:
-            """A JSON path with a quoted key: '$."质量分"' (Chinese keys need quotes)."""
-            return f"JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '{path}'))" if unquote else (
-                f"JSON_EXTRACT(CAST(fields AS JSON), '{path}')"
-            )
-
-        def key(name: str) -> str:
-            return jp(f'$."{name}"')
-
-        # a story's picture, under whichever name the collectors store it; a missing key is NULL
-        cover_paths = [
-            path
-            for name in ("图片链接", "封面", "封面图", "图片", "头图", "cover", "image", "媒体资源")
-            for path in (f'$."{name}"', f'$."{name}"."link"', f'$."{name}"."url"')
-        ]
-        cover_paths.append('$."媒体资源"."images"[0]."url"')
-        # JSON_ARRAY keeps every candidate, so a junk first match cannot hide a real picture behind it
-        cover_expr = "JSON_ARRAY(" + ", ".join(jp(path) for path in cover_paths) + ")"
-
-        cols = ", ".join(
-            [
-                "record_id",
-                f"{key('质量分')} AS q",
-                f"{key('中文标题')} AS cn",
-                f"{key('标题')} AS title",
-                f"{key('为何重要')} AS why",
-                f"{key('中文摘要')} AS summary",
-                f"{key('来源')} AS source",
-                f"{key('分类')} AS category",
-                f"{jp('$.\"主题\"', unquote=False)} AS topics",
-                f"{jp('$.\"链接\".\"link\"')} AS url",
-                f"{cover_expr} AS covers",
-            ]
-        )
-
-        def terms_of(rows: list[dict[str, Any]]) -> Counter:
-            counter: Counter = Counter()
-            for row in rows:
-                label = str(row.get("category") or "").strip()
-                if label and label != "其他":
-                    counter[label] += 1
-                raw = row.get("topics")
-                try:
-                    tags = raw if isinstance(raw, list) else _json.loads(raw or "[]")
-                except (TypeError, ValueError):
-                    tags = []
-                for tag in tags or []:
-                    if isinstance(tag, str) and tag and tag != "其他":
-                        counter[tag] += 1
-            return counter
-
-        try:
-            with conn.cursor() as cur:
-                if date:
-                    day = _date.fromisoformat(date)
-                else:
-                    cur.execute("SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表'")
-                    latest = (cur.fetchone() or {}).get("m")
-                    if latest is None:
-                        return {"live": True, "date": _date.today().isoformat(), "count": 0,
-                                "hot": [], "keywords": [], "top": []}
-                    day = latest.date() if isinstance(latest, _datetime) else _date.fromisoformat(str(latest)[:10])
-                start = _datetime.combine(day, _datetime.min.time())
-                end = start + timedelta(days=1)
-                cur.execute(
-                    f"SELECT {cols} FROM records WHERE table_key='条目表' "
-                    "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
-                    (start, end),
-                )
-                rows = cur.fetchall()
-                cur.execute(
-                    f"SELECT {key('分类')} AS category, {jp('$.\"主题\"', unquote=False)} AS topics "
-                    "FROM records WHERE table_key='条目表' "
-                    "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
-                    (start - timedelta(days=1), start),
-                )
-                prev_rows = cur.fetchall()
-        except Exception as exc:  # noqa: BLE001 - same: the snapshot board stands
-            return {"live": False, "error": type(exc).__name__}
-        finally:
-            conn.close()
-
-        items: list[dict[str, Any]] = []
-        for row in rows:
-            title = str(row.get("title") or "").strip()
-            if not title:
-                continue
-            try:
-                score = float(row.get("q") or 0)
-            except (TypeError, ValueError):
-                score = 0.0
-            why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
-            if why.startswith("背景："):
-                why = why[len("背景："):]
-            cover = ""
-            raw_covers = row.get("covers")
-            try:
-                candidates = _json.loads(raw_covers) if isinstance(raw_covers, str) else raw_covers
-            except (TypeError, ValueError):
-                candidates = []
-            for candidate in candidates if isinstance(candidates, list) else []:
-                cover = image_url(candidate) or ""
-                if cover:
-                    break
-            items.append(
-                {
-                    "id": str(row.get("record_id") or ""),
-                    "title": title,
-                    "cn": str(row.get("cn") or "").strip(),
-                    "why": why[:120],
-                    "score": score,
-                    "source": str(row.get("source") or ""),
-                    "url": str(row.get("url") or ""),
-                    "cover": cover,
-                }
-            )
-        items.sort(key=lambda it: it["score"], reverse=True)
-        scored = [it for it in items if it["score"] > 0]
-
-        hot = [
-            {"id": it["id"], "title": it["title"], "cn": it["cn"], "heat": round(it["score"])}
-            for it in scored[:5]
-        ]
-        top = [
-            {
-                "id": it["id"],
-                "title": it["title"],
-                "cn": it["cn"],
-                "why": it["why"],
-                "score": round(it["score"]),
-                "source": it["source"],
-                "url": it["url"],
-                "cover": it["cover"],
-            }
-            for it in scored[:8]
-        ]
-
-        counts = terms_of(rows)
-        before = terms_of(prev_rows)
-        peak = max(counts.values()) if counts else 1
-        keywords = [
-            {"term": term, "heat": round(100 * n / peak), "delta": n - before.get(term, 0)}
-            for term, n in counts.most_common(18)
-        ]
-
-        return {
-            "live": True,
-            "date": day.isoformat(),
-            "count": len(items),
-            "hot": hot,
-            "keywords": keywords,
-            "top": top,
-        }
+        board = live_daily_board(date)
+        return board if board is not None else {"live": False}
 
     @app.get("/api/stats")
     def aggregated(group_by: str = "channel") -> dict[str, Any]:
@@ -854,14 +677,44 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             )
         raise HTTPException(status_code=404, detail=f"{name} not found")
 
+    live_cache: dict[str, Any] = {"at": 0.0, "data": b""}
+
     @app.get("/data/discovery-one.json")
     @app.get("/app/data/discovery-one.json")
     def snapshot_data() -> Response:
+        """The workbench snapshot, with the collection's newest records merged in.
+
+        The baked file freezes at image build time; where the collection
+        database is configured (dev), its recent records and the day's brief
+        replace the stale feeds, so 平台聚合 and 日报 follow the collection.
+        """
+        import time
+
+        from .livefeed import merge_snapshot
+
+        if time.time() - float(live_cache["at"]) > 120 or not live_cache["data"]:
+            live_cache["at"] = time.time()
+            baked = settings.site_dir / "app" / "data" / "discovery-one.json"
+            base = None
+            if baked.is_file():
+                try:
+                    base = json.loads(baked.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    base = None
+            merged = merge_snapshot(base)
+            if merged is not None:
+                live_cache["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
+        if live_cache["data"]:
+            return Response(
+                content=live_cache["data"],
+                media_type="application/json",
+                headers={"Cache-Control": "public, max-age=120"},
+            )
         return serve_data("discovery-one")
 
     @app.get("/data/board.json")
     @app.get("/app/data/board.json")
-    @app.get("/api/board")
+    @app.get("/api/industry-board")
     def board_data() -> Response:
         return serve_data("board")
 
