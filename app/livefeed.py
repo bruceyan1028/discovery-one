@@ -725,8 +725,57 @@ def live_view(record_id: str) -> dict[str, Any] | None:
     return view
 
 
-def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[str, Any]]:
-    """Snapshot-shaped articles from the newest records, one platform per story."""
+def _article_entry(item: dict[str, Any], now_ms: int) -> dict[str, Any]:
+    """One snapshot-shaped article card for a collected record."""
+    score = round(item["score"]) if item["score"] > 0 else None
+    return {
+        "id": item["id"],
+        "cat": item["cat"],
+        "source": item["source"] or "采集",
+        "mark": (item["source"] or "采")[:1],
+        "tone": _tone(item["source"]),
+        "age": round(max(0.0, (now_ms - item["published_ms"]) / 3600000), 1) if item["published_ms"] else 0.0,
+        "title": item["title"],
+        "title_zh": item["cn"],
+        "summary": item["summary"],
+        "unread": False,
+        "url": item["url"],
+        "logo": item["logo"],
+        "published_at": datetime.fromtimestamp(item["published_ms"] / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
+        if item["published_ms"]
+        else "",
+        "content_type": CONTENT_TYPES.get(item["cat"], "article"),
+        "view_type": VIEW_TYPES.get(item["cat"], "essay"),
+        "image": item["cover"] or None,
+        "score": score,
+        "ai_points": [item["read"]] if item["read"] else [],
+        "dedicated": None,
+    }
+
+
+def _fetch_views(cur, ids: list[str]) -> dict[str, dict[str, Any]]:
+    """The analysis/full-text rows behind a batch of article ids, keyed by id."""
+    rows: dict[str, dict[str, Any]] = {}
+    for offset in range(0, len(ids), 200):
+        chunk = ids[offset : offset + 200]
+        marks = ", ".join(["%s"] * len(chunk))
+        cur.execute(
+            f"SELECT {VIEW_COLS} FROM records WHERE table_key='条目表' AND record_id IN ({marks})",
+            tuple(chunk),
+        )
+        for row in cur.fetchall():
+            rows[str(row.get("record_id"))] = row
+    return rows
+
+
+def live_articles(
+    days: int = 3, per_cat: int = 90, *, conn=None, views: bool = False
+) -> list[dict[str, Any]]:
+    """Snapshot-shaped articles from the newest records, one platform per story.
+
+    ``views`` also bakes each story's reader payload into the article, so a
+    mirrored static site (GitHub Pages) opens the full text without a backend.
+    """
     own = conn is None
     conn = conn or connect()
     if conn is None:
@@ -736,6 +785,31 @@ def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[s
         start = end - timedelta(days=max(1, days))
         with conn.cursor() as cur:
             rows = _fetch(cur, start, end)
+
+        now_ms = int(time.time() * 1000)
+        seen_cats: Counter = Counter()
+        articles: list[dict[str, Any]] = []
+        for item in sorted(rows, key=lambda it: it["published_ms"], reverse=True):
+            # a story the analysis never wrote up in Chinese has nothing to show on a card
+            if not (item["cn"] or item["summary"] or item["why"]):
+                continue
+            if not _relevant(item):
+                continue
+            cat = item["cat"]
+            if seen_cats[cat] >= per_cat:
+                continue
+            seen_cats[cat] += 1
+            articles.append(_article_entry(item, now_ms))
+
+        if views and articles:
+            with conn.cursor() as cur:
+                extras = _fetch_views(cur, [article["id"] for article in articles])
+            for article in articles:
+                row = extras.get(article["id"])
+                item = _row(row) if row else None
+                if item:
+                    article["view"] = _view(item, row)
+        return articles
     except Exception as exc:  # noqa: BLE001 - the baked snapshot stands
         log.warning("live article query failed: %s", type(exc).__name__)
         return []
@@ -743,58 +817,63 @@ def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[s
         if own:
             conn.close()
 
-    now_ms = int(time.time() * 1000)
-    seen_cats: Counter = Counter()
-    articles: list[dict[str, Any]] = []
-    for item in sorted(rows, key=lambda it: it["published_ms"], reverse=True):
-        # a story the analysis never wrote up in Chinese has nothing to show on a card
-        if not (item["cn"] or item["summary"] or item["why"]):
-            continue
-        if not _relevant(item):
-            continue
-        cat = item["cat"]
-        if seen_cats[cat] >= per_cat:
-            continue
-        seen_cats[cat] += 1
-        score = round(item["score"]) if item["score"] > 0 else None
-        articles.append(
-            {
-                "id": item["id"],
-                "cat": cat,
-                "source": item["source"] or "采集",
-                "mark": (item["source"] or "采")[:1],
-                "tone": _tone(item["source"]),
-                "age": round(max(0.0, (now_ms - item["published_ms"]) / 3600000), 1) if item["published_ms"] else 0.0,
-                "title": item["title"],
-                "title_zh": item["cn"],
-                "summary": item["summary"],
-                "unread": False,
-                "url": item["url"],
-                "logo": item["logo"],
-                "published_at": datetime.fromtimestamp(item["published_ms"] / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
-                if item["published_ms"]
-                else "",
-                "content_type": CONTENT_TYPES.get(cat, "article"),
-                "view_type": VIEW_TYPES.get(cat, "essay"),
-                "image": item["cover"] or None,
-                "score": score,
-                "ai_points": [item["read"]] if item["read"] else [],
-                "dedicated": None,
-            }
-        )
-    return articles
+
+_stocks_cache: tuple[float, dict[str, Any]] | None = None
+STOCKS_TTL = 300
 
 
-def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3) -> dict[str, Any] | None:
-    """The baked workbench snapshot with live records merged into its feeds."""
+def market_stocks() -> dict[str, Any]:
+    """The board's quotes and series, baked so a static mirror renders the same cards."""
+    global _stocks_cache
+    if _stocks_cache and time.time() - _stocks_cache[0] < STOCKS_TTL:
+        return _stocks_cache[1]
+    from .stocks import market_quotes
+
+    data: dict[str, Any] = {}
+    for market in ("us", "cn", "hk"):
+        try:
+            payload = market_quotes(market)
+        except Exception as exc:  # noqa: BLE001 - a missing market is not fatal
+            log.warning("market quotes failed for %s: %s", market, type(exc).__name__)
+            continue
+        if payload.get("stocks"):
+            data[market] = payload
+    if data:
+        _stocks_cache = (time.time(), data)
+    return data
+
+
+def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool = False) -> dict[str, Any] | None:
+    """The baked workbench snapshot with live records merged into its feeds.
+
+    ``static`` also bakes each story's reader payload and the market series into
+    the document, so a mirrored GitHub Pages site behaves like the dev app
+    without its backend.
+    """
     if not isinstance(base, dict):
         return None
     conn = connect()
     if conn is None:
         return None
     try:
-        articles = live_articles(days=days, conn=conn)
+        articles = live_articles(days=days, conn=conn, views=static)
         board = daily_board(conn=conn)
+        # the brief can cite records older than the feed window; a static mirror
+        # has no live-view API, so those rows must carry their article and view
+        if static and board and board.get("live"):
+            known = {article["id"] for article in articles}
+            missing = [item["id"] for item in board.get("top") or [] if item["id"] not in known]
+            if missing:
+                with conn.cursor() as cur:
+                    extras = _fetch_views(cur, missing[:50])
+                now_ms = int(time.time() * 1000)
+                for record_id in missing:
+                    row = extras.get(record_id)
+                    item = _row(row) if row else None
+                    if item:
+                        entry = _article_entry(item, now_ms)
+                        entry["view"] = _view(item, row)
+                        articles.append(entry)
     finally:
         conn.close()
     if not articles and not (board and board.get("live")):
@@ -825,7 +904,14 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3) -> dict[str, A
                     "score": item["score"],
                     "why": item["why"],
                     "sources": (
-                        [{"name": item["source"], "mark": item["source"][:1], "tone": _tone(item["source"])}]
+                        [
+                            {
+                                "name": item["source"],
+                                "mark": item["source"][:1],
+                                "tone": _tone(item["source"]),
+                                "logo": item.get("logo"),
+                            }
+                        ]
                         if item.get("source")
                         else []
                     ),
@@ -840,4 +926,6 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3) -> dict[str, A
             "stocks": [],
             "today_count": board.get("count") or 0,
         }
+    if static and (stocks := market_stocks()):
+        snapshot["stocks"] = stocks
     return snapshot

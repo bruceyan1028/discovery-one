@@ -1,10 +1,10 @@
 /** Market quotes for the daily board.
  *
- * The app's own `/api/stocks` is tried first: it serves US minute series from
- * Sina (Tencent's US minute endpoint returns a single point, so a client-only
- * build drew a flat line). The static Pages build has no backend, so a failed
- * API call falls back to Tencent's public endpoints in the browser — both send
- * `Access-Control-Allow-Origin: *`.
+ * The board asks the app's own `/api/stocks` first (US minute series from Sina;
+ * Tencent's US minute endpoint returns a single point, which used to draw a
+ * flat line). A static build ranks next with the quotes baked into its
+ * snapshot, and only then reads Tencent's public endpoints in the browser —
+ * both send `Access-Control-Allow-Origin: *`.
  */
 
 import type { MarketId } from "../daily";
@@ -220,12 +220,11 @@ async function apiMarket(market: MarketId): Promise<TencentMarket> {
   };
 }
 
-async function fetchMarket(market: MarketId): Promise<TencentMarket> {
-  try {
-    return await apiMarket(market);
-  } catch {
-    // a static build has no API: read the public endpoints from the browser
-  }
+export async function fetchApiMarket(market: MarketId): Promise<TencentMarket> {
+  return apiMarket(market);
+}
+
+async function directMarket(market: MarketId): Promise<TencentMarket> {
   const symbols = TENCENT_SYMBOLS[market];
   const text = await quotePayload(symbols);
   const quotes = symbols.map((symbol) => parseQuote(text, symbol)).filter((quote): quote is TencentQuote => !!quote);
@@ -248,13 +247,14 @@ async function fetchMarket(market: MarketId): Promise<TencentMarket> {
   };
 }
 
-export async function fetchTencentMarket(market: MarketId): Promise<TencentMarket> {
+/** The public endpoints, for a static build that has neither an API nor baked quotes. */
+export async function fetchDirectMarket(market: MarketId): Promise<TencentMarket> {
   const hit = cache.get(market);
   if (hit && Date.now() - hit.at < CACHE_TTL) return hit.value;
   const running = inflight.get(market);
   if (running) return running;
 
-  const task = fetchMarket(market)
+  const task = directMarket(market)
     .then((value) => {
       cache.set(market, { at: Date.now(), value });
       return value;

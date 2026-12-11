@@ -48,7 +48,10 @@ jobs:
                   raise SystemExit(f"unsafe path: {rel}")
               dest = pathlib.Path("site", rel)
               dest.parent.mkdir(parents=True, exist_ok=True)
-              with urllib.request.urlopen(f"{base}/app/{rel}", timeout=120) as src:
+              # the static snapshot bakes reader views and market series in,
+              # so the mirror needs no API of its own
+              query = "?static=1" if rel == "data/discovery-one.json" else ""
+              with urllib.request.urlopen(f"{base}/app/{rel}{query}", timeout=180) as src:
                   dest.write_bytes(src.read())
           print(f"mirrored {len(files)} files")
           PY

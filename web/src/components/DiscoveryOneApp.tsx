@@ -197,7 +197,7 @@ export function DiscoveryOneApp() {
         }
       />
       {board === "daily" ? (
-        <DailyBoard daily={data?.daily ?? null} />
+        <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />
       ) : board === "src" ? (
         <SourcesBoard
           groups={groups}

@@ -5,6 +5,8 @@
  */
 import type { Article, CatId } from "../articles";
 import type { Channel } from "../channels";
+import type { MarketId } from "../daily";
+import type { TencentMarket } from "../lib/tencent";
 import type { ChannelIntro, Source, SourceGroup } from "../sources";
 import { readableTitle } from "../lib/title";
 
@@ -87,6 +89,8 @@ export type Snapshot = {
   };
   mcp: { endpoint: string; tools: { name: string; desc: string }[] };
   skill: { name: string; version: string; endpoint: string; scopes: string[]; manifest: string };
+  /** quotes and minute series baked for the static mirror, when the API is absent */
+  stocks?: Partial<Record<MarketId, TencentMarket>>;
 };
 
 declare global {

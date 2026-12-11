@@ -13,7 +13,7 @@ import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle, liveView, registerArticle } from "../library";
 import { MARKETS, TOP, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
-import { fetchTencentMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
+import { fetchApiMarket, fetchDirectMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
 import { buildView } from "../readerContent";
 import { DailyPicks, type Pick } from "./DailyPicks";
 import { Reader } from "./Reader";
@@ -104,7 +104,7 @@ type ScoreRow = {
 
 const TONES = ["#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a"];
 
-export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
+export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null; stocks?: Snapshot["stocks"] }) {
   const [market, setMarket] = useState<MarketId>("us");
   // the app's /api/stocks serves the real minute series (US names come from
   // Sina); the public Tencent endpoints remain the static-build fallback
@@ -113,7 +113,8 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   useEffect(() => {
     let alive = true;
     const load = () => {
-      fetchTencentMarket(market)
+      fetchApiMarket(market)
+        .catch(() => stocks?.[market] ?? fetchDirectMarket(market))
         .then((data) => {
           if (!alive) return;
           if (!data?.stocks?.length) throw new Error("empty quote payload");
@@ -130,7 +131,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [market]);
+  }, [market, stocks]);
   const [openId, setOpenId] = useState<string | null>(null);
 
   // the date axis: today on the right, thirty days back on the left

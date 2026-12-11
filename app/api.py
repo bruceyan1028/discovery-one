@@ -677,23 +677,28 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             )
         raise HTTPException(status_code=404, detail=f"{name} not found")
 
-    live_cache: dict[str, Any] = {"at": 0.0, "data": b""}
+    live_cache: dict[str, dict[str, Any]] = {}
 
     @app.get("/data/discovery-one.json")
     @app.get("/app/data/discovery-one.json")
-    def snapshot_data() -> Response:
+    def snapshot_data(static: bool = False) -> Response:
         """The workbench snapshot, with the collection's newest records merged in.
 
         The baked file freezes at image build time; where the collection
         database is configured (dev), its recent records and the day's brief
         replace the stale feeds, so 平台聚合 and 日报 follow the collection.
+        ``?static=1`` additionally bakes reader payloads and market series so
+        the mirrored GitHub Pages site behaves like the app without its API.
         """
         import time
 
         from .livefeed import merge_snapshot
 
-        if time.time() - float(live_cache["at"]) > 120 or not live_cache["data"]:
-            live_cache["at"] = time.time()
+        key = "static" if static else "live"
+        entry = live_cache.setdefault(key, {"at": 0.0, "data": b""})
+        ttl = 300 if static else 120
+        if time.time() - float(entry["at"]) > ttl or not entry["data"]:
+            entry["at"] = time.time()
             baked = settings.site_dir / "app" / "data" / "discovery-one.json"
             base = None
             if baked.is_file():
@@ -701,14 +706,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     base = json.loads(baked.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     base = None
-            merged = merge_snapshot(base)
+            merged = merge_snapshot(base, static=static)
             if merged is not None:
-                live_cache["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
-        if live_cache["data"]:
+                entry["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
+        if entry["data"]:
             return Response(
-                content=live_cache["data"],
+                content=entry["data"],
                 media_type="application/json",
-                headers={"Cache-Control": "public, max-age=120"},
+                headers={"Cache-Control": f"public, max-age={ttl}"},
             )
         return serve_data("discovery-one")
 
