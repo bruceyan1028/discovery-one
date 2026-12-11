@@ -1,6 +1,5 @@
-/* The picks rail: photographic cards behind a pane of frosted glass, drifting slowly across the board. Under the
-   pointer the glass clears and the card lifts and tilts toward the cursor on a deep shadow. Same geometry in both
-   themes: dark swaps the paper for charcoal and softens the sheen. */
+/* The picks rail: photographic cards drifting slowly across the board. Under the pointer the card lifts and tilts
+   toward the cursor on a deep shadow. Same geometry in both themes: dark swaps the paper for charcoal. */
 .rail {
   --pick-paper: #fcfcfd;
   --pick-rim: rgba(17, 17, 17, 0.09);
@@ -14,9 +13,6 @@
   --pick-hover-rim: rgba(10, 10, 14, 0.45);
   --pick-inner-light: rgba(255, 255, 255, 0.82);
   --pick-inner-dark: rgba(17, 17, 17, 0.2);
-  --pick-frost-1: rgba(255, 255, 255, 0.14);
-  --pick-frost-2: rgba(255, 255, 255, 0.03);
-  --pick-frost-3: rgba(255, 255, 255, 0.09);
   display: flex;
   gap: 14px;
   overflow-x: auto;
@@ -24,8 +20,10 @@
   padding: 8px 0 12px;
   user-select: none;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule-strong) transparent;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
 }
 :root[data-theme="dark"] .rail {
   --pick-paper: #1c1c20;
@@ -40,9 +38,6 @@
   --pick-hover-rim: rgba(255, 255, 255, 0.2);
   --pick-inner-light: rgba(255, 255, 255, 0.1);
   --pick-inner-dark: rgba(0, 0, 0, 0.55);
-  --pick-frost-1: rgba(16, 16, 20, 0.18);
-  --pick-frost-2: rgba(16, 16, 20, 0.05);
-  --pick-frost-3: rgba(16, 16, 20, 0.12);
 }
 .rail::-webkit-scrollbar {
   height: 5px;
@@ -97,7 +92,7 @@
   }
 }
 
-/* the photograph: visible at rest under a pane of frosted glass, clear under the pointer */
+/* the photograph: shown as-is, at full resolution, from the first paint */
 .cover {
   position: absolute;
   inset: 0;
@@ -114,40 +109,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-/* film grain and a vignette keep the generated covers from reading as flat gradients */
-.cover::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(120% 90% at 50% 42%, transparent 52%, rgba(8, 8, 12, 0.34) 100%),
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='200' height='200' filter='url(%23n)'/></svg>");
-  opacity: 0.16;
-  mix-blend-mode: overlay;
-}
-
-/* frosted glass over the image at rest: a cool pane with a diagonal light, gone under the pointer */
-.frost {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(
-    135deg,
-    var(--pick-frost-1) 0%,
-    var(--pick-frost-2) 46%,
-    var(--pick-frost-3) 100%
-  );
-  -webkit-backdrop-filter: blur(1.5px) saturate(0.98);
-  backdrop-filter: blur(1.5px) saturate(0.98);
-  transition: opacity 0.5s ease, -webkit-backdrop-filter 0.5s ease, backdrop-filter 0.5s ease;
-}
-.card:hover .frost,
-.card:focus-visible .frost {
-  opacity: 0;
-  -webkit-backdrop-filter: blur(0px) saturate(1);
-  backdrop-filter: blur(0px) saturate(1);
 }
 
 .card:hover .cover,
@@ -345,7 +306,6 @@
     transition: none;
   }
   .cover,
-  .frost,
   .scrim,
   .sheen,
   .kicker,

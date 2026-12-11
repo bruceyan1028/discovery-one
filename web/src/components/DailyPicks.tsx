@@ -21,7 +21,7 @@ const SPEED = 26;
 /** after a wheel, drag or tap: keep the rail still for a moment instead of fighting the reader */
 const REST_MS = 2600;
 
-/** the hottest scores as a one-row rail of glassy cover cards: the photograph shows through a frost that clears under
+/** the hottest scores as a one-row rail of photographic cover cards: the picture stays crisp, and the card lifts under
     the pointer. The rail drifts on its own, pauses under the pointer or keyboard focus, and can always be swiped. */
 export function DailyPicks({ items, onOpen }: { items: Pick[]; onOpen: (item: Pick) => void }) {
   const rail = useRef<HTMLDivElement>(null);
@@ -109,7 +109,6 @@ export function DailyPicks({ items, onOpen }: { items: Pick[]; onOpen: (item: Pi
             />
           )}
         </span>
-        <span className={s.frost} aria-hidden />
         <span className={s.scrim} aria-hidden />
         <span className={s.sheen} aria-hidden />
 
