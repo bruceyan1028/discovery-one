@@ -491,7 +491,15 @@
 /* the scored row's text block */
 .topBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .topTitle { font: 500 15px/1.35 var(--sans); color: var(--reader-ink); }
-.topWhy { font: 400 12px/1.45 var(--sans); color: var(--accent); }
+/* one quiet line of context under the title; the full analysis lives in the reader */
+.topWhy {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font: 400 12px/1.45 var(--sans);
+  color: var(--reader-muted);
+}
 .topAi { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 400 13px/1.5 var(--sans); color: var(--reader-muted); }
 /* score and, under it, the signal sources that agreed on this item */
 .topSide { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }

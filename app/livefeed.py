@@ -20,6 +20,7 @@ import re
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from .covers import image_url
@@ -28,6 +29,42 @@ log = logging.getLogger("livefeed")
 
 CN_TZ = timezone(timedelta(hours=8))
 TONES = ("#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a", "#4f9d8f", "#8f6b4f")
+
+
+def _source_logos() -> tuple[dict[str, str], dict[str, str]]:
+    """The real source avatars kept in seeds/sources.full.json, by id and by name."""
+    path = Path(__file__).resolve().parent.parent / "seeds" / "sources.full.json"
+    try:
+        seeds = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, {}
+    by_id: dict[str, str] = {}
+    by_name: dict[str, str] = {}
+    for seed in seeds if isinstance(seeds, list) else []:
+        logo = str((seed.get("config") or {}).get("logo") or "").strip()
+        if not logo:
+            continue
+        if seed.get("source_id"):
+            by_id[str(seed["source_id"])] = logo
+        if seed.get("name"):
+            by_name[str(seed["name"])] = logo
+    return by_id, by_name
+
+
+# collection sources outside the OSS seed list, with their real avatars checked in
+# under web/public/logos/sources
+EXTRA_LOGOS = {
+    "nairametrics-com-feed": "logos/sources/nairametrics.png",
+    "podcast-nvidia-ai": "logos/sources/nvidia-blog.png",
+    "stackoverflow-ai": "logos/sources/stackoverflow.png",
+}
+SOURCE_LOGOS, SOURCE_LOGOS_BY_NAME = _source_logos()
+
+
+def _source_logo(row: dict[str, Any]) -> str | None:
+    sid = str(row.get("sid") or "")
+    name = str(row.get("source") or "").strip()
+    return SOURCE_LOGOS.get(sid) or SOURCE_LOGOS_BY_NAME.get(name) or EXTRA_LOGOS.get(sid) or None
 
 # a story's picture, under whichever name the collectors store it; a missing key is NULL
 COVER_PATHS = tuple(
@@ -214,6 +251,7 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
         "topics": [str(t).strip() for t in topics if isinstance(topics, list) and str(t).strip()],
         "url": str(row.get("url") or "").strip(),
         "cover": _cover(row.get("covers")),
+        "logo": _source_logo(row),
         "score": round(_score(row), 1),
         "cat": _cat(row),
         "published_ms": int(published) if published else updated_ms,
@@ -289,6 +327,7 @@ def _public(item: dict[str, Any]) -> dict[str, Any]:
         "source": item["source"],
         "url": item["url"],
         "cover": item["cover"],
+        "logo": item.get("logo"),
     }
 
 
@@ -731,6 +770,7 @@ def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[s
                 "summary": item["summary"],
                 "unread": False,
                 "url": item["url"],
+                "logo": item["logo"],
                 "published_at": datetime.fromtimestamp(item["published_ms"] / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
                 if item["published_ms"]
                 else "",

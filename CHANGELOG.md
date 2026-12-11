@@ -7,6 +7,10 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- 日报「今日完整评分榜」每行只保留一行弱化的解析文字（完整解读留在 Reader 里），
+  来源徽标改用真实站点头像：Logo 取自 `seeds/sources.full.json` 的来源配置，并为
+  Nairametrics、Stack Overflow、NVIDIA AI Podcast 补上头像；未收录的来源仍用首字母
+  色块兜底。
 - 美股 AI 概念股的走势图改用新浪的分钟行情（东方财富作备用源）：腾讯的美股分时
   只回一个点、日 K 只回首尾两根，评分榜里的迷你走势图此前只能画成一条直线。
   行情请求固定走 IPv4，主机优先返回 AAAA 时不会在没有 IPv6 的网络里每次等满超时。

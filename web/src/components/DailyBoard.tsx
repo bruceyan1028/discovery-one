@@ -83,6 +83,7 @@ type BoardTop = {
   source: string;
   url: string;
   cover?: string;
+  logo?: string | null;
 };
 type Board = {
   live: true;
@@ -294,6 +295,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           unread: false,
           url: t.url,
           image: t.cover || null,
+          logo: t.logo ?? null,
         };
         return { id: t.id, score: t.score, why: t.why, a };
       });
@@ -310,7 +312,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
         why: t.why,
         score: t.score,
         sources: t.source
-          ? [{ name: t.source, mark: t.source.slice(0, 1), tone: TONES[i % TONES.length] }]
+          ? [{ name: t.source, mark: t.source.slice(0, 1), tone: TONES[i % TONES.length], logo: t.logo }]
           : [],
       }));
     }

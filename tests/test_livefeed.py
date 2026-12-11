@@ -95,3 +95,26 @@ def test_paper_view_uses_the_paper_shape():
     assert view["kind"] == "paper"
     assert view["abstract"] == "Abstract: text."
     assert view["abstractZh"] == "摘要"
+
+
+def test_source_logos_come_from_the_seed_registry():
+    assert livefeed._source_logo({"sid": "e27-co-index-wp-php-feed", "source": "e27"})
+    # a name match also works when the collection's id is not in the seed list
+    assert livefeed._source_logo({"sid": "unknown", "source": "MIT Technology Review China"})
+    assert livefeed._source_logo({"sid": "nairametrics-com-feed", "source": "Nairametrics"})
+    assert livefeed._source_logo({"sid": "x-unknown", "source": "Nothing Here"}) is None
+
+
+def test_board_public_items_carry_the_source_logo():
+    item = livefeed._row(
+        {
+            "record_id": "r1", "q": None, "impact": "80", "novel": "70", "action": "60",
+            "cn": "标题", "title": "Title", "why": "为什么", "summary": "摘要", "card": "",
+            "points": "", "source": "e27", "category": "模型", "topics": ["AI"],
+            "url": "https://example.com", "covers": None, "stype": "网页",
+            "route": "RSS", "sid": "e27-co-index-wp-php-feed", "tax": None, "published": None,
+            "updated_at": None,
+        }
+    )
+    assert item and item["logo"] == "logos/sources/e27-co-index-wp-php-feed.ico"
+    assert livefeed._public(item)["logo"] == "logos/sources/e27-co-index-wp-php-feed.ico"
