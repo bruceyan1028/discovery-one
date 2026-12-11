@@ -48,14 +48,68 @@ jobs:
                   raise SystemExit(f"unsafe path: {rel}")
               dest = pathlib.Path("site", rel)
               dest.parent.mkdir(parents=True, exist_ok=True)
-              # the static snapshot bakes reader views and market series in,
-              # so the mirror needs no API of its own
+              # the static snapshot adds market series and out-of-window board
+              # articles; reader bodies stay out and load per story below
               query = "?static=1" if rel == "data/discovery-one.json" else ""
               with urllib.request.urlopen(f"{base}/app/{rel}{query}", timeout=180) as src:
                   dest.write_bytes(src.read())
           print(f"mirrored {len(files)} files")
           PY
           test -s site/index.html
+      - name: Bake reader views per story
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          from concurrent.futures import ThreadPoolExecutor
+
+          base = os.environ["DEV_SITE"]
+          site = pathlib.Path("site")
+          path = site / "data" / "discovery-one.json"
+          snapshot = json.loads(path.read_text(encoding="utf-8"))
+          out = site / "data" / "live-views"
+          out.mkdir(parents=True, exist_ok=True)
+
+          # reader bodies are the bulk of the snapshot; move them beside it so
+          # the first paint downloads cards only and each story loads on open
+          stored, ids = {}, []
+          for article in snapshot.get("articles", []):
+              if not isinstance(article, dict) or not article.get("id"):
+                  continue
+              rid = article["id"]
+              if rid not in ids:
+                  ids.append(rid)
+              view = article.pop("view", None)
+              if view:
+                  stored[rid] = view
+          for item in (snapshot.get("daily") or {}).get("top", []):
+              if isinstance(item, dict) and item.get("id") and item["id"] not in ids:
+                  ids.append(item["id"])
+
+          for rid, view in stored.items():
+              (out / f"{rid}.json").write_text(
+                  json.dumps({"id": rid, "view": view}, ensure_ascii=False), encoding="utf-8"
+              )
+
+          def fetch(rid):
+              if rid in stored:
+                  return 0
+              try:
+                  with urllib.request.urlopen(f"{base}/data/live-view/{rid}", timeout=60) as src:
+                      payload = json.loads(src.read())
+              except Exception:
+                  return 0
+              if not payload.get("view"):
+                  return 0
+              (out / f"{rid}.json").write_text(
+                  json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+              )
+              return 1
+
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              fetched = sum(pool.map(fetch, ids))
+          path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+          print(f"reader views: {len(stored)} from snapshot, {fetched} from dev, {len(ids)} stories")
+          PY
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

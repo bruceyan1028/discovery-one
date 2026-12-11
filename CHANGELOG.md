@@ -7,10 +7,10 @@ All notable changes are documented here. Format follows
 
 ### Added
 
-- GitHub Pages 的 dev 镜像补齐静态数据：镜像工作流改为以 `?static=1` 拉取快照，
-  服务端把每条条目的阅读视图、榜单引用但不在三天窗口内的记录，以及美股/A 股/港股
-  的行情序列一并烘焙进文档，静态站打开正文、走势图与来源图标与 dev 一致；普通
-  dev 快照仍保持精简（正文按需从 `/data/live-view` 读取）。
+- GitHub Pages 的 dev 镜像补齐静态数据：镜像工作流以 `?static=1` 拉取快照（含榜单
+  引用但不在三天窗口内的记录与三大市场行情），并把每条条目的阅读视图拆成
+  `data/live-views/<id>.json`，打开某条时才加载。首屏不再下发所有正文，静态站的
+  正文、走势图与来源图标仍与 dev 一致。
 - 日报「今日完整评分榜」每行只保留一行弱化的解析文字（完整解读留在 Reader 里），
   来源徽标改用真实站点头像：Logo 取自 `seeds/sources.full.json` 的来源配置，并为
   Nairametrics、Stack Overflow、NVIDIA AI Podcast 补上头像；未收录的来源仍用首字母

@@ -768,14 +768,8 @@ def _fetch_views(cur, ids: list[str]) -> dict[str, dict[str, Any]]:
     return rows
 
 
-def live_articles(
-    days: int = 3, per_cat: int = 90, *, conn=None, views: bool = False
-) -> list[dict[str, Any]]:
-    """Snapshot-shaped articles from the newest records, one platform per story.
-
-    ``views`` also bakes each story's reader payload into the article, so a
-    mirrored static site (GitHub Pages) opens the full text without a backend.
-    """
+def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[str, Any]]:
+    """Snapshot-shaped articles from the newest records, one platform per story."""
     own = conn is None
     conn = conn or connect()
     if conn is None:
@@ -801,14 +795,6 @@ def live_articles(
             seen_cats[cat] += 1
             articles.append(_article_entry(item, now_ms))
 
-        if views and articles:
-            with conn.cursor() as cur:
-                extras = _fetch_views(cur, [article["id"] for article in articles])
-            for article in articles:
-                row = extras.get(article["id"])
-                item = _row(row) if row else None
-                if item:
-                    article["view"] = _view(item, row)
         return articles
     except Exception as exc:  # noqa: BLE001 - the baked snapshot stands
         log.warning("live article query failed: %s", type(exc).__name__)
@@ -846,9 +832,9 @@ def market_stocks() -> dict[str, Any]:
 def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool = False) -> dict[str, Any] | None:
     """The baked workbench snapshot with live records merged into its feeds.
 
-    ``static`` also bakes each story's reader payload and the market series into
-    the document, so a mirrored GitHub Pages site behaves like the dev app
-    without its backend.
+    ``static`` also bakes the market series and the brief's out-of-window
+    articles (with their logos) into the document; reader payloads stay
+    separate and load per story, so the initial download stays small.
     """
     if not isinstance(base, dict):
         return None
@@ -856,10 +842,10 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
     if conn is None:
         return None
     try:
-        articles = live_articles(days=days, conn=conn, views=static)
+        articles = live_articles(days=days, conn=conn)
         board = daily_board(conn=conn)
-        # the brief can cite records older than the feed window; a static mirror
-        # has no live-view API, so those rows must carry their article and view
+        # the brief can cite records older than the feed window; the static
+        # mirror needs those rows as articles so the scoreboard can resolve them
         if static and board and board.get("live"):
             known = {article["id"] for article in articles}
             missing = [item["id"] for item in board.get("top") or [] if item["id"] not in known]
@@ -871,9 +857,7 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
                     row = extras.get(record_id)
                     item = _row(row) if row else None
                     if item:
-                        entry = _article_entry(item, now_ms)
-                        entry["view"] = _view(item, row)
-                        articles.append(entry)
+                        articles.append(_article_entry(item, now_ms))
     finally:
         conn.close()
     if not articles and not (board and board.get("live")):

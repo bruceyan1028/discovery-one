@@ -36,8 +36,11 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
   useEffect(() => {
     if (liveView(id) || !hasLiveArticle(id)) return;
     let alive = true;
-    fetch(`/data/live-view/${encodeURIComponent(id)}`)
-      .then((response) => (response.ok ? response.json() : null))
+    const json = (url: string) => fetch(url).then((response) => (response.ok ? response.json() : null));
+    // the workbench answers /data/live-view; a static mirror keeps the same
+    // payloads as files under data/live-views, so each story still loads on open
+    json(`/data/live-view/${encodeURIComponent(id)}`)
+      .then((data) => data ?? json(`./data/live-views/${encodeURIComponent(id)}.json`))
       .then((data) => {
         const view = data?.view as View | undefined;
         if (!alive || !view) return;
@@ -45,7 +48,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
         setLoaded({ id, view });
       })
       .catch(() => {
-        /* offline or static build: keep the card's own title and summary */
+        /* offline: keep the card's own title and summary */
       });
     return () => {
       alive = false;
