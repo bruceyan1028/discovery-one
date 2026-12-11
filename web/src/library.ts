@@ -16,6 +16,11 @@ export const registerViews = (items: { id: string; view?: unknown }[]) => {
   for (const item of items) if (item.view) views.set(item.id, item.view);
 };
 
+/** add one payload fetched after the snapshot, without dropping the rest */
+export const registerView = (id: string, view: unknown) => {
+  views.set(id, view);
+};
+
 export const liveView = (id: string): unknown => views.get(id);
 
 export const findArticle = (id: string): Article =>

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
@@ -151,6 +152,7 @@ CONTENT_TYPES = {"paper": "paper", "video": "video", "podcast": "podcast"}
 
 TOPICS_EXPR = _raw('$."主题"')
 LINK_EXPR = _expr('$."链接"."link"')
+MEDIA_EXPR = _raw('$."媒体资源"')
 
 COLS = ", ".join(
     [
@@ -419,6 +421,269 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
     else:
         result["source"] = "records"
     return result
+
+
+VIEW_COLS = COLS + ", " + ", ".join(
+    [
+        f"{_key('AI深度解读')} AS analysis",
+        f"{_key('中文正文')} AS cnbody",
+        f"{_key('原文')} AS rawbody",
+        f"{MEDIA_EXPR} AS media",
+    ]
+)
+
+GUIDE = "由模型生成 · 仅供参考"
+KIND_LABEL = {
+    "paper": "论文",
+    "video": "视频",
+    "podcast": "播客",
+    "wechat": "公众号",
+    "hn": "Hacker News",
+    "x": "X",
+    "xhs": "小红书",
+}
+
+
+def _paras(text: Any, limit: int) -> list[str]:
+    """Paragraphs from a plain-text body, capped and re-broken if it is one wall."""
+    body = str(text or "").strip()
+    if not body:
+        return []
+    if len(body) > limit:
+        body = body[:limit]
+        cut = max(body.rfind("\n"), body.rfind("。"))
+        if cut > limit // 2:
+            body = body[: cut + 1]
+    out: list[str] = []
+    for block in re.split(r"\r?\n\s*\r?\n", body):
+        block = block.strip()
+        if not block:
+            continue
+        if len(block) <= 700:
+            out.append(block)
+            continue
+        buf = ""
+        for piece in re.split(r"(?<=[。！？!?])\s+", block):
+            if buf and len(buf) + len(piece) > 480:
+                out.append(buf.strip())
+                buf = piece
+            else:
+                buf += piece
+        if buf.strip():
+            out.append(buf.strip())
+    return out
+
+
+def _analysis(text: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The ``AI深度解读`` markdown as reader blocks: ``## 中文 || English`` headings, paragraphs between."""
+    blocks: list[dict[str, Any]] = []
+    toc: list[dict[str, str]] = []
+    pending: list[str] = []
+
+    def flush() -> None:
+        for para in pending:
+            blocks.append({"t": "p", "text": para})
+        pending.clear()
+
+    for raw in str(text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            flush()
+            zh, _, en = line.lstrip("#").strip().partition("||")
+            zh, en = zh.strip(), en.strip()
+            num = f"{len(toc) + 1:02d}"
+            sid = f"sec{num}"
+            blocks.append({"t": "h", "id": sid, "num": num, "title": en or zh, "title_zh": zh})
+            toc.append({"id": sid, "num": num, "label": zh or en})
+        else:
+            pending.append(line)
+    flush()
+    return blocks, toc
+
+
+def _view_body(row: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The analysis first, then the record's own text (translated pairs when they line up)."""
+    blocks, toc = _analysis(row.get("analysis"))
+    zh = _paras(row.get("cnbody"), 6000)
+    en = _paras(row.get("rawbody"), 9000)
+    if not (zh or en):
+        return blocks, toc
+    num = f"{len(toc) + 1:02d}"
+    sid = f"sec{num}"
+    label = "中文全文" if zh else "原文"
+    blocks.append({"t": "h", "id": sid, "num": num, "title": "Full text", "title_zh": label})
+    toc.append({"id": sid, "num": num, "label": label})
+    if zh:
+        paired = len(zh) == len(en)
+        for i, para in enumerate(zh):
+            block: dict[str, Any] = {"t": "p", "text": en[i] if paired else para}
+            if paired:
+                block["text_zh"] = para
+            blocks.append(block)
+    else:
+        for para in en:
+            blocks.append({"t": "p", "text": para})
+    return blocks, toc
+
+
+def _ai_points(item: dict[str, Any]) -> dict[str, Any]:
+    points: list[str] = []
+    for value in (item.get("why"), item.get("read")):
+        text = str(value or "").strip()
+        if text and text not in points:
+            points.append(text)
+    return {"points": points[:4], "foot": GUIDE}
+
+
+def _when(item: dict[str, Any]) -> str:
+    ms = item.get("published_ms") or 0
+    return datetime.fromtimestamp(ms / 1000, CN_TZ).strftime("%Y-%m-%d") if ms else ""
+
+
+def _images(row: dict[str, Any]) -> list[str]:
+    media = _json(row.get("media"), {})
+    images = media.get("images") if isinstance(media, dict) else None
+    return [
+        str(img.get("url"))
+        for img in images or []
+        if isinstance(img, dict) and str(img.get("url") or "").startswith("http")
+    ]
+
+
+def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+    """A reader payload for a collected record, in the shape the workbench's Reader expects."""
+    cat = item["cat"]
+    title = item["title"] or item["cn"]
+    title_zh = item["cn"] if item["cn"] and item["cn"] != title else None
+    when = _when(item)
+    deck = item["summary"] or item["why"]
+    ai = _ai_points(item)
+    tone = _tone(item["source"])
+    source = item["source"] or "采集"
+    blocks, toc = _view_body(row)
+
+    if cat == "paper":
+        opening = _paras(row.get("rawbody"), 1600)
+        return {
+            "kind": "paper",
+            "venue": f"{source} · {when}" if when else source,
+            "title": title,
+            "titleZh": title_zh,
+            "authors": "",
+            "abstract": opening[0] if opening else deck,
+            "abstractZh": item["summary"] or None,
+            "ai": ai,
+            "body": blocks,
+            "toc": toc,
+            "refs": [],
+        }
+    if cat == "video":
+        return {
+            "kind": "video",
+            "channel": source,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": f"{when} · 视频" if when else "视频",
+            "poster": f"radial-gradient(120% 90% at 20% 10%, {tone} 0%, #4a3a44 42%, #17141a 80%)",
+            "duration": 0,
+            "desc": deck,
+            "ai": ai,
+            "analysis": [],
+            "toc": [],
+        }
+    if cat == "podcast":
+        return {
+            "kind": "podcast",
+            "show": source,
+            "title": title,
+            "titleZh": title_zh,
+            "meta": when,
+            "duration": 0,
+            "notes": deck,
+            "ai": ai,
+            "analysis": [],
+            "transcript": [],
+            "toc": [],
+        }
+    if cat == "x":
+        text = str(row.get("rawbody") or "").strip() or deck
+        return {
+            "kind": "thread",
+            "name": source,
+            "handle": source,
+            "ago": when,
+            "tone": tone,
+            "title": title,
+            "titleZh": title_zh,
+            "tweets": [{"text": text, "stats": {"replies": "", "reposts": "", "likes": "", "views": ""}}],
+            "ai": ai,
+            "toc": [],
+        }
+    if cat == "xhs":
+        return {
+            "kind": "note",
+            "author": source,
+            "ago": when,
+            "titleZh": item["cn"] or title,
+            "images": _images(row) or ([item["cover"]] if item["cover"] else []),
+            "caption": deck,
+            "tags": item["topics"][:6],
+            "likes": "",
+            "saves": "",
+            "ai": ai,
+            "toc": [],
+        }
+    # article / wechat / hn share the essay layout
+    if item["cover"] and not any(b["t"] == "img" for b in blocks):
+        blocks.insert(0, {"t": "img", "src": item["cover"], "alt": ""})
+    words = sum(len(str(b.get("text") or "")) for b in blocks)
+    read_min = max(1, round(words / 900))
+    return {
+        "kind": "essay",
+        "kicker": f"{KIND_LABEL.get(cat, '网页')} · {source}",
+        "title": title,
+        "titleZh": title_zh,
+        "deck": deck,
+        "initials": source[:1],
+        "author": source,
+        "meta": f"{when} · {read_min} min read" if when else f"{read_min} min read",
+        "ai": ai,
+        "blocks": blocks,
+        "toc": toc,
+        "filed": [value for value in [item["category"], *item["topics"][:2]] if value],
+    }
+
+
+_view_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+VIEW_TTL = 600
+
+
+def live_view(record_id: str) -> dict[str, Any] | None:
+    """The full reader payload for one collected record, cached for a few minutes."""
+    hit = _view_cache.get(record_id)
+    if hit and time.time() - hit[0] < VIEW_TTL:
+        return hit[1]
+    conn = connect()
+    if conn is None:
+        return None
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                f"SELECT {VIEW_COLS} FROM records WHERE table_key='条目表' AND record_id=%s LIMIT 1",
+                (record_id,),
+            )
+            row = cur.fetchone()
+    except Exception as exc:  # noqa: BLE001 - the reader falls back to the card
+        log.warning("live view query failed: %s", type(exc).__name__)
+        return None
+    finally:
+        conn.close()
+    item = _row(row) if row else None
+    view = _view(item, row) if item else None
+    _view_cache[record_id] = (time.time(), view)
+    return view
 
 
 def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[str, Any]]:

@@ -64,3 +64,34 @@ def test_brief_bullets_come_first_then_candidates():
 def test_merge_snapshot_without_database(monkeypatch):
     monkeypatch.delenv("MYSQL_HOST", raising=False)
     assert livefeed.merge_snapshot({"articles": []}) is None
+
+
+def test_analysis_sections_become_headings():
+    text = "## 一 || One\n第一段。\n\n## 二 || Two\n第二段。"
+    blocks, toc = livefeed._analysis(text)
+    assert [b["t"] for b in blocks] == ["h", "p", "h", "p"]
+    assert blocks[0]["title_zh"] == "一" and blocks[0]["title"] == "One"
+    assert [entry["label"] for entry in toc] == ["一", "二"]
+
+
+def test_view_pairs_translated_paragraphs():
+    row = {
+        "analysis": "## 摘要 || Summary\n解读。",
+        "cnbody": "第一段。\n\n第二段。",
+        "rawbody": "First.\n\nSecond.",
+        "media": None,
+    }
+    view = livefeed._view(_item(), row)
+    assert view["kind"] == "essay"
+    paragraphs = [b for b in view["blocks"] if b["t"] == "p"]
+    # the analysis paragraph, then the paired original text
+    assert paragraphs[1]["text"] == "First." and paragraphs[1]["text_zh"] == "第一段。"
+    assert view["toc"][-1]["label"] == "中文全文"
+
+
+def test_paper_view_uses_the_paper_shape():
+    row = {"analysis": "【问题】\n正文。", "cnbody": None, "rawbody": "Abstract: text.", "media": None}
+    view = livefeed._view(_item(cat="paper"), row)
+    assert view["kind"] == "paper"
+    assert view["abstract"] == "Abstract: text."
+    assert view["abstractZh"] == "摘要"

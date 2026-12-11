@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { findArticle, originalHref } from "../library";
+import { findArticle, hasLiveArticle, liveView, originalHref, registerView } from "../library";
 import { buildView, type View } from "../readerContent";
 import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
 import { EssayView } from "./reader/EssayView";
@@ -30,7 +30,28 @@ export type ReaderBack = { label: string; onClick: () => void };
 /** The reader: one paper card whose layout follows the selected item's kind */
 export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
   const article = findArticle(id);
-  const v = buildView(article);
+  // live collection items reach the snapshot as cards; their analysis and body
+  // are built from the collection record the first time the reader opens one
+  const [loaded, setLoaded] = useState<{ id: string; view: View } | null>(null);
+  useEffect(() => {
+    if (liveView(id) || !hasLiveArticle(id)) return;
+    let alive = true;
+    fetch(`/data/live-view/${encodeURIComponent(id)}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        const view = data?.view as View | undefined;
+        if (!alive || !view) return;
+        registerView(id, view);
+        setLoaded({ id, view });
+      })
+      .catch(() => {
+        /* offline or static build: keep the card's own title and summary */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  const v = loaded?.id === id ? loaded.view : buildView(article);
   return (
     <ReaderBody
       key={v.kind + article.id}

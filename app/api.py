@@ -712,6 +712,25 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             )
         return serve_data("discovery-one")
 
+    @app.get("/data/live-view/{record_id}")
+    def live_view_data(record_id: str) -> Response:
+        """A collected record's reader payload, built from its analysis and full text.
+
+        The merged snapshot carries the live items as cards; the Reader asks
+        for this the first time one is opened, so the snapshot itself stays
+        small instead of packing every article's body into it.
+        """
+        from .livefeed import live_view
+
+        view = live_view(record_id)
+        if not view:
+            raise HTTPException(status_code=404, detail="record not found")
+        return Response(
+            content=json.dumps({"id": record_id, "view": view}, ensure_ascii=False, separators=(",", ":")),
+            media_type="application/json",
+            headers={"Cache-Control": "private, max-age=300"},
+        )
+
     @app.get("/data/board.json")
     @app.get("/app/data/board.json")
     @app.get("/api/industry-board")

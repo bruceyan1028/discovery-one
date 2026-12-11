@@ -296,12 +296,13 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           url: t.url,
           image: t.cover || null,
         };
-        return { id: t.id, score: t.score, why: t.why, a, url: t.url };
+        return { id: t.id, score: t.score, why: t.why, a, url: hasLiveArticle(t.id) ? undefined : t.url };
       });
     }
     return top.slice(0, 6).map((t) => ({ id: t.id, score: t.score, why: t.why, a: t.a, view: liveView(t.id) }));
   }, [liveMode, board, top]);
-  // score rows: live items link out to their sources, snapshot items open the in-app reader
+  // score rows: stories the snapshot carries open the in-app reader; a brief item
+  // that fell outside the snapshot's window still links out to its source
   const topRows = useMemo<ScoreRow[]>(() => {
     if (liveMode && board) {
       return board.top.map((t, i): ScoreRow => ({
@@ -312,7 +313,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
         sources: t.source
           ? [{ name: t.source, mark: t.source.slice(0, 1), tone: TONES[i % TONES.length] }]
           : [],
-        url: t.url,
+        url: hasLiveArticle(t.id) ? undefined : t.url,
       }));
     }
     return top.map((t): ScoreRow => ({ id: t.id, title: zhTitle(t.id) ?? t.a.title, why: t.why, score: t.score, ai: t.ai, sources: t.sources }));
@@ -335,7 +336,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
     setOpenId(id);
     window.dispatchEvent(new Event("discovery-one-collapse"));
   };
-  // live collection items live on their own sites; snapshot items open in the board's reader
+  // stories the snapshot carries open in the board's reader; anything else links out
   const openPick = (p: Pick) => {
     if (p.url) window.open(p.url, "_blank", "noopener");
     else openReader(p.id);

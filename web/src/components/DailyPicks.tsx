@@ -8,7 +8,7 @@ export type Pick = {
   score: number;
   why: string;
   a: Article;
-  /** the story page, when it lives outside this workbench's reader (live collection items do) */
+  /** the story page, for items the snapshot does not carry (they open outside the reader) */
   url?: string;
   /** the reader payload, when the snapshot carried one: real covers come from it */
   view?: unknown;
