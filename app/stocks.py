@@ -266,7 +266,7 @@ def market_quotes(market: str, *, with_series: bool = True) -> dict[str, Any]:
         stocks.append(item)
     payload = {
         "market": market,
-        "source": "腾讯财经 · 东方财富" if market == "us" else "腾讯财经",
+        "source": "腾讯财经 · 新浪财经" if market == "us" else "腾讯财经",
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "stocks": stocks,
     }
