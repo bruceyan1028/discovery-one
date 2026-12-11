@@ -1,9 +1,10 @@
-/** Direct browser access to Tencent Finance's public quote endpoints.
+/** Market quotes for the daily board.
  *
- * The Pages build has no backend, so `/api/stocks` is unavailable there. Both
- * Tencent endpoints send `Access-Control-Allow-Origin: *`; keeping the requests
- * here means the static site and a self-hosted install use exactly the same
- * quote source.
+ * The app's own `/api/stocks` is tried first: it serves US minute series from
+ * Sina (Tencent's US minute endpoint returns a single point, so a client-only
+ * build drew a flat line). The static Pages build has no backend, so a failed
+ * API call falls back to Tencent's public endpoints in the browser — both send
+ * `Access-Control-Allow-Origin: *`.
  */
 
 import type { MarketId } from "../daily";
@@ -181,7 +182,50 @@ async function series(code: string): Promise<number[]> {
   return tencentSeries(code);
 }
 
+async function apiMarket(market: MarketId): Promise<TencentMarket> {
+  const response = await fetch(`/api/stocks?market=${market}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`stocks API HTTP ${response.status}`);
+  const payload = (await response.json()) as {
+    source?: string;
+    updated_at?: string;
+    stocks?: {
+      name?: string;
+      code?: string;
+      price?: number;
+      prev?: number | null;
+      pct?: number;
+      logo?: string | null;
+      tone?: string;
+      points?: number[];
+      time?: string;
+    }[];
+  };
+  const rows = (payload.stocks ?? []).filter((row) => row.code && typeof row.price === "number" && row.price);
+  if (!rows.length) throw new Error("stocks API returned no quotes");
+  // the quote's own timestamp (US Eastern for a US board), not the server clock
+  const stamp = rows.find((row) => row.time)?.time ?? payload.updated_at ?? "";
+  return {
+    stocks: rows.map((row) => ({
+      name: row.name ?? row.code ?? "",
+      code: row.code as string,
+      price: row.price as number,
+      prev: typeof row.prev === "number" ? row.prev : null,
+      pct: typeof row.pct === "number" ? row.pct : 0,
+      logo: row.logo ?? null,
+      tone: row.tone ?? "#c26b4f",
+      points: Array.isArray(row.points) ? row.points : [],
+    })),
+    source: payload.source ?? "腾讯财经",
+    updated_at: stamp,
+  };
+}
+
 async function fetchMarket(market: MarketId): Promise<TencentMarket> {
+  try {
+    return await apiMarket(market);
+  } catch {
+    // a static build has no API: read the public endpoints from the browser
+  }
   const symbols = TENCENT_SYMBOLS[market];
   const text = await quotePayload(symbols);
   const quotes = symbols.map((symbol) => parseQuote(text, symbol)).filter((quote): quote is TencentQuote => !!quote);

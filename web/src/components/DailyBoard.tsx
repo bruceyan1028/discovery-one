@@ -10,7 +10,7 @@ import {
 } from "react";
 import { zhTitle, type Article } from "../articles";
 import type { Snapshot } from "../data/snapshot";
-import { findArticle, hasLiveArticle, liveView } from "../library";
+import { findArticle, hasLiveArticle, liveView, registerArticle } from "../library";
 import { MARKETS, TOP, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
 import { fetchTencentMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
@@ -105,15 +105,14 @@ const TONES = ["#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a"]
 
 export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
   const [market, setMarket] = useState<MarketId>("us");
-  // Tencent's public endpoints work from the static Pages build too: no app
-  // API or CORS proxy is involved. Keep the API as a fallback for odd networks.
+  // the app's /api/stocks serves the real minute series (US names come from
+  // Sina); the public Tencent endpoints remain the static-build fallback
   const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, TencentMarket>>>({});
   const [quoteErrors, setQuoteErrors] = useState<Partial<Record<MarketId, boolean>>>({});
   useEffect(() => {
     let alive = true;
     const load = () => {
       fetchTencentMarket(market)
-        .catch(() => apiGet<TencentMarket>(`/api/stocks?market=${market}`))
         .then((data) => {
           if (!alive) return;
           if (!data?.stocks?.length) throw new Error("empty quote payload");
@@ -296,13 +295,13 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
           url: t.url,
           image: t.cover || null,
         };
-        return { id: t.id, score: t.score, why: t.why, a, url: hasLiveArticle(t.id) ? undefined : t.url };
+        return { id: t.id, score: t.score, why: t.why, a };
       });
     }
     return top.slice(0, 6).map((t) => ({ id: t.id, score: t.score, why: t.why, a: t.a, view: liveView(t.id) }));
   }, [liveMode, board, top]);
-  // score rows: stories the snapshot carries open the in-app reader; a brief item
-  // that fell outside the snapshot's window still links out to its source
+  // score rows: every live row opens the in-app reader, which asks the backend
+  // for the record's full text; the source page stays one tap away inside it
   const topRows = useMemo<ScoreRow[]>(() => {
     if (liveMode && board) {
       return board.top.map((t, i): ScoreRow => ({
@@ -313,7 +312,6 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
         sources: t.source
           ? [{ name: t.source, mark: t.source.slice(0, 1), tone: TONES[i % TONES.length] }]
           : [],
-        url: hasLiveArticle(t.id) ? undefined : t.url,
       }));
     }
     return top.map((t): ScoreRow => ({ id: t.id, title: zhTitle(t.id) ?? t.a.title, why: t.why, score: t.score, ai: t.ai, sources: t.sources }));
@@ -336,10 +334,34 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
     setOpenId(id);
     window.dispatchEvent(new Event("discovery-one-collapse"));
   };
-  // stories the snapshot carries open in the board's reader; anything else links out
+  /** a live board item the snapshot may not carry (an older brief entry): register
+      it first, so the reader can resolve the id and fetch the record's full text */
+  const openLiveItem = (id: string, rank: number) => {
+    const item = liveMode && board ? board.top.find((x) => x.id === id) : undefined;
+    if (item) {
+      registerArticle({
+        id: item.id,
+        cat: "article",
+        source: item.source || "采集",
+        mark: (item.source || "采").slice(0, 1),
+        tone: TONES[rank % TONES.length],
+        age: 0,
+        title: item.cn || item.title,
+        summary: item.why,
+        unread: false,
+        url: item.url,
+        image: item.cover || null,
+      });
+    }
+    openReader(id);
+  };
+  const openRow = (row: ScoreRow, rank: number) => {
+    if (row.url) window.open(row.url, "_blank", "noopener");
+    else openLiveItem(row.id, rank);
+  };
   const openPick = (p: Pick) => {
-    if (p.url) window.open(p.url, "_blank", "noopener");
-    else openReader(p.id);
+    registerArticle(p.a);
+    openReader(p.id);
   };
   const m = MARKETS.find((x) => x.id === market)!;
 
@@ -542,7 +564,7 @@ export function DailyBoard({ daily }: { daily?: Snapshot["daily"] | null }) {
                   id={`top-${t.id}`}
                   className={s.topItem}
                   onMouseEnter={lensAt(i + 1)}
-                  onClick={() => (t.url ? window.open(t.url, "_blank", "noopener") : openReader(t.id))}
+                  onClick={() => openRow(t, i)}
                 >
                   <span className={s.numChip}>{String(i + 1).padStart(2, "0")}</span>
                   <span className={s.topBody}>

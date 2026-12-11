@@ -10,6 +10,12 @@ export const registerArticles = (items: Article[]) => {
   live = items;
 };
 
+/** add a story the board knows about but the snapshot may not carry (an older brief item) */
+export const registerArticle = (article: Article) => {
+  if (live.some((a) => a.id === article.id)) return;
+  live = [article, ...live];
+};
+
 /** the reader payload the backend built for a story, when the snapshot carried one */
 export const registerViews = (items: { id: string; view?: unknown }[]) => {
   views = new Map();
