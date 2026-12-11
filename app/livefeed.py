@@ -232,6 +232,21 @@ def _fetch(cur, start: datetime, end: datetime) -> list[dict[str, Any]]:
     return items
 
 
+def _fetch_ids(cur, ids: list[str]) -> list[dict[str, Any]]:
+    """Records the brief references that were updated on another day."""
+    marks = ", ".join(["%s"] * len(ids))
+    cur.execute(
+        f"SELECT {COLS} FROM records WHERE table_key='条目表' AND record_id IN ({marks}) LIMIT 200",
+        tuple(ids),
+    )
+    items = []
+    for row in cur.fetchall():
+        item = _row(row)
+        if item:
+            items.append(item)
+    return items
+
+
 def _relevant(item: dict[str, Any]) -> bool:
     """A board story needs an AI topic or an AI category; general feeds slip through otherwise."""
     return item["category"] != "其他" or any(tag != "其他" for tag in item["topics"])
@@ -355,6 +370,14 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
                 return {"live": True, "date": chosen.isoformat(), "count": 0, "hot": [], "keywords": [], "top": []}
             prev_rows = _fetch(cur, start - timedelta(days=1), start)
             brief = _brief(cur, chosen.isoformat())
+            brief_rows = rows
+            if brief:
+                # the brief may cite records analysed on an earlier day
+                ids = _json(brief.get("信号记录ID"), [])
+                known = {item["id"] for item in rows}
+                missing = [str(i) for i in ids if i not in known] if isinstance(ids, list) else []
+                if missing:
+                    brief_rows = rows + _fetch_ids(cur, missing[:200])
     except Exception as exc:  # noqa: BLE001 - the baked board stands
         log.warning("daily board query failed: %s", type(exc).__name__)
         return None
@@ -363,7 +386,7 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
             conn.close()
 
     if brief:
-        top = _from_brief(brief, rows)
+        top = _from_brief(brief, brief_rows)
     else:
         top = [
             item
