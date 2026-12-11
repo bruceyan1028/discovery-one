@@ -3,4 +3,4 @@
 # the api build to a fast intra-SWR pull instead of re-downloading every
 # Python dependency (the CodeArts builder cannot finish that in the 1h
 # pipeline budget). Bump this digest together with the OSS branch.
-FROM modelbest-kt8zv1.swr-pro.myhuaweicloud.com/share-dev/discovery-one/discovery-one@sha256:6640b3b91fd66f60193aaee247ad564aa0f3dda566014412123bf82cfd97105b
+FROM modelbest-kt8zv1.swr-pro.myhuaweicloud.com/share-dev/discovery-one/discovery-one@sha256:73fcbfb6bfc54a997d3f033cfcee8bb4a8c453e99d2b8d0064a29e9bd465c2d5
