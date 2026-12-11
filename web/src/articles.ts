@@ -31,6 +31,8 @@ export type Article = {
   unread: boolean;
   /** the story's own page, when the data pipeline knows it */
   url?: string;
+  /** the story's cover image, when the pipeline found one */
+  image?: string | null;
   /** channel ids this source is dedicated to: hidden from platform and daily feeds */
   dedicated?: string[] | null;
 };

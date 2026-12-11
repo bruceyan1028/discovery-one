@@ -85,7 +85,8 @@ def test_stories_to_items_uses_custom_keyword():
 
 
 def test_collect_hackernews_fetches_lists_and_stories(monkeypatch, settings):
-    now = 1796774400
+    # the collector's lookback is measured against the real clock, so the fixture must be too
+    now = int(datetime.now().timestamp())
     payloads = {
         "https://hacker-news.firebaseio.com/v0/topstories.json": [1, 2],
         "https://hacker-news.firebaseio.com/v0/showstories.json": [2, 3],

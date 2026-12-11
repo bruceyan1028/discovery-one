@@ -7,6 +7,7 @@ import re
 from typing import Any
 
 from ..config import Settings
+from ..covers import view_cover, youtube_cover
 from ..db import Database
 from ..papers import FLOOR as PAPER_FLOOR
 from ..relevance import FLOOR as RELEVANCE_FLOOR
@@ -419,10 +420,23 @@ def ensure_view(
     if not force and not rebuild and row.get("view_meta") and not stale:
         cached = load_json(row.get("view_meta"), {})
         if isinstance(cached, dict) and cached.get("kind"):
+            if not cached.get("cover"):
+                # older payloads predate covers: derive one from what they already carry
+                derived = view_cover(cached) or (
+                    youtube_cover(str(row.get("url") or "")) if cat == "video" else None
+                )
+                if derived:
+                    cached["cover"] = derived
+                    db.update(
+                        "signals",
+                        {"signal_id": signal_id},
+                        {"view_meta": json.dumps(cached, ensure_ascii=False)},
+                    )
             return cached
 
     summary_kind = cat in {"video", "podcast", "x", "xhs", "hn"}
     summary_only = settings.demo_mode or not row.get("url") or summary_kind
+    cover: str | None = None
     if not blocks or (stale and not summary_only and not rebuild):
         if summary_only:
             blocks = summary_blocks(row.get("summary") or "")
@@ -439,6 +453,7 @@ def ensure_view(
                     source_config=config,
                 )
             blocks = got["blocks"] if got else summary_blocks(row.get("summary") or "")
+            cover = got.get("cover") if got else None
             status = "ok" if got else "summary"
         db.update(
             "signals",
@@ -467,6 +482,14 @@ def ensure_view(
             )
 
     view = build_view(row, blocks, cat=cat, source=source, settings=settings)
+    if not view.get("cover"):
+        derived = (
+            cover
+            or view_cover(view)
+            or (youtube_cover(str(row.get("url") or "")) if cat == "video" else None)
+        )
+        if derived:
+            view["cover"] = derived
     db.update(
         "signals",
         {"signal_id": signal_id},

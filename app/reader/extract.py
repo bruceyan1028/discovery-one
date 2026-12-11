@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from ..config import Settings
+from ..covers import block_image, html_image, meta_cover
 from ..fetch import FetchError, safe_get
 from ..util import truncate
 
@@ -550,7 +551,7 @@ def extract(
     feed_url: str = "",
     source_config: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Return {blocks, via} for a public article URL, or None."""
+    """Return {blocks, via, cover} for a public article URL, or None."""
     from .pdf import arxiv_pdf_url, extract_pdf_blocks
 
     root_selector, drop_selectors = _selector_config(source_config)
@@ -568,7 +569,13 @@ def extract(
                 html_blocks = html_to_blocks(html, base=html_url, limit=120)
                 chars = sum(len(block.get("text") or "") for block in html_blocks)
                 if len(html_blocks) >= 8 and chars >= 1200:
-                    return {"blocks": html_blocks, "via": "arxiv_html", "chars": chars}
+                    return {
+                        "blocks": html_blocks,
+                        "via": "arxiv_html",
+                        "chars": chars,
+                        # the page's own og:image is arXiv's logo; a figure is the story
+                        "cover": meta_cover(html, html_url) or block_image(html_blocks) or html_image(html, html_url),
+                    }
 
     pdf_blocks = extract_pdf_blocks(url, settings, signal_id=signal_id)
     if pdf_blocks:
@@ -576,6 +583,7 @@ def extract(
             "blocks": pdf_blocks,
             "via": "pdf",
             "chars": sum(len(block.get("text") or "") for block in pdf_blocks),
+            "cover": block_image(pdf_blocks),
         }
 
     html = fetch_html(url, settings)
@@ -589,6 +597,7 @@ def extract(
         if html
         else []
     )
+    cover = meta_cover(html, url) if html else None
     via = "html"
     if sum(len(block.get("text") or "") for block in blocks) < 300:
         # the page refused or hid the body: the source's own feed often ships it whole
@@ -605,4 +614,5 @@ def extract(
         "blocks": blocks,
         "via": via,
         "chars": sum(len(block.get("text") or "") for block in blocks),
+        "cover": cover or block_image(blocks) or (html_image(html, url) if html else None),
     }

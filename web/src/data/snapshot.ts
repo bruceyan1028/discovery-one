@@ -25,6 +25,8 @@ export type SnapshotArticle = {
   published_at: string;
   content_type: string;
   view_type: string;
+  /** the story's cover image, resolved by the pipeline from the page or the reader payload */
+  image?: string | null;
   score?: number | null;
   ai_points?: string[];
   /** reader payload the pipeline built for this story */
@@ -133,6 +135,7 @@ export function toArticles(s: Snapshot): Article[] {
     summary: a.summary || a.ai_points?.[0] || "",
     unread: a.unread,
     url: a.url,
+    image: a.image ?? null,
     dedicated: a.dedicated ?? null,
   }));
 }

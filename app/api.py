@@ -521,6 +521,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         def key(name: str) -> str:
             return jp(f'$."{name}"')
 
+        # a story's picture, under whichever name the collectors store it; a missing key is NULL
+        cover_paths = [
+            path
+            for name in ("封面", "封面图", "图片", "头图", "cover", "image")
+            for path in (f'$."{name}"', f'$."{name}"."link"', f'$."{name}"."url"')
+        ]
+        cover_expr = "COALESCE(" + ", ".join(jp(path) for path in cover_paths) + ")"
+
         cols = ", ".join(
             [
                 "record_id",
@@ -533,6 +541,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 f"{key('分类')} AS category",
                 f"{jp('$.\"主题\"', unquote=False)} AS topics",
                 f"{jp('$.\"链接\".\"link\"')} AS url",
+                f"{cover_expr} AS cover",
             ]
         )
 
@@ -595,6 +604,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
             if why.startswith("背景："):
                 why = why[len("背景："):]
+            cover = str(row.get("cover") or "").strip()
+            if not cover.startswith(("http://", "https://")):
+                cover = ""
             items.append(
                 {
                     "id": str(row.get("record_id") or ""),
@@ -604,6 +616,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     "score": score,
                     "source": str(row.get("source") or ""),
                     "url": str(row.get("url") or ""),
+                    "cover": cover,
                 }
             )
         items.sort(key=lambda it: it["score"], reverse=True)
@@ -622,6 +635,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 "score": round(it["score"]),
                 "source": it["source"],
                 "url": it["url"],
+                "cover": it["cover"],
             }
             for it in scored[:8]
         ]

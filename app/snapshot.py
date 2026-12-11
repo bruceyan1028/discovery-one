@@ -16,6 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .config import Settings
+from .covers import view_cover, youtube_cover
 from .db import Database
 from .papers import FLOOR as PAPER_FLOOR
 from .query import format_ms, list_channels, list_sources
@@ -252,6 +253,8 @@ def _article(
         "mark": _mark(name),
         "tone": _tone(name),
         "logo": _logo(source),
+        # the card's cover: first real image in the reader payload, else a video's own still
+        "image": view_cover(view) or (youtube_cover(str(row.get("url") or "")) if cat == "video" else None),
         "age": round(age_hours, 1),
         "title": row.get("title") or "",
         "title_zh": str(analysis.get("title_zh") or ""),
