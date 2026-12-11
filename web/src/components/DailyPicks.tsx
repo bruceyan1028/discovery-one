@@ -8,7 +8,7 @@ export type Pick = {
   score: number;
   why: string;
   a: Article;
-  /** the story page, for items the snapshot does not carry (they open outside the reader) */
+  /** the story page; the card opens the reader, which keeps this as its source link */
   url?: string;
   /** the reader payload, when the snapshot carried one: real covers come from it */
   view?: unknown;
