@@ -14,7 +14,7 @@ from urllib.parse import urljoin
 
 # logos and furniture: never a story's cover
 _SKIP = re.compile(
-    r"(?:logo|favicon|sprite|avatar|placeholder|spacer|pixel|gravatar|"
+    r"(?:logo|favicon|sprite|avatar|placeholder|spacer|pixel|gravatar|loading|spinner|"
     r"/icon[./]|default[-_]?(?:image|thumb)|blank\.(?:gif|png|jpe?g))",
     re.IGNORECASE,
 )

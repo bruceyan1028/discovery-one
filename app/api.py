@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from . import __version__, model_settings
 from .channels import recompute_channels
 from .config import Settings, get_settings
+from .covers import image_url
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
 from .insights import (
@@ -524,10 +525,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         # a story's picture, under whichever name the collectors store it; a missing key is NULL
         cover_paths = [
             path
-            for name in ("封面", "封面图", "图片", "头图", "cover", "image")
+            for name in ("图片链接", "封面", "封面图", "图片", "头图", "cover", "image", "媒体资源")
             for path in (f'$."{name}"', f'$."{name}"."link"', f'$."{name}"."url"')
         ]
-        cover_expr = "COALESCE(" + ", ".join(jp(path) for path in cover_paths) + ")"
+        cover_paths.append('$."媒体资源"."images"[0]."url"')
+        # JSON_ARRAY keeps every candidate, so a junk first match cannot hide a real picture behind it
+        cover_expr = "JSON_ARRAY(" + ", ".join(jp(path) for path in cover_paths) + ")"
 
         cols = ", ".join(
             [
@@ -541,7 +544,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 f"{key('分类')} AS category",
                 f"{jp('$.\"主题\"', unquote=False)} AS topics",
                 f"{jp('$.\"链接\".\"link\"')} AS url",
-                f"{cover_expr} AS cover",
+                f"{cover_expr} AS covers",
             ]
         )
 
@@ -604,9 +607,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
             if why.startswith("背景："):
                 why = why[len("背景："):]
-            cover = str(row.get("cover") or "").strip()
-            if not cover.startswith(("http://", "https://")):
-                cover = ""
+            cover = ""
+            raw_covers = row.get("covers")
+            try:
+                candidates = _json.loads(raw_covers) if isinstance(raw_covers, str) else raw_covers
+            except (TypeError, ValueError):
+                candidates = []
+            for candidate in candidates if isinstance(candidates, list) else []:
+                cover = image_url(candidate) or ""
+                if cover:
+                    break
             items.append(
                 {
                     "id": str(row.get("record_id") or ""),

@@ -7,6 +7,7 @@ def test_image_url_normalises_and_rejects_chrome():
     assert image_url("//cdn.example.com/a.jpg") == "https://cdn.example.com/a.jpg"
     assert image_url("https://cdn.example.com/a.jpg") == "https://cdn.example.com/a.jpg"
     assert image_url("https://example.com/site-logo.png") is None
+    assert image_url("https://example.com/loading.gif") is None
     assert image_url("https://example.com/favicon.ico") is None
     assert image_url("/relative/a.jpg") is None
     assert image_url("data:image/png;base64,AAAA") is None
