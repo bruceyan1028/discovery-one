@@ -7,6 +7,12 @@ All notable changes are documented here. Format follows
 
 ### Added
 
+- dev 工作台的两块实时看板改为直接读采集库：`/app/data/discovery-one.json`
+  在烘焙快照上合并最近三天的 `条目表` 记录（平台聚合不再停在镜像构建日），
+  日报的评分榜先取当天 `每日简报` 的要点，再按 `质量分` 与
+  `影响分/新颖度/可行动性` 的统一评分补齐候选；此前只读 `质量分` 会把当天
+  新闻全部过滤掉，页面只剩论文。行业数据看板改走 `/api/industry-board`，
+  不再与日报的 `/api/board` 抢同一路径。
 - 小红书 notes show their real images: the snapshot build downloads each
   note's images once, bakes them as 1080px WebP under `site/app/media/xhs/`
   and rewrites the view to local paths, so dev and GitHub Pages serve them
