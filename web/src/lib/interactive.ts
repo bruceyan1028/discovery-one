@@ -161,6 +161,14 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
 
   /** select a row: the pill eases from where it is to the new spot, and the page follows */
   const pick = (kind: Spot["kind"], i: number) => {
+    // opening 数据看板 selects the page it is showing, so the branch marks the current one
+    if (kind === "nav" && NAV[i]?.id === "insights") {
+      const j = insRows().findIndex((r) => r.dataset.key === stage.dataset.insPage);
+      if (j >= 0) {
+        kind = "ins";
+        i = j;
+      }
+    }
     active = { kind, i };
     activeSubId =
       kind === "chsub"

@@ -230,7 +230,7 @@ export function DiscoveryOneApp() {
   }, [arts]);
 
   return (
-    <div className={s.app} ref={root}>
+    <div className={s.app} ref={root} data-ins-page={insightsPage}>
       <Backdrop />
       <Sidebar
         channels={subChannels}
