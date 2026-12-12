@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime
 import json
 
 from app import livefeed
@@ -61,6 +62,125 @@ def test_brief_bullets_come_first_then_candidates():
     assert [item["id"] for item in top] == ["first", "second", "third"]
     assert top[0]["cn"] == "头条"
     assert top[0]["why"] == "说明"
+
+
+def test_dedicated_sources_are_marked_for_their_channel():
+    keys, channels = livefeed._seed_dedicated_rules()
+    nitda = _item(sid="nitda-gov-ng-feed", source="NITDA", title="NITDA Launches Automated Portal")
+    assert livefeed._dedicated_channels(nitda, keys, channels) == ["country"]
+    # a name match works when the collection row has no source id
+    astana = _item(source="The Astana Times", title="GITEX AI Kazakhstan Returns in June")
+    assert livefeed._dedicated_channels(astana, keys, channels) == ["country"]
+    assert livefeed._dedicated_channels(_item(sid="e27", source="e27"), keys, channels) is None
+
+
+def test_dedicated_gate_keeps_off_topic_astana_stories_out():
+    keys, channels = livefeed._seed_dedicated_rules()
+    water = _item(sid="astanatimes-com-feed", source="The Astana Times", title="Kazakhstan Aims to Cut Water Losses")
+    assert livefeed._dedicated_channels(water, keys, channels) == []
+    ai = _item(sid="astanatimes-com-feed", source="The Astana Times", title="Kazakhstan Highlights AI Priorities")
+    assert livefeed._dedicated_channels(ai, keys, channels) == ["country"]
+
+
+def test_article_entry_carries_its_dedicated_channels():
+    entry = livefeed._article_entry(_item(sid="nitda-gov-ng-feed", source="NITDA"), 0, ["country"])
+    assert entry["dedicated"] == ["country"]
+    assert livefeed._article_entry(_item(), 0)["dedicated"] is None
+
+
+def test_channel_feeds_carry_live_dedicated_cards():
+    channels = [{"id": "country", "items": ["baked-1", "baked-2", "gone"], "weekly": 2}]
+    baked = [
+        {"id": "baked-1", "url": "https://example.com/same", "source": "The Astana Times", "dedicated": ["country"]},
+        {"id": "baked-2", "url": "https://example.com/kept", "source": "The Astana Times", "dedicated": ["country"]},
+    ]
+    live = [
+        {"id": "live-1", "url": "https://example.com/same", "source": "The Astana Times", "dedicated": ["country"], "age": 3.0},
+        {"id": "live-2", "url": "https://example.com/new", "source": "NITDA", "dedicated": ["country"], "age": 9.0},
+    ]
+    merged = live + [baked[1]]
+    out = livefeed._carry_channels(channels, merged, baked, live)
+    # the replaced baked card becomes its live id, the missing one is dropped,
+    # and the newest live-only story joins the channel
+    assert out[0]["items"] == ["live-1", "baked-2", "live-2"]
+    # only the genuinely new story adds to the week's count
+    assert out[0]["weekly"] == 3
+
+
+def _record(record_id, source, sid, title, updated_at):
+    return {
+        "record_id": record_id, "q": None, "impact": "80", "novel": "70", "action": "60",
+        "cn": f"{title}（中文）", "title": title, "why": "why", "summary": "summary",
+        "card": "", "points": "", "source": source, "category": "模型", "topics": ["AI"],
+        "url": f"https://example.com/{record_id}", "covers": None, "stype": "网页",
+        "route": "RSS", "sid": sid, "tax": None, "published": None, "updated_at": updated_at,
+    }
+
+
+class _Cursor:
+    def __init__(self, records):
+        self.records = records
+        self.rows = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        sql = " ".join(sql.split())
+        if "MAX(updated_at)" in sql:
+            self.rows = [{"m": datetime.datetime(2026, 12, 12, 10, 0)}]
+        elif "table_key='条目表'" in sql:
+            self.rows = list(self.records)
+        else:
+            self.rows = []
+
+    def fetchall(self):
+        return self.rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+
+class _Connection:
+    def __init__(self, records):
+        self.records = records
+
+    def cursor(self):
+        return _Cursor(self.records)
+
+    def close(self):
+        pass
+
+
+def test_merge_keeps_channel_only_sources_off_the_public_surfaces(monkeypatch):
+    updated = datetime.datetime(2026, 12, 12, 10, 0)
+    records = [
+        _record("n1", "NITDA", "nitda-gov-ng-feed", "NITDA Launches Automated Portal", updated),
+        _record("a1", "The Astana Times", "astanatimes-com-feed", "GITEX AI Kazakhstan Returns", updated),
+        _record("a2", "The Astana Times", "astanatimes-com-feed", "Kazakhstan Aims to Cut Water Losses", updated),
+        _record("e1", "e27", "e27-co-index-wp-php-feed", "Model launch", updated),
+    ]
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection(records))
+    base = {
+        "schema": "discovery-one.snapshot",
+        "articles": [],
+        "channels": [{"id": "country", "label": "国别 AI 政策", "items": [], "weekly": 0}],
+    }
+    out = livefeed.merge_snapshot(base)
+    arts = {article["id"]: article for article in out["articles"]}
+    # the agency and the on-topic outlet story are channel-only; the off-topic
+    # Astana story stays in the collection, and the shared source stays public
+    assert arts["n1"]["dedicated"] == ["country"]
+    assert arts["a1"]["dedicated"] == ["country"]
+    assert "a2" not in arts
+    assert arts["e1"]["dedicated"] is None
+    assert out["channels"][0]["items"] == ["n1", "a1"]
+    # the daily board carries only the shared source
+    assert [item["id"] for item in out["daily"]["top"]] == ["e1"]
+    assert out["daily"]["today_count"] == 1
 
 
 def test_merge_snapshot_without_database(monkeypatch):

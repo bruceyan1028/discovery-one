@@ -20,6 +20,7 @@ import re
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +67,158 @@ def _source_logo(row: dict[str, Any]) -> str | None:
     sid = str(row.get("sid") or "")
     name = str(row.get("source") or "").strip()
     return SOURCE_LOGOS.get(sid) or SOURCE_LOGOS_BY_NAME.get(name) or EXTRA_LOGOS.get(sid) or None
+
+
+def _seed_source_names() -> dict[str, str]:
+    """source_id → display name, from the shipped source seed."""
+    path = Path(__file__).resolve().parent.parent / "seeds" / "sources.full.json"
+    try:
+        seeds = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {
+        str(seed["source_id"]): str(seed["name"])
+        for seed in seeds if isinstance(seed, dict) and seed.get("source_id") and seed.get("name")
+    }
+
+
+@lru_cache(maxsize=1)
+def _seed_source_ids() -> dict[str, str]:
+    """display name → source_id, for collection rows that carry only the name."""
+    return {name: source_id for source_id, name in _seed_source_names().items()}
+
+
+@lru_cache(maxsize=1)
+def _seed_dedicated_rules() -> tuple[dict[str, list[str]], dict[str, dict[str, Any]]]:
+    """Dedicated mounts and their channel rules, from ``seeds/channels.full.json``.
+
+    The dev workbench's own SQLite channels can stay on the demo profile while
+    the public feeds follow the full business-line channels; the shipped seed
+    is the rule set the platform surfaces must obey in either case.
+    """
+    path = Path(__file__).resolve().parent.parent / "seeds" / "channels.full.json"
+    try:
+        seeds = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, {}
+    names = _seed_source_names()
+    keys: dict[str, list[str]] = {}
+    channels: dict[str, dict[str, Any]] = {}
+    for raw in seeds if isinstance(seeds, list) else []:
+        if not isinstance(raw, dict):
+            continue
+        channel_id = str(raw.get("channel_id") or "")
+        mounts = [
+            str(mount["source_id"])
+            for mount in raw.get("dedicated_sources") or []
+            if isinstance(mount, dict) and mount.get("source_id")
+        ]
+        if not channel_id or not mounts:
+            continue
+        rules = []
+        for rule in raw.get("rules") or []:
+            if not isinstance(rule, dict):
+                continue
+            rules.append(
+                {
+                    "rule_id": str(rule.get("rule_id") or ""),
+                    "name": str(rule.get("name") or ""),
+                    "mode": str(rule.get("mode") or "include").lower(),
+                    "priority": int(rule.get("priority") or 100),
+                    "conditions": rule.get("conditions"),
+                    "require_include": list(rule.get("requireInclude") or []),
+                    "source_ids": list(rule.get("sourceIds") or []),
+                }
+            )
+        channels[channel_id] = {
+            "channel_id": channel_id,
+            "regions": [str(region) for region in raw.get("regions") or []],
+            "dedicated_sources": set(mounts),
+            "rules": rules,
+        }
+        for source_id in mounts:
+            for key in (source_id, names.get(source_id)):
+                if not key:
+                    continue
+                bucket = keys.setdefault(key, [])
+                if channel_id not in bucket:
+                    bucket.append(channel_id)
+    return keys, channels
+
+
+def _dedicated_rules(
+    base: dict[str, Any] | None = None,
+) -> tuple[dict[str, list[str]], dict[str, dict[str, Any]]]:
+    """The seed's dedicated mounts plus any a baked snapshot already carries."""
+    seed_keys, seed_channels = _seed_dedicated_rules()
+    keys = {key: list(channels) for key, channels in seed_keys.items()}
+    channels = dict(seed_channels)
+    if isinstance(base, dict):
+        for article in base.get("articles") or []:
+            if not isinstance(article, dict):
+                continue
+            mounted = [str(c) for c in article.get("dedicated") or [] if c]
+            name = str(article.get("source") or "").strip()
+            if not mounted or not name:
+                continue
+            for channel_id in mounted:
+                bucket = keys.setdefault(name, [])
+                if channel_id not in bucket:
+                    bucket.append(channel_id)
+                channels.setdefault(
+                    channel_id,
+                    {"channel_id": channel_id, "regions": [], "dedicated_sources": set(), "rules": []},
+                )
+    return keys, channels
+
+
+def _in_sources(item: dict[str, Any], sources: set[str]) -> bool:
+    """Whether a record belongs to one of the given source ids or names."""
+    sid = str(item.get("sid") or "")
+    name = str(item.get("source") or "")
+    return bool((sid and sid in sources) or (name and name in sources))
+
+
+def _dedicated_channels(
+    item: dict[str, Any],
+    keys: dict[str, list[str]],
+    channels: dict[str, dict[str, Any]],
+) -> list[str] | None:
+    """The channels a live record is dedicated to; ``None`` when it is shared.
+
+    An empty list means the source is dedicated but every mounted channel's
+    gate or exclusion rules rejected the record: it stays in the collection,
+    off both the platform feed and the channel page.
+    """
+    mounted: list[str] = []
+    sid = str(item.get("sid") or "")
+    name = str(item.get("source") or "")
+    source_id = sid or _seed_source_ids().get(name, name)
+    for key in (sid, name):
+        for channel_id in keys.get(key, []) if key else []:
+            if channel_id not in mounted:
+                mounted.append(channel_id)
+    if not mounted:
+        return None
+    from .channels.engine import match_signal
+
+    signal = {
+        "source_id": source_id,
+        "title": f"{item.get('title') or ''} {item.get('cn') or ''}".strip(),
+        "summary": str(item.get("summary") or item.get("why") or ""),
+        "topics": item.get("topics") or [],
+        "content_type": str(item.get("cat") or "article"),
+        "source_tier": "",
+    }
+    matched: list[str] = []
+    for channel_id in mounted:
+        channel = channels.get(channel_id)
+        if channel is None or not channel.get("rules"):
+            matched.append(channel_id)
+            continue
+        if match_signal(channel, signal, dedicated_channels={channel_id}):
+            matched.append(channel_id)
+    return matched
 
 # a story's picture, under whichever name the collectors store it; a missing key is NULL
 COVER_PATHS = tuple(
@@ -248,6 +401,7 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
         "summary": summary,
         "read": str(row.get("points") or "").strip(),
         "source": str(row.get("source") or "").strip(),
+        "sid": str(row.get("sid") or "").strip(),
         "category": str(row.get("category") or "").strip(),
         "topics": [str(t).strip() for t in topics if isinstance(topics, list) and str(t).strip()],
         "url": str(row.get("url") or "").strip(),
@@ -389,12 +543,22 @@ def _from_brief(brief: dict[str, Any], items: list[dict[str, Any]]) -> list[dict
     return top
 
 
-def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
-    """A day's 日报 board from collected records; None when no database is configured."""
+def daily_board(
+    day: str | None = None,
+    *,
+    conn=None,
+    dedicated: set[str] | None = None,
+) -> dict[str, Any] | None:
+    """A day's 日报 board from collected records; None when no database is configured.
+
+    Channel-only sources never reach the public board, so their records are
+    dropped before the hot list, keyword cloud and score list are built.
+    """
     own = conn is None
     conn = conn or connect()
     if conn is None:
         return None
+    excluded = set(dedicated) if dedicated is not None else set(_dedicated_rules()[0])
     try:
         with conn.cursor() as cur:
             if day:
@@ -407,10 +571,10 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
                 chosen = latest.date() if isinstance(latest, datetime) else date.fromisoformat(str(latest)[:10])
             start = datetime.combine(chosen, datetime.min.time())
             end = start + timedelta(days=1)
-            rows = _fetch(cur, start, end)
+            rows = [item for item in _fetch(cur, start, end) if not _in_sources(item, excluded)]
             if not rows:
                 return {"live": True, "date": chosen.isoformat(), "count": 0, "hot": [], "keywords": [], "top": []}
-            prev_rows = _fetch(cur, start - timedelta(days=1), start)
+            prev_rows = [item for item in _fetch(cur, start - timedelta(days=1), start) if not _in_sources(item, excluded)]
             brief = _brief(cur, chosen.isoformat())
             brief_rows = rows
             if brief:
@@ -419,7 +583,9 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
                 known = {item["id"] for item in rows}
                 missing = [str(i) for i in ids if i not in known] if isinstance(ids, list) else []
                 if missing:
-                    brief_rows = rows + _fetch_ids(cur, missing[:200])
+                    brief_rows = rows + [
+                        item for item in _fetch_ids(cur, missing[:200]) if not _in_sources(item, excluded)
+                    ]
     except Exception as exc:  # noqa: BLE001 - the baked board stands
         log.warning("daily board query failed: %s", type(exc).__name__)
         return None
@@ -428,7 +594,7 @@ def daily_board(day: str | None = None, *, conn=None) -> dict[str, Any] | None:
             conn.close()
 
     if brief:
-        top = _from_brief(brief, brief_rows)
+        top = [item for item in _from_brief(brief, brief_rows) if not _in_sources(item, excluded)]
     else:
         top = [
             item
@@ -761,7 +927,7 @@ def live_view(record_id: str) -> dict[str, Any] | None:
     return view
 
 
-def _article_entry(item: dict[str, Any], now_ms: int) -> dict[str, Any]:
+def _article_entry(item: dict[str, Any], now_ms: int, dedicated: list[str] | None = None) -> dict[str, Any]:
     """One snapshot-shaped article card for a collected record."""
     score = round(item["score"]) if item["score"] > 0 else None
     return {
@@ -776,7 +942,7 @@ def _article_entry(item: dict[str, Any], now_ms: int) -> dict[str, Any]:
         "summary": item["summary"],
         "unread": False,
         "url": item["url"],
-        "logo": item["logo"],
+        "logo": item.get("logo"),
         "published_at": datetime.fromtimestamp(item["published_ms"] / 1000, CN_TZ).strftime("%Y-%m-%d %H:%M")
         if item["published_ms"]
         else "",
@@ -785,7 +951,7 @@ def _article_entry(item: dict[str, Any], now_ms: int) -> dict[str, Any]:
         "image": item["cover"] or None,
         "score": score,
         "ai_points": [item["read"]] if item["read"] else [],
-        "dedicated": None,
+        "dedicated": list(dedicated or []) or None,
     }
 
 
@@ -804,12 +970,28 @@ def _fetch_views(cur, ids: list[str]) -> dict[str, dict[str, Any]]:
     return rows
 
 
-def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[str, Any]]:
-    """Snapshot-shaped articles from the newest records, one platform per story."""
+def live_articles(
+    days: int = 3,
+    per_cat: int = 90,
+    *,
+    conn=None,
+    dedicated: dict[str, list[str]] | None = None,
+    channels: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Snapshot-shaped articles from the newest records, one platform per story.
+
+    Records from channel-only sources carry their channel ids in ``dedicated``
+    so the platform feed can skip them; a record its channel's rules reject
+    stays out of the snapshot entirely.
+    """
     own = conn is None
     conn = conn or connect()
     if conn is None:
         return []
+    if dedicated is None or channels is None:
+        seed_dedicated, seed_channels = _dedicated_rules()
+        dedicated = dedicated if dedicated is not None else seed_dedicated
+        channels = channels if channels is not None else seed_channels
     try:
         end = datetime.now().replace(microsecond=0) + timedelta(minutes=1)
         start = end - timedelta(days=max(1, days))
@@ -823,13 +1005,17 @@ def live_articles(days: int = 3, per_cat: int = 90, *, conn=None) -> list[dict[s
             # a story the analysis never wrote up in Chinese has nothing to show on a card
             if not (item["cn"] or item["summary"] or item["why"]):
                 continue
-            if not _relevant(item):
+            mounted = _dedicated_channels(item, dedicated, channels)
+            if mounted is not None and not mounted:
+                continue
+            # channel-only stories bypass the platform's AI relevance gate
+            if mounted is None and not _relevant(item):
                 continue
             cat = item["cat"]
             if seen_cats[cat] >= per_cat:
                 continue
             seen_cats[cat] += 1
-            articles.append(_article_entry(item, now_ms))
+            articles.append(_article_entry(item, now_ms, mounted))
 
         return articles
     except Exception as exc:  # noqa: BLE001 - the baked snapshot stands
@@ -865,6 +1051,60 @@ def market_stocks() -> dict[str, Any]:
     return data
 
 
+def _carry_channels(
+    channels: list[dict[str, Any]],
+    merged: list[dict[str, Any]],
+    baked: list[dict[str, Any]],
+    live: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Point each channel feed at the merged cards and add its live stories.
+
+    A channel-only story lives on its channel page. Baked ids whose card the
+    live merge replaced are remapped by URL, and live cards the platform feed
+    hides behind ``dedicated`` are prepended to their channel's item list.
+    """
+    baked_by_id = {a["id"]: a for a in baked if isinstance(a, dict)}
+    by_id = {a["id"]: a for a in merged if isinstance(a, dict)}
+    live_by_url = {a["url"]: a for a in live if isinstance(a, dict) and a.get("url")}
+    live_for_channel: dict[str, list[dict[str, Any]]] = {}
+    for article in live:
+        for channel_id in article.get("dedicated") or []:
+            live_for_channel.setdefault(str(channel_id), []).append(article)
+    out: list[dict[str, Any]] = []
+    for raw_channel in channels:
+        if not isinstance(raw_channel, dict):
+            continue
+        channel = dict(raw_channel)
+        items: list[str] = []
+        seen_items: set[str] = set()
+        for signal_id in channel.get("items") or []:
+            keep = signal_id if signal_id in by_id else None
+            if keep is None and signal_id in baked_by_id:
+                replacement = live_by_url.get(str(baked_by_id[signal_id].get("url") or ""))
+                keep = str(replacement["id"]) if replacement else None
+            if keep and keep not in seen_items:
+                items.append(keep)
+                seen_items.add(keep)
+        added = 0
+        for article in sorted(
+            live_for_channel.get(str(channel.get("id") or ""), []),
+            key=lambda a: float(a.get("age") or 0),
+        ):
+            if len(items) >= 200:
+                break
+            signal_id = str(article.get("id") or "")
+            if not signal_id or signal_id in seen_items:
+                continue
+            items.append(signal_id)
+            seen_items.add(signal_id)
+            if float(article.get("age") or 0) <= 168:
+                added += 1
+        channel["items"] = items
+        channel["weekly"] = int(channel.get("weekly") or 0) + added
+        out.append(channel)
+    return out
+
+
 def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool = False) -> dict[str, Any] | None:
     """The baked workbench snapshot with live records merged into its feeds.
 
@@ -877,9 +1117,10 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
     conn = connect()
     if conn is None:
         return None
+    dedicated, channel_rules = _dedicated_rules(base)
     try:
-        articles = live_articles(days=days, conn=conn)
-        board = daily_board(conn=conn)
+        articles = live_articles(days=days, conn=conn, dedicated=dedicated, channels=channel_rules)
+        board = daily_board(conn=conn, dedicated=set(dedicated))
         # the brief can cite records older than the feed window; the static
         # mirror needs those rows as articles so the scoreboard can resolve them
         if static and board and board.get("live"):
@@ -892,8 +1133,12 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
                 for record_id in missing:
                     row = extras.get(record_id)
                     item = _row(row) if row else None
-                    if item:
-                        articles.append(_article_entry(item, now_ms))
+                    if not item:
+                        continue
+                    mounted = _dedicated_channels(item, dedicated, channel_rules)
+                    if mounted is not None and not mounted:
+                        continue
+                    articles.append(_article_entry(item, now_ms, mounted))
     finally:
         conn.close()
     if not articles and not (board and board.get("live")):
@@ -914,6 +1159,12 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
     counts = dict(snapshot.get("counts") or {})
     counts["signals"] = len(merged)
     snapshot["counts"] = counts
+
+    # a channel-only story lives on its channel page: carry the live cards into
+    # those feeds, and drop baked ids whose card the merge replaced
+    snapshot["channels"] = _carry_channels(
+        snapshot.get("channels") or [], merged, baked, articles
+    )
 
     if board and board.get("live"):
         top = []

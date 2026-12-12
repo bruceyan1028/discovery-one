@@ -81,6 +81,17 @@ def test_full_example_profile_is_consistent():
             assert not missing, f"{rule['rule_id']} references missing sources: {missing}"
 
 
+def test_country_channel_owns_its_agency_and_media_sources():
+    channels = {channel["channel_id"]: channel for channel in _read("channels.full.json")}
+    country = channels["country"]
+    mounted = {mount["source_id"] for mount in country.get("dedicated_sources", [])}
+    assert {"astanatimes-com-feed", "nitda-gov-ng-feed"} <= mounted
+    gate = next(rule for rule in country["rules"] if rule["rule_id"] == "country-dedicated-gate")
+    # the AI-title gate exists to keep the general-interest outlet on topic;
+    # the agency's own policy posts belong to the channel as they are
+    assert gate["sourceIds"] == ["astanatimes-com-feed"]
+
+
 def test_seed_no_signals_loads_sources_without_demo_content(db, settings, monkeypatch, capsys):
     import app.cli as cli
 

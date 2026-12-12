@@ -218,6 +218,7 @@ make channels
 ```json
 {
   "rule_id": "country-dedicated-gate", "mode": "exclude", "priority": 2,
+  "sourceIds": ["astanatimes-com-feed"],
   "requireInclude": [
     {"type": "keyword", "any": ["AI", "人工智能", "算力", "芯片", "数字政策"]},
     {"type": "topic", "any": ["chips-compute", "policy-regulation"]}
@@ -227,6 +228,7 @@ make channels
 ```
 
 `requireInclude` 未写 `sourceIds` 时默认作用于该频道的全部专有源：条目必须命中至少一个
-条件才可能进入。The Astana Times 的水利新闻这类与 AI 无关的条目因此只留在采集层，
-不会污染频道。`seeds/channels.full.json` 里 `legal-dedicated-gate`、
+条件才可能进入。`country-dedicated-gate` 用 `sourceIds` 只约束 The Astana Times 这类综合
+媒体，水利新闻这类与 AI 无关的条目因此只留在采集层，不会污染频道；NITDA 这类机构源的
+政策发布则整源进入频道。`seeds/channels.full.json` 里 `legal-dedicated-gate`、
 `country-dedicated-gate` 即此用法。

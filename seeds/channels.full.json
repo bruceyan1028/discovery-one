@@ -286,6 +286,10 @@
       {
         "source_id": "astanatimes-com-feed",
         "note": "哈萨克斯坦英文媒体"
+      },
+      {
+        "source_id": "nitda-gov-ng-feed",
+        "note": "尼日利亚国家信息技术发展署"
       }
     ],
     "rules": [
@@ -294,6 +298,9 @@
         "name": "专有源须是 AI 议题",
         "mode": "exclude",
         "priority": 2,
+        "sourceIds": [
+          "astanatimes-com-feed"
+        ],
         "requireInclude": [
           {
             "type": "keywordTitle",
