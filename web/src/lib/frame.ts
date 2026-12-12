@@ -122,7 +122,7 @@ export function createFrame(stage: HTMLElement) {
       o.right.style.right = "12px";
       fade(o.right, lab(t, 2.3 + i * 0.6));
     });
-    // the active pill: 平台聚合 → 频道 at the first beat and back later, folding onto the rail with the rest
+    // the active pill: 日报 → 频道 at the first beat and back later, folding onto the rail with the rest
     const toS2 = t < T_B ? eQ((t - T_A) / 0.45) : 1 - eQ((t - T_B) / 0.45);
     const moved = t >= T_A ? toS2 : 0;
     const yOpenP = lerp(NAV[0].yOpen, NAV[2].yOpen, moved);
@@ -158,7 +158,7 @@ export function createFrame(stage: HTMLElement) {
     // the ring of light on the floor breathes once a loop
     halo.style.boxShadow = PAL.ring((0.32 + 0.06 * Math.sin((t / LOOP) * Math.PI * 2)).toFixed(3));
 
-    // the cursor visits 频道, the toggle, both rings, the toggle and 平台聚合
+    // the cursor visits 频道, the toggle, both rings, the toggle and 日报
     const pCh = stageXY(rows[2].icon);
     const pOv = stageXY(rows[0].icon);
     const pTg = stageXY(toggle);
