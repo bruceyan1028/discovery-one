@@ -18,6 +18,12 @@ All notable changes are documented here. Format follows
   浅色与深色自动适配。品牌 Logo 随包内置在 `app/board_logos/`，GitHub 头像与
   产品图缓存在 `app/board_media/`，集群没有外网时也能显示真实图片；去掉了卡片
   内部的竖向滚动条，统一由页面滚动。
+- 榜单细节补齐：模型能力页的“编码”标签改用 Artificial Analysis 的编码指数
+  （FrontierCode-AA 2.0 与 Terminal-Bench 4.1 的平均值），没有编码评测的模型
+  不再以空条占位；分数条按厂商固定配色，并加了玻璃高光、内阴影与投影，同一家的
+  模型共用一种颜色。Hugging Face 徽标换成官方黄色表情标；融资事件从
+  recentfunding 公司档案抓取真实公司 Logo（`board_funding_logos.json` + 本地缓存），
+  档案中没有 Logo 的主体仍以首字母兜底。
 - 静态镜像的首屏再瘦身：快照只带日报榜单引用到的条目，八个平台各自的文章改由
   `data/articles/<cat>.json` 在首屏绘制后并行加载并合并，首屏快照从 1.07MB
   （gzip 415KB）降到 139KB（gzip 42KB）；Reader 与各二级看板改为按需加载的

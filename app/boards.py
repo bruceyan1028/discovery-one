@@ -37,6 +37,7 @@ UPSTREAM_PATHS = {
     "hardware": "/api/hardware",
 }
 PACKAGED_SNAPSHOTS = Path(__file__).with_name("board_snapshots")
+FUNDING_LOGOS = Path(__file__).with_name("board_funding_logos.json")
 MAX_UPSTREAM_BYTES = 8 * 1024 * 1024
 
 
@@ -78,6 +79,43 @@ BENCHMARK_ORG_DOMAINS = {
     "google": "google.com",
 }
 DEFAULT_BOARD_LOGO = "huggingface.co"
+
+# Artificial Analysis v5.0.2 no longer ships a standalone coding index in the
+# leaderboard payload.  Its coding index is the mean of the two coding
+# evaluations inside the Intelligence Index: FrontierCode-AA 2.0 and
+# Terminal-Bench 4.1.  Values were read from the model pages on 2026-12-12;
+# models without a coding evaluation (GPT-6 Astra) stay empty and are filtered
+# out of the coding tab.
+CODING_INDEX = {
+    "https://artificialanalysis.ai/models/claude-fable-5-2": 55.2,
+    "https://artificialanalysis.ai/models/gpt-6-2-astra-xhigh": 55.0,
+    "https://artificialanalysis.ai/models/gemini-4-neon": 54.8,
+    "https://artificialanalysis.ai/models/claude-sonnet-5-5": 53.5,
+    "https://artificialanalysis.ai/models/gemini-4-carbon": 53.4,
+    "https://artificialanalysis.ai/models/claude-opus-5-5": 53.0,
+    "https://artificialanalysis.ai/models/gpt-6-2-sol": 52.2,
+    "https://artificialanalysis.ai/models/gpt-6-1-terra": 49.3,
+    "https://artificialanalysis.ai/models/gpt-6-1-sol": 48.6,
+    "https://artificialanalysis.ai/models/gemini-4-hydrogen": 47.0,
+    "https://artificialanalysis.ai/models/gemini-4-argon": 41.9,
+}
+
+
+@lru_cache(maxsize=1)
+def _funding_logos() -> dict[str, str]:
+    try:
+        payload = json.loads(FUNDING_LOGOS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    logos = payload.get("logos")
+    if not isinstance(logos, dict):
+        return {}
+    return {
+        str(key): str(value)
+        for key, value in logos.items()
+        if isinstance(value, str) and value
+    }
+
 
 
 def _collection(value: dict[str, Any]) -> bool:
@@ -202,8 +240,12 @@ def _decorate_dashboard(payload: dict[str, Any], settings: Settings) -> None:
     groups = [leaderboard, *(leaderboard.get("buckets") or [])]
     for group in groups:
         for model in group.get("models") or []:
-            if isinstance(model, dict) and model.get("logoDomain"):
+            if not isinstance(model, dict):
+                continue
+            if model.get("logoDomain"):
                 model["logoSrc"] = _asset_logo(model["logoDomain"])
+            if model.get("coding") is None:
+                model["coding"] = CODING_INDEX.get(str(model.get("url") or ""))
 
     sections = (payload.get("hfTrending") or {}).get("sections") or []
     for section in sections:
@@ -229,7 +271,9 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
             if not isinstance(row, dict):
                 continue
             org = str(row.get("modelId") or "").split("/")[0].lower()
-            row["logoSrc"] = _asset_logo(BENCHMARK_ORG_DOMAINS.get(org, DEFAULT_BOARD_LOGO))
+            domain = BENCHMARK_ORG_DOMAINS.get(org)
+            if domain:
+                row["logoSrc"] = _asset_logo(domain)
 
     for section in (payload.get("hfNew") or {}).get("periods") or []:
         for period in section.get("periods") or []:
@@ -238,11 +282,15 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
                     continue
                 item["logoSrc"] = _asset_logo(item.get("logoDomain") or DEFAULT_BOARD_LOGO)
 
+    funding_logos = _funding_logos()
     for item in (payload.get("funding") or {}).get("items") or []:
         if not isinstance(item, dict):
             continue
-        if item.get("logoUrl"):
-            item["logoSrc"] = _asset_image(item["logoUrl"])
+        source = funding_logos.get(str(item.get("profileUrl") or "")) or item.get(
+            "logoUrl"
+        )
+        if source:
+            item["logoSrc"] = _asset_image(source)
         elif item.get("website"):
             host = urlparse(str(item["website"])).hostname
             if host:

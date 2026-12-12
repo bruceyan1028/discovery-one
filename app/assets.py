@@ -31,6 +31,7 @@ ALLOWED_IMAGE_HOSTS = frozenset(
         "res.insta360.com",
         "se-cdn.djiits.com",
         "www.rabbit.tech",
+        "recentfunding.com",
         "icon.horse",
         "unavatar.io",
     }

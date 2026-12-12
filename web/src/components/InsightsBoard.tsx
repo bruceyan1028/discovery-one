@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { motion } from "motion/react";
 import "./ProductionBoard.css";
 import s from "./InsightsBoard.module.css";
@@ -259,7 +265,9 @@ function Mark({
           onError={onError}
         />
       ) : (
-        <span className="industry-logo-fallback">{label.slice(0, 2)}</span>
+        <span className="industry-logo-fallback">
+          {label.slice(0, 2).toUpperCase()}
+        </span>
       )}
     </span>
   );
@@ -406,10 +414,12 @@ function RankRow({
           initial={{ clipPath: "inset(0 100% 0 0)" }}
           animate={{ clipPath: "inset(0 0 0 0)" }}
           transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
-          style={{
-            width: `${Math.max(2, Math.min(100, ratio * 100))}%`,
-            background: color,
-          }}
+          style={
+            {
+              width: `${Math.max(2, Math.min(100, ratio * 100))}%`,
+              "--bar": color,
+            } as CSSProperties
+          }
           title={meta}
         >
           {value}
@@ -418,6 +428,50 @@ function RankRow({
     </motion.a>
   );
 }
+const BAR_COLORS: Record<string, string> = {
+  anthropic: "#cc785c",
+  openai: "#10a37f",
+  google: "#4285f4",
+  meta: "#0866ff",
+  "meta-models": "#0866ff",
+  facebook: "#0866ff",
+  nvidia: "#76b900",
+  microsoft: "#0f83c9",
+  deepseek: "#4d6bfe",
+  "deepseek-ai": "#4d6bfe",
+  qwen: "#615ced",
+  alibaba: "#ff6a00",
+  moonshotai: "#7c5cff",
+  minimaxai: "#e8553f",
+  "zai-org": "#1a6dff",
+  mistralai: "#fa520f",
+  tencent: "#0a84ff",
+  xiaomi: "#ff6900",
+  openbmb: "#0e7490",
+  internlm: "#0e7490",
+  allenai: "#0e7490",
+};
+const FALLBACK_BAR_COLORS = [
+  "#8b5cf6",
+  "#e5484d",
+  "#f59e0b",
+  "#0e93b8",
+  "#c026d3",
+  "#65a30d",
+  "#475569",
+  "#d97706",
+  "#0891b2",
+  "#be185d",
+];
+/** One stable hue per vendor: the same family keeps its color on every tab. */
+function barColor(entity?: string) {
+  const key = (entity || "").trim().toLowerCase();
+  if (BAR_COLORS[key]) return BAR_COLORS[key];
+  let hash = 5381;
+  for (const char of key) hash = ((hash << 5) + hash + char.charCodeAt(0)) >>> 0;
+  return FALLBACK_BAR_COLORS[hash % FALLBACK_BAR_COLORS.length];
+}
+
 function ModelsPage({
   dashboard,
   industry,
@@ -437,7 +491,10 @@ function ModelsPage({
       ? root
       : root?.buckets?.find((item) => item.key === scope);
   const models = useMemo(() => {
-    const list = [...(board?.models ?? [])];
+    const list = [...(board?.models ?? [])].filter((item) => {
+      const value = item[metric];
+      return value != null && Number.isFinite(Number(value));
+    });
     if (scope === "overall")
       list.sort((a, b) => {
         const av = Number(a[metric]),
@@ -531,18 +588,25 @@ function ModelsPage({
                       ? " t/s"
                       : metric === "latency"
                         ? " s"
-                        : ""}
+                        : metric === "coding"
+                          ? "%"
+                          : ""}
                   </>
                 }
                 ratio={(Number(model[metric]) || 0) / max}
+                color={barColor(model.creator || model.name)}
                 meta={`${model.creator || ""} · ${metricLabel}`}
               />
             ))}
+            {!models.length && (
+              <div className="industry-rank-empty">该指标暂无评测数据</div>
+            )}
           </div>
         </div>
         <div className="industry-card-foot">
           来源：Artificial
-          Analysis。同一厂商的推理档位按基础模型去重，保留最高档。点击模型可查看来源。
+          Analysis。编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1
+          的平均值；仅有智能指数的模型不参与编码排序。同一厂商共用一种颜色。
         </div>
       </section>
       <section className="industry-card" data-brand="benchmark">
@@ -589,26 +653,25 @@ function ModelsPage({
         </div>
         <div className="industry-aa-plot">
           <div className="industry-aa-plot-inner">
-            {benchRows.slice(0, 12).map((row, index) => (
-              <RankRow
-                key={`${row.name}-${index}`}
-                rank={index + 1}
-                href={row.url}
-                logo={
-                  <Mark
-                    src={
-                      row.logoSrc ||
-                      "/api/assets/logo?domain=huggingface.co"
-                    }
-                    label={row.name}
-                  />
-                }
-                title={row.name}
-                value={`${numText(row.value)}%`}
-                ratio={Number(row.value) / 100}
-                meta={`${benchmark?.metric || ""} ${row.value}%`}
-              />
-            ))}
+            {benchRows.slice(0, 12).map((row, index) => {
+              const org = row.modelId?.split("/")[0] || row.name;
+              return (
+                <RankRow
+                  key={`${row.name}-${index}`}
+                  rank={index + 1}
+                  href={row.url}
+                  logo={<Mark src={row.logoSrc} label={org} />}
+                  title={row.name}
+                  value={`${numText(row.value)}%`}
+                  ratio={Number(row.value) / 100}
+                  color={barColor(org)}
+                  meta={`${benchmark?.metric || ""} ${row.value}%`}
+                />
+              );
+            })}
+            {!benchRows.length && (
+              <div className="industry-rank-empty">该参数范围内暂无评测数据</div>
+            )}
           </div>
         </div>
         <div className="industry-card-foot">
@@ -865,15 +928,18 @@ function CapitalPage({ industry }: { industry: Industry }) {
               {...EXT}
               key={`${item.company}-${item.date}`}
             >
-              <div>
-                <strong>{item.company}</strong>
-                <small>
-                  {item.descriptionCn ||
-                    item.description ||
-                    item.sector ||
-                    item.industry ||
-                    "业务简介未披露"}
-                </small>
+              <div className="industry-funding-company">
+                <Mark src={item.logoSrc} label={item.company} />
+                <div>
+                  <strong>{item.company}</strong>
+                  <small>
+                    {item.descriptionCn ||
+                      item.description ||
+                      item.sector ||
+                      item.industry ||
+                      "业务简介未披露"}
+                  </small>
+                </div>
               </div>
               <span>{item.round || "未披露"}</span>
               <b>{item.amountDisplay || money(item.amountUsd)}</b>
