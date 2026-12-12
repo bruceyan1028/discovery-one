@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "predev": "node scripts/sync-boards.mjs",
+    "prebuild": "node scripts/sync-boards.mjs",
     "singlefile": "npm run build && node scripts/singlefile.mjs",
     "lint": "oxlint",
     "preview": "vite preview"
@@ -13,6 +15,7 @@
   "dependencies": {
     "@types/katex": "^0.16.8",
     "katex": "^0.19.1",
+    "motion": "^15.0.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

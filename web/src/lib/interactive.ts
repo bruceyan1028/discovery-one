@@ -3,7 +3,7 @@
  * rings for tooltips; click any row or nested roll to move the pill; the timers count down and the rings fill in real
  * time. The card stretches to the window's height, so the queue and the call to action are anchored to its bottom.
  */
-import { NAV, QUEUE } from "../content";
+import { INSIGHTS_GAP, NAV, QUEUE } from "../content";
 import { clamp, eIO, eQ, lerp, mmss } from "./math";
 import { PAL } from "./palette";
 import { W_OPEN_APP, W_RAIL } from "./timeline";
@@ -25,7 +25,7 @@ const fade = (e: El, o: number) => {
   e.style.visibility = o < 0.01 ? "hidden" : "visible";
 };
 
-type Spot = { kind: "nav" | "chsub"; i: number };
+type Spot = { kind: "nav" | "chsub" | "ins"; i: number };
 type Rect = { x: number; y: number; w: number; h: number };
 
 /** the app's rows carry their own y (the scripted demo keeps the original values) */
@@ -104,6 +104,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
 
   // 频道's fold: closed at first; an open list pushes the menu under it down
   const chIdx = NAV.findIndex((n) => n.id === "ch");
+  // 数据看板's sub-pages: a static branch, always listed while the sidebar is open
+  const insIdx = NAV.findIndex((n) => n.id === "insights");
+  const insRows = () => [...stage.querySelectorAll<HTMLElement>('[data-part="ins-sub"]')];
+  const insTree = q("instree");
   const SUB_PITCH = 30;
   const SUB_H = 30;
   let chOpen = false;
@@ -122,6 +126,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     for (let k = 1; k <= i; k++) {
       y += 40;
       if (k - 1 === chIdx) y += gap;
+      if (k - 1 === insIdx) y += INSIGHTS_GAP;
     }
     return y;
   };
@@ -148,13 +153,29 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     if (kind === "nav") {
       return { x: 12, y: rowY(i, now), w: W_OPEN_APP - 24, h: 40 };
     }
+    if (kind === "ins") {
+      return { x: 48, y: rowY(insIdx, now) + 46 + i * SUB_PITCH, w: W_OPEN_APP - 64, h: SUB_H };
+    }
     return { x: 48, y: rowY(chIdx, now) + 44 + i * SUB_PITCH, w: W_OPEN_APP - 64, h: SUB_H };
   };
 
   /** select a row: the pill eases from where it is to the new spot, and the page follows */
   const pick = (kind: Spot["kind"], i: number) => {
+    // opening 数据看板 selects the page it is showing, so the branch marks the current one
+    if (kind === "nav" && NAV[i]?.id === "insights") {
+      const j = insRows().findIndex((r) => r.dataset.key === stage.dataset.insPage);
+      if (j >= 0) {
+        kind = "ins";
+        i = j;
+      }
+    }
     active = { kind, i };
-    activeSubId = kind === "chsub" ? (foldRows()[i]?.dataset.id ?? null) : null;
+    activeSubId =
+      kind === "chsub"
+        ? (foldRows()[i]?.dataset.id ?? null)
+        : kind === "ins"
+          ? (insRows()[i]?.dataset.key ?? null)
+          : null;
     const r = openRect(kind, i);
     pillSeg = {
       fx: openPill.x,
@@ -170,6 +191,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     if (kind === "chsub") {
       const id = foldRows()[i]?.dataset.id;
       if (id) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id } }));
+    } else if (kind === "ins") {
+      const key = insRows()[i]?.dataset.key;
+      if (key) window.dispatchEvent(new CustomEvent("discovery-one-insights", { detail: { key } }));
     } else {
       window.dispatchEvent(new CustomEvent("discovery-one-nav", { detail: { id: NAV[i].id } }));
     }
@@ -247,7 +271,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     const t = e.target as Element | null;
     if (!t) return;
     const own = t.closest(
-      '[data-part="toggle"], [data-part="light"], [data-part="avatar"], [data-part^="row-"], [data-part="plus"], [data-part="cta"], [data-part="ring-0"], [data-part="ring-1"], [data-part="sub"], [data-part="chsub"]',
+      '[data-part="toggle"], [data-part="light"], [data-part="avatar"], [data-part^="row-"], [data-part="plus"], [data-part="cta"], [data-part="ring-0"], [data-part="ring-1"], [data-part="sub"], [data-part="chsub"], [data-part="ins-sub"]',
     );
     if (own) return;
     collapseTo(0);
@@ -261,16 +285,27 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     pick("chsub", i);
     return true;
   };
+  /** 数据看板's pages are read off the row's data-key, so the list can change */
+  const pickIns = (target: Element | null) => {
+    const el = target?.closest<HTMLElement>('[data-part="ins-sub"]');
+    if (!el) return false;
+    const i = insRows().indexOf(el);
+    if (i < 0) return true;
+    pick("ins", i);
+    return true;
+  };
   listen(side, "click", ((e: MouseEvent) => {
     if (cTarget === 1) return;
-    pickFold(e.target as Element | null);
+    if (!pickFold(e.target as Element | null)) pickIns(e.target as Element | null);
   }) as EventListener);
   listen(side, "keydown", ((e: KeyboardEvent) => {
     if (e.key !== "Enter" && e.key !== " ") return;
-    const el = (e.target as Element | null)?.closest('[data-part="chsub"]');
+    const target = e.target as Element | null;
+    const el = target?.closest('[data-part="chsub"], [data-part="ins-sub"]');
     if (!el) return;
     e.preventDefault();
-    pickFold(el);
+    if (el.getAttribute("data-part") === "ins-sub") pickIns(el);
+    else pickFold(el);
   }) as EventListener);
   queue.forEach((o, i) => {
     listen(o.ring, "pointerenter", () => (hoverRing = i));
@@ -347,6 +382,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     for (let k = 1; k < NAV.length; k++) {
       let y = packed[k - 1] + 40;
       if (k - 1 === chIdx) y += foldChV * (chRows.length * SUB_PITCH + 10);
+      if (k - 1 === insIdx) y += INSIGHTS_GAP;
       packed[k] = y;
     }
     const yOf = (i: number) => lerp(navOpen(i), packed[i], foldAny);
@@ -427,13 +463,46 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     layoutFold(chRows, chtree, chIdx, foldChV);
     chevCh.setAttribute("transform", chOpen ? "rotate(180 8 8)" : "");
 
+    // 数据看板's pages: a fixed branch under its row; they fade away with the rail
+    const insOn = 1 - clamp(c / 0.3);
+    const insTop = yOf(insIdx) + 46;
+    const insItems = insRows();
+    P(insTree, 42, insTop + 2, null, Math.max(0, insItems.length * SUB_PITCH - 8));
+    fade(insTree, insOn * 0.9);
+    insItems.forEach((e, i) => {
+      P(e, 48, insTop + i * SUB_PITCH, W - 64, SUB_H);
+      fade(e, insOn);
+      const usable = c < 0.4;
+      e.style.pointerEvents = usable ? "" : "none";
+      e.setAttribute("tabindex", usable ? "0" : "-1");
+      e.setAttribute("role", "button");
+      const label = e.dataset.label ?? "";
+      if (e.getAttribute("aria-label") !== label) e.setAttribute("aria-label", label);
+      if (active.kind === "ins" && activeSubId && e.dataset.key === activeSubId) e.setAttribute("data-on", "");
+      else e.removeAttribute("data-on");
+    });
+
     // the active pill: where the selection sits, folding onto the rail; a folded-away list leaves it on its row
-    const yRailActive = active.kind === "nav" ? navRail(active.i) : navRail(chIdx);
+    const yRailActive =
+      active.kind === "nav"
+        ? navRail(active.i)
+        : active.kind === "ins"
+          ? navRail(insIdx)
+          : navRail(chIdx);
     const subLive = (fold: number) => {
       const idx = chRows.findIndex((r) => r.dataset.id === activeSubId);
       return idx >= 0 ? lerp(yOf(chIdx) + 44 + idx * SUB_PITCH, yOf(chIdx), 1 - fold) : yOf(chIdx);
     };
-    const liveY = active.kind === "nav" ? yOf(active.i) : subLive(foldChV);
+    const insLive = () => {
+      const idx = insItems.findIndex((r) => r.dataset.key === activeSubId);
+      return idx >= 0 ? insTop + idx * SUB_PITCH : yOf(insIdx);
+    };
+    const liveY =
+      active.kind === "nav"
+        ? yOf(active.i)
+        : active.kind === "ins"
+          ? insLive()
+          : subLive(foldChV);
     const py = lerp(openPill.y + (liveY - pillSeg.ty), yRailActive, c);
     const ph = lerp(openPill.h, 40, c);
     P(pill, lerp(openPill.x, 20, c), py, lerp(openPill.w, 48, c), ph);

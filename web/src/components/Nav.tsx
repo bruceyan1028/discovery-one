@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { NAV, type NavId, type NavRow } from "../content";
 import { Icon } from "./Icon";
 import s from "./Nav.module.css";
@@ -28,21 +28,31 @@ const RIGHT: Record<NavId, ReactNode> = {
 };
 
 /** The menu: the active pill and the rows (icon, label, right) */
-export function Nav({ rows = NAV }: { rows?: NavRow[] }) {
+export function Nav({
+  rows = NAV,
+  afterRow,
+}: {
+  rows?: NavRow[];
+  /** extra rows that belong to a menu row, kept next to it in reading order */
+  afterRow?: (id: NavId) => ReactNode;
+}) {
   return (
     <>
       <div className={s.pill} data-part="pill" />
       {rows.map((r) => (
-        <div className={s.row} data-part={`row-${r.id}`} key={r.id}>
-          <div className={s.hover} data-part="hover" />
-          <Icon glyph={r.id} className={s.icon} data-part="icon" />
-          <div className={s.label} data-part="label">
-            {r.label}
+        <Fragment key={r.id}>
+          <div className={s.row} data-part={`row-${r.id}`}>
+            <div className={s.hover} data-part="hover" />
+            <Icon glyph={r.id} className={s.icon} data-part="icon" />
+            <div className={s.label} data-part="label">
+              {r.label}
+            </div>
+            <div className={s.right} data-part="right">
+              {RIGHT[r.id]}
+            </div>
           </div>
-          <div className={s.right} data-part="right">
-            {RIGHT[r.id]}
-          </div>
-        </div>
+          {afterRow?.(r.id)}
+        </Fragment>
       ))}
     </>
   );
