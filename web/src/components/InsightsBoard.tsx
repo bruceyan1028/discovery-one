@@ -275,6 +275,19 @@ function Mark({
     </span>
   );
 }
+/** A card-head logo that falls back to its initials where the icon proxy has no egress. */
+function HeadLogo({ src, label }: { src: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span>{label}</span>;
+  return (
+    <img
+      src={src}
+      alt={`${label} Logo`}
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 function CardHead({
   brand,
   title,
@@ -487,7 +500,10 @@ function ModelsPage({
           note={`模型能力与成本综合榜 · 数据更新 ${dateText(root?.updatedAt)}`}
           href={root?.sourceUrl}
           logo={
-            <img src="/api/assets/logo?domain=artificialanalysis.ai" alt="" />
+            <HeadLogo
+              src="/api/assets/logo?domain=artificialanalysis.ai"
+              label="AA"
+            />
           }
         />
         <div className="industry-control">
@@ -665,7 +681,9 @@ function EcosystemPage({
           title="GitHub Trending"
           note={`开源仓库热度榜 · 数据更新 ${dateText(industry.github?.updatedAt)}`}
           href="https://github.com/trending"
-          logo={<img src="/api/assets/logo?domain=github.com" alt="" />}
+          logo={
+            <HeadLogo src="/api/assets/logo?domain=github.com" label="GH" />
+          }
         />
         <div className="industry-control">
           <div className="industry-time">
