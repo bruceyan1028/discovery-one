@@ -98,9 +98,21 @@ export function InsightsBoard() {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/industry-board", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .catch(() => fetch("/app/data/board.json").then((r) => r.json()))
+    const load = async () => {
+      try {
+        const res = await fetch("/api/industry-board", { cache: "no-store" });
+        if (res.ok) return await res.json();
+      } catch {
+        // a static host has no API: fall through to the baked board snapshot
+      }
+      // the snapshot sits beside the app's data, so it resolves under /app/ and a Pages subpath alike
+      for (const path of ["./data/board.json", "../data/board.json"]) {
+        const res = await fetch(path, { cache: "no-store" });
+        if (res.ok) return await res.json();
+      }
+      throw new Error("no industry board");
+    };
+    void load()
       .then((data: Board) => {
         if (!data || !Array.isArray(data.benchmarks)) throw new Error("not an industry board");
         if (alive) setBoard(data);
