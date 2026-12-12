@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
@@ -12,16 +13,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, model_settings
+from .assets import AssetError, get_image, get_logo
+from .boards import BoardError, get_board
 from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
-from .insights import (
-    get_funding_events,
-    get_hot_products,
-    get_model_leaderboard,
-    get_trending_repos,
-)
 from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
@@ -562,21 +559,81 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
         return resolve(url, settings)
 
+    @app.get("/api/boards/{kind}")
+    def board_payload(kind: str) -> dict[str, Any]:
+        try:
+            return get_board(kind, settings)
+        except BoardError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/products")
+    def product_board() -> dict[str, Any]:
+        try:
+            return get_board("software", settings)
+        except BoardError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/hardware")
+    def hardware_board() -> dict[str, Any]:
+        try:
+            return get_board("hardware", settings)
+        except BoardError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def cached_asset(payload: bytes, media_type: str) -> Response:
+        digest = hashlib.sha256(payload).hexdigest()
+        return Response(
+            content=payload,
+            media_type=media_type,
+            headers={
+                "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+                "ETag": f'"{digest}"',
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            },
+        )
+
+    @app.get("/api/assets/logo")
+    def logo_asset(domain: str = Query(min_length=3, max_length=253)) -> Response:
+        try:
+            payload, media_type = get_logo(domain, settings)
+        except AssetError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return cached_asset(payload, media_type)
+
+    @app.get("/api/assets/image")
+    @app.get("/api/product-media")
+    def image_asset(url: str = Query(min_length=8, max_length=2000)) -> Response:
+        try:
+            payload, media_type = get_image(url, settings)
+        except AssetError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return cached_asset(payload, media_type)
+
+    # Compatibility endpoints for older static clients. They now derive from
+    # the same real board payloads instead of returning synthetic samples.
     @app.get("/api/insights/models")
     def insights_models() -> dict[str, Any]:
-        return {"models": get_model_leaderboard()}
+        payload = get_board("dashboard", settings)
+        models = (payload.get("leaderboard") or {}).get("models") or []
+        return {"models": models}
 
     @app.get("/api/insights/repos")
     def insights_repos() -> dict[str, Any]:
-        return {"repos": get_trending_repos()}
+        payload = get_board("industry", settings)
+        periods = (payload.get("github") or {}).get("periods") or []
+        repos = periods[0].get("rows", []) if periods else []
+        return {"repos": repos}
 
     @app.get("/api/insights/funding")
     def insights_funding() -> dict[str, Any]:
-        return {"events": get_funding_events()}
+        payload = get_board("industry", settings)
+        return {"events": (payload.get("funding") or {}).get("items") or []}
 
     @app.get("/api/insights/products")
     def insights_products() -> dict[str, Any]:
-        return {"products": get_hot_products()}
+        payload = get_board("software", settings)
+        return {"products": payload.get("products") or []}
 
     @app.post("/api/onboarding/probe", dependencies=[Depends(require_admin)])
     def onboarding_probe(body: ProbeRequest) -> dict[str, Any]:
