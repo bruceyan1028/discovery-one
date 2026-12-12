@@ -31,6 +31,8 @@ ALLOWED_IMAGE_HOSTS = frozenset(
         "res.insta360.com",
         "se-cdn.djiits.com",
         "www.rabbit.tech",
+        "icon.horse",
+        "unavatar.io",
     }
 )
 MEDIA_SUFFIX = {
@@ -46,6 +48,20 @@ MEDIA_SUFFIX = {
 DOMAIN_RE = re.compile(
     r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 )
+# Brand marks shipped with the app: the cluster has no egress to favicon
+# providers, so a local file is the only reliable source.
+LOCAL_LOGOS = Path(__file__).with_name("board_logos")
+LOCAL_MEDIA = Path(__file__).with_name("board_media")
+LOGO_SUFFIX_MEDIA = {
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".avif": "image/avif",
+    ".gif": "image/gif",
+    ".ico": "image/x-icon",
+}
 
 
 class AssetError(RuntimeError):
@@ -98,11 +114,18 @@ def _download(url: str, *, timeout: int = 8) -> tuple[bytes, str]:
     return payload, media
 
 
-def _cached(path: Path, fetcher) -> tuple[bytes, str]:
-    if path.is_file():
-        media = _media_type(path.with_suffix(".type").read_text().strip()) if path.with_suffix(".type").is_file() else ""
+def _read_cached(path: Path) -> tuple[bytes, str] | None:
+    if path.is_file() and path.with_suffix(".type").is_file():
+        media = _media_type(path.with_suffix(".type").read_text(encoding="ascii").strip())
         if media:
             return path.read_bytes(), media
+    return None
+
+
+def _cached(path: Path, fetcher) -> tuple[bytes, str]:
+    cached = _read_cached(path)
+    if cached:
+        return cached
     payload, media = fetcher()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)
@@ -110,18 +133,56 @@ def _cached(path: Path, fetcher) -> tuple[bytes, str]:
     return payload, media
 
 
+def _local_logo(domain: str) -> tuple[bytes, str] | None:
+    if not LOCAL_LOGOS.is_dir():
+        return None
+    for suffix, media in LOGO_SUFFIX_MEDIA.items():
+        path = LOCAL_LOGOS / f"{domain}{suffix}"
+        if path.is_file():
+            return path.read_bytes(), media
+    return None
+
+
+def _local_media(digest: str) -> tuple[bytes, str] | None:
+    path = LOCAL_MEDIA / f"{digest}.img"
+    type_path = LOCAL_MEDIA / f"{digest}.type"
+    if not path.is_file() or not type_path.is_file():
+        return None
+    media = _media_type(type_path.read_text(encoding="ascii").strip())
+    return (path.read_bytes(), media) if media else None
+
+
 def get_logo(domain: str, settings: Settings) -> tuple[bytes, str]:
     domain = normalize_domain(domain)
+    local = _local_logo(domain)
+    if local:
+        return local
     digest = hashlib.sha256(domain.encode("utf-8")).hexdigest()
     cache = settings.data_dir / "assets" / "logos" / f"{digest}.img"
-    url = f"https://www.google.com/s2/favicons?sz=128&domain={urllib.parse.quote(domain)}"
-    return _cached(cache, lambda: _download(url))
+    cached = _read_cached(cache)
+    if cached:
+        return cached
+    providers = (
+        f"https://www.google.com/s2/favicons?sz=128&domain={urllib.parse.quote(domain)}",
+        f"https://icon.horse/icon/{urllib.parse.quote(domain)}",
+        f"https://unavatar.io/{urllib.parse.quote(domain)}",
+    )
+    error: AssetError | None = None
+    for url in providers:
+        try:
+            return _cached(cache, lambda url=url: _download(url))
+        except AssetError as exc:
+            error = exc
+    raise error or AssetError("logo unavailable")
 
 
 def get_image(url: str, settings: Settings) -> tuple[bytes, str]:
+    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
+    local = _local_media(digest)
+    if local:
+        return local
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_IMAGE_HOSTS:
         raise AssetError("image host is not allowed")
-    digest = hashlib.sha256(url.encode("utf-8")).hexdigest()
     cache = settings.data_dir / "assets" / "images" / f"{digest}.img"
     return _cached(cache, lambda: _download(url))

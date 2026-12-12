@@ -50,21 +50,9 @@ type HFItem = {
   live?: boolean;
 };
 type HFSection = Source & { key: string; label: string; items: HFItem[] };
-type Quote = {
-  code: string;
-  market: string;
-  name: string;
-  symbol: string;
-  currency: string;
-  price: number | string | null;
-  changePct: number | string | null;
-  quotedAt: string;
-  url: string;
-};
 type Dashboard = Source & {
   leaderboard?: ModelBoard;
   hfTrending?: Source & { sections: HFSection[] };
-  market?: Source & { quotes: Quote[] };
 };
 type BenchmarkRow = {
   rank?: number | string;
@@ -73,6 +61,7 @@ type BenchmarkRow = {
   value: number | string;
   paramsB?: number | null;
   url: string;
+  logoSrc?: string;
 };
 type Benchmark = Source & {
   key: string;
@@ -91,6 +80,7 @@ type Repo = {
   periodStars: number;
   avatarUrl?: string;
   avatarSrc?: string;
+  logoSrc?: string;
   contributors?: string[];
 };
 type HfPeriod = Source & {
@@ -169,21 +159,9 @@ const EXT = { target: "_blank", rel: "noreferrer" };
 const pageNav: { key: PageKey; label: string }[] = [
   { key: "models", label: "模型能力" },
   { key: "ecosystem", label: "开源生态" },
-  { key: "capital", label: "资本市场" },
+  { key: "capital", label: "融资数据" },
   { key: "products", label: "产品榜单" },
 ];
-const creatorColor = (name = "") => {
-  const text = name.toLowerCase();
-  if (text.includes("anthropic")) return "#cd7a60";
-  if (text.includes("openai")) return "#202020";
-  if (text.includes("google")) return "#2fac58";
-  if (text.includes("meta")) return "#1877f2";
-  if (text.includes("alibaba") || text.includes("qwen")) return "#ff6a00";
-  if (text.includes("deepseek")) return "#3b50ff";
-  if (text.includes("minimax")) return "#e34e8d";
-  if (text.includes("moonshot") || text.includes("kimi")) return "#23aa9d";
-  return "#8d48c1";
-};
 const compact = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -254,20 +232,31 @@ function Mark({
   src,
   label,
   className = "",
+  fallbackSrc,
 }: {
   src?: string;
   label: string;
   className?: string;
+  fallbackSrc?: string;
 }) {
+  const [current, setCurrent] = useState(src);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setCurrent(src);
+    setFailed(false);
+  }, [src]);
+  const onError = () => {
+    if (fallbackSrc && current !== fallbackSrc) setCurrent(fallbackSrc);
+    else setFailed(true);
+  };
   return (
     <span className={`industry-mini-logo ${className}`.trim()}>
-      {src && !failed ? (
+      {current && !failed ? (
         <img
-          src={src}
+          src={current}
           alt={`${label} Logo`}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={onError}
         />
       ) : (
         <span className="industry-logo-fallback">{label.slice(0, 2)}</span>
@@ -286,6 +275,25 @@ function HeadLogo({ src, label }: { src: string; label: string }) {
       loading="lazy"
       onError={() => setFailed(true)}
     />
+  );
+}
+function FundingIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <circle cx="12" cy="12" r="2.4" />
+      <path d="M6.5 9.5h.01M17.5 14.5h.01" />
+    </svg>
   );
 }
 function CardHead({
@@ -410,37 +418,6 @@ function RankRow({
     </motion.a>
   );
 }
-function Sparkline({
-  points,
-  tone = "#d44f5c",
-}: {
-  points: number[];
-  tone?: string;
-}) {
-  if (points.length < 2)
-    return <span className="industry-stock-unavailable">暂无走势</span>;
-  const min = Math.min(...points),
-    max = Math.max(...points),
-    span = max - min || 1;
-  const path = points
-    .map(
-      (point, i) =>
-        `${i ? "L" : "M"}${((i / (points.length - 1)) * 100).toFixed(2)},${(30 - ((point - min) / span) * 26).toFixed(2)}`,
-    )
-    .join(" ");
-  return (
-    <svg viewBox="0 0 100 32" preserveAspectRatio="none">
-      <path
-        d={path}
-        fill="none"
-        stroke={tone}
-        strokeWidth="1.8"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
-
 function ModelsPage({
   dashboard,
   industry,
@@ -558,7 +535,6 @@ function ModelsPage({
                   </>
                 }
                 ratio={(Number(model[metric]) || 0) / max}
-                color={creatorColor(model.creator)}
                 meta={`${model.creator || ""} · ${metricLabel}`}
               />
             ))}
@@ -575,7 +551,9 @@ function ModelsPage({
           title="独立基准"
           note={`SWE-bench 与 HLE 模型评测 · 数据更新 ${dateText(benchmark?.updatedAt)}`}
           href={benchmark?.sourceUrl}
-          logo="🤗"
+          logo={
+            <HeadLogo src="/api/assets/logo?domain=huggingface.co" label="HF" />
+          }
         />
         <div className="industry-control">
           <Tabs
@@ -618,29 +596,16 @@ function ModelsPage({
                 href={row.url}
                 logo={
                   <Mark
-                    src={`/api/assets/logo?domain=${row.url.includes("moonshot") ? "moonshot.cn" : row.url.includes("deepseek") ? "deepseek.com" : row.url.includes("minimax") ? "minimaxi.com" : row.url.includes("nvidia") ? "nvidia.com" : "huggingface.co"}`}
+                    src={
+                      row.logoSrc ||
+                      "/api/assets/logo?domain=huggingface.co"
+                    }
                     label={row.name}
                   />
                 }
                 title={row.name}
                 value={`${numText(row.value)}%`}
                 ratio={Number(row.value) / 100}
-                color={
-                  [
-                    "#4d5a60",
-                    "#9c4bbd",
-                    "#a451bd",
-                    "#3f5966",
-                    "#789500",
-                    "#3d46f5",
-                    "#f05b94",
-                    "#36aa9f",
-                    "#cf5868",
-                    "#a74f95",
-                    "#9d3b9b",
-                    "#8d327f",
-                  ][index % 12]
-                }
                 meta={`${benchmark?.metric || ""} ${row.value}%`}
               />
             ))}
@@ -707,8 +672,10 @@ function EcosystemPage({
                 <Mark
                   src={
                     repo.avatarSrc ||
-                    `/api/assets/image?url=${encodeURIComponent(repo.avatarUrl || "")}`
+                    repo.logoSrc ||
+                    "/api/assets/logo?domain=github.com"
                   }
+                  fallbackSrc="/api/assets/logo?domain=github.com"
                   label={repo.name.split("/")[0]}
                 />
                 <a href={repo.url} {...EXT}>
@@ -740,7 +707,9 @@ function EcosystemPage({
           title="Hugging Face"
           note={`模型、空间与数据集热榜 · 数据更新 ${dateText(industry.hfNew?.updatedAt)}`}
           href="https://huggingface.co/"
-          logo="🤗"
+          logo={
+            <HeadLogo src="/api/assets/logo?domain=huggingface.co" label="HF" />
+          }
         />
         <div className="industry-control">
           <Tabs
@@ -772,7 +741,12 @@ function EcosystemPage({
             <article className="industry-platform-row" key={item.repo}>
               <div className="industry-platform-top">
                 <Mark
-                  src={item.avatarSrc || item.logoSrc}
+                  src={
+                    item.logoSrc ||
+                    item.avatarSrc ||
+                    "/api/assets/logo?domain=huggingface.co"
+                  }
+                  fallbackSrc="/api/assets/logo?domain=huggingface.co"
                   label={item.emoji || item.owner}
                 />
                 <a href={item.url} {...EXT}>
@@ -797,39 +771,12 @@ function EcosystemPage({
   );
 }
 
-function CapitalPage({
-  dashboard,
-  industry,
-}: {
-  dashboard: Dashboard;
-  industry: Industry;
-}) {
-  const [market, setMarket] = useState("A股");
-  const [period, setPeriod] = useState("today");
+function CapitalPage({ industry }: { industry: Industry }) {
   const [days, setDays] = useState("90");
   const [round, setRound] = useState("all");
   const [investors, setInvestors] = useState("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const quotes = (dashboard.market?.quotes ?? []).filter(
-    (quote) => quote.market === market,
-  );
-  const series = (quote: Quote) => {
-    if (period === "today")
-      return (
-        industry.marketHistory?.intraday?.[quote.code]?.points.map(
-          (point) => point.price,
-        ) ?? []
-      );
-    const history = industry.marketHistory?.series?.[quote.code] ?? [];
-    const count = period === "week" ? 7 : period === "month" ? 31 : 260;
-    return history.slice(-count).map((point) => Number(point.close));
-  };
-  const change = (quote: Quote, points: number[]) => {
-    if (period === "today") return Number(quote.changePct);
-    if (points.length < 2) return null;
-    return (points[points.length - 1] / points[0] - 1) * 100;
-  };
   const allFunding = industry.funding?.items ?? [];
   const referenceTime = new Date(
     `${dateText(industry.funding?.updatedAt)}T23:59:59Z`,
@@ -850,88 +797,14 @@ function CapitalPage({
   const pageCount = Math.max(1, Math.ceil(filtered.length / 20));
   const current = Math.min(page, pageCount);
   return (
-    <div className="industry-grid">
-      <section className="industry-card" data-brand="stocks">
-        <CardHead
-          brand="M"
-          title="AI 概念股"
-          note={`按市场查看实时行情与价格走势 · 数据更新 ${dateText(dashboard.market?.updatedAt)}`}
-          logo="▥"
-        />
-        <div className="industry-control">
-          <Tabs
-            value={market}
-            onChange={setMarket}
-            items={[
-              ["美股", "美股"],
-              ["A股", "A股"],
-              ["港股", "港股"],
-            ]}
-          />
-          <div className="industry-time">
-            <span>行情周期</span>
-            <Tabs
-              className="industry-time-buttons"
-              value={period}
-              onChange={setPeriod}
-              items={[
-                ["today", "今日"],
-                ["week", "本周"],
-                ["month", "本月"],
-                ["year", "本年"],
-              ]}
-            />
-          </div>
-        </div>
-        <div className="pd-stock-head">
-          <span>公司</span>
-          <span>现价</span>
-          <span>今日涨跌幅</span>
-          <span>今日走势</span>
-        </div>
-        <div className="pd-stock-columns">
-          {quotes.map((quote) => {
-            const points = series(quote);
-            const pct = change(quote, points);
-            return (
-              <a
-                href={quote.url}
-                {...EXT}
-                className="pd-stock-row"
-                key={quote.code}
-              >
-                <div>
-                  <strong>{quote.name}</strong>
-                  <small>{quote.symbol}</small>
-                </div>
-                <b>
-                  {numText(quote.price, 2)} {quote.currency}
-                </b>
-                <span className={Number(pct) >= 0 ? "pd-up" : "pd-down"}>
-                  {pct == null
-                    ? "—"
-                    : `${Number(pct) >= 0 ? "+" : ""}${numText(pct, 2)}%`}
-                </span>
-                <Sparkline
-                  points={points}
-                  tone={Number(pct) >= 0 ? "#d44f5c" : "#319b77"}
-                />
-              </a>
-            );
-          })}
-        </div>
-        <div className="industry-card-foot">
-          分时来自行情快照；本周、本月、本年以自然周期前一交易日收盘价为基准，缺失时显示
-          —。
-        </div>
-      </section>
+    <div className="industry-grid is-funding">
       <section className="industry-card" data-brand="funding">
         <CardHead
           brand="F"
           title="融资数据"
           note={`AI 企业融资事件与公司档案 · 数据更新 ${dateText(industry.funding?.updatedAt)}`}
           href={industry.funding?.sourceUrl}
-          logo={<span style={{ fontSize: 18 }}>融</span>}
+          logo={<FundingIcon />}
         />
         <div className="industry-control pd-filter-row">
           <select
@@ -1321,7 +1194,7 @@ export function InsightsBoard() {
           ))}
         {page === "capital" &&
           (dashboard.data && industry.data ? (
-            <CapitalPage dashboard={dashboard.data} industry={industry.data} />
+            <CapitalPage industry={industry.data} />
           ) : (
             <BoardStatus dashboard={dashboard} industry={industry} />
           ))}

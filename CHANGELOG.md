@@ -7,13 +7,17 @@ All notable changes are documented here. Format follows
 
 ### Added
 
-- 数据看板改为四个子页：模型能力、开源生态、资本市场、产品榜单。模型能力读
+- 数据看板改为四个子页：模型能力、开源生态、融资数据、产品榜单。模型能力读
   Artificial Analysis 综合榜与 SWE-bench/HLE 独立基准；开源生态读 GitHub Trending
-  与 Hugging Face 新发布；资本市场读 AI 概念股行情与融资事件；产品榜单读 AI
+  与 Hugging Face 新发布；融资数据读 AI 企业融资事件；产品榜单读 AI
   软件/硬件热榜。后端新增 `/api/boards/{dashboard,industry}`、`/api/products`、
   `/api/hardware` 与同源图片缓存 `/api/assets/*`，默认提供随包真实快照，配置
   `BOARD_API_BASE` 时逐块合并上游并在失败时回退；静态站点从
   `data/boards/*.json` 读取同一批快照。
+- 数据看板的视觉并入工作台的黑白主题：卡片、导航、榜单条与产品页改用主题变量，
+  浅色与深色自动适配。品牌 Logo 随包内置在 `app/board_logos/`，GitHub 头像与
+  产品图缓存在 `app/board_media/`，集群没有外网时也能显示真实图片；去掉了卡片
+  内部的竖向滚动条，统一由页面滚动。
 - 静态镜像的首屏再瘦身：快照只带日报榜单引用到的条目，八个平台各自的文章改由
   `data/articles/<cat>.json` 在首屏绘制后并行加载并合并，首屏快照从 1.07MB
   （gzip 415KB）降到 139KB（gzip 42KB）；Reader 与各二级看板改为按需加载的

@@ -20,8 +20,8 @@ def test_real_board_payloads_are_served_with_cached_asset_urls(client, monkeypat
     payload = dashboard.json()
     assert payload["leaderboard"]["models"][0]["name"] == "Claude Fable 5.2"
     assert payload["leaderboard"]["models"][0]["logoSrc"].startswith("/api/assets/logo?domain=")
-    assert payload["hfTrending"]["sections"][0]["items"][0]["avatarSrc"].startswith(
-        "/api/assets/image?url="
+    assert payload["hfTrending"]["sections"][0]["items"][0]["logoSrc"].startswith(
+        "/api/assets/logo?domain="
     )
 
     products = client.get("/api/products")
@@ -49,13 +49,13 @@ def test_asset_validation_and_disk_cache(settings, monkeypatch):
 
     def fake_download(url: str, *, timeout: int = 8):
         nonlocal calls
-        assert "openai.com" in url
+        assert "example.com" in url
         calls += 1
         return b"\x89PNG\r\n\x1a\nfixture", "image/png"
 
     monkeypatch.setattr(assets, "_download", fake_download)
-    first, media = assets.get_logo("openai.com", settings)
-    second, again = assets.get_logo("openai.com", settings)
+    first, media = assets.get_logo("example.com", settings)
+    second, again = assets.get_logo("example.com", settings)
     assert first == second
     assert media == again == "image/png"
     assert calls == 1
@@ -64,6 +64,13 @@ def test_asset_validation_and_disk_cache(settings, monkeypatch):
         assets.get_logo("localhost:8080", settings)
     with pytest.raises(assets.AssetError, match="host is not allowed"):
         assets.get_image("https://127.0.0.1/private.png", settings)
+
+
+def test_shipped_logo_pack_avoids_the_network(settings, monkeypatch):
+    monkeypatch.setattr(assets, "_download", lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("network")))
+    payload, media = assets.get_logo("anthropic.com", settings)
+    assert payload
+    assert media == "image/svg+xml"
 
 
 def test_invalid_asset_requests_return_not_found(client):

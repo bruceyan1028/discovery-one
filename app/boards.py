@@ -46,6 +46,39 @@ class BoardError(RuntimeError):
 
 COLLECTION_KEYS = ("rows", "models", "items", "products")
 
+# The benchmark rows are Hugging Face models; map their org to a shipped brand
+# mark. Unknown orgs still get the Hugging Face source mark, never initials.
+BENCHMARK_ORG_DOMAINS = {
+    "zai-org": "z.ai",
+    "qwen": "qwen.ai",
+    "nvidia": "nvidia.com",
+    "openai": "openai.com",
+    "moonshotai": "moonshot.cn",
+    "minimaxai": "minimaxi.com",
+    "thinkingmachines": "thinkingmachines.ai",
+    "deepseek-ai": "deepseek.com",
+    "tencent": "tencent.com",
+    "inclusionai": "inclusionai.org",
+    "redhatai": "redhat.com",
+    "xiaomimimo": "xiaomi.com",
+    "meta-models": "meta.com",
+    "poolside": "poolside.ai",
+    "stepfun-ai": "stepfun.com",
+    "upstage": "upstage.ai",
+    "openpangu": "huawei.com",
+    "allenai": "allenai.org",
+    "skt": "sktelecom.com",
+    "mistralai": "mistral.ai",
+    "aleph-alpha": "aleph-alpha.com",
+    "coherelabs": "cohere.com",
+    "microsoft": "microsoft.com",
+    "facebook": "meta.com",
+    "openbmb": "openbmb.cn",
+    "lgai-exaone": "lg.com",
+    "google": "google.com",
+}
+DEFAULT_BOARD_LOGO = "huggingface.co"
+
 
 def _collection(value: dict[str, Any]) -> bool:
     return any(isinstance(value.get(key), list) and value[key] for key in COLLECTION_KEYS)
@@ -172,38 +205,38 @@ def _decorate_dashboard(payload: dict[str, Any], settings: Settings) -> None:
             if isinstance(model, dict) and model.get("logoDomain"):
                 model["logoSrc"] = _asset_logo(model["logoDomain"])
 
-    try:
-        avatars = _read_snapshot("industry", settings).get("hfAvatars") or {}
-    except BoardError:
-        avatars = {}
     sections = (payload.get("hfTrending") or {}).get("sections") or []
     for section in sections:
         for item in section.get("items") or []:
             if not isinstance(item, dict):
                 continue
-            avatar = avatars.get(item.get("owner"))
-            if avatar:
-                item["avatarSrc"] = _asset_image(avatar)
-            elif item.get("logoDomain"):
-                item["logoSrc"] = _asset_logo(item["logoDomain"])
+            item["logoSrc"] = _asset_logo(item.get("logoDomain") or DEFAULT_BOARD_LOGO)
 
 
 def _decorate_industry(payload: dict[str, Any]) -> None:
-    avatars = payload.get("hfAvatars") or {}
     github = payload.get("github") or {}
     for period in github.get("periods") or []:
         for repo in period.get("rows") or []:
-            if isinstance(repo, dict) and repo.get("avatarUrl"):
+            if not isinstance(repo, dict):
+                continue
+            if repo.get("avatarUrl"):
                 repo["avatarSrc"] = _asset_image(repo["avatarUrl"])
+            else:
+                repo["logoSrc"] = _asset_logo("github.com")
+
+    for benchmark in payload.get("benchmarks") or []:
+        for row in benchmark.get("rows") or []:
+            if not isinstance(row, dict):
+                continue
+            org = str(row.get("modelId") or "").split("/")[0].lower()
+            row["logoSrc"] = _asset_logo(BENCHMARK_ORG_DOMAINS.get(org, DEFAULT_BOARD_LOGO))
 
     for section in (payload.get("hfNew") or {}).get("periods") or []:
         for period in section.get("periods") or []:
             for item in period.get("items") or []:
                 if not isinstance(item, dict):
                     continue
-                avatar = avatars.get(item.get("owner"))
-                if avatar:
-                    item["avatarSrc"] = _asset_image(avatar)
+                item["logoSrc"] = _asset_logo(item.get("logoDomain") or DEFAULT_BOARD_LOGO)
 
     for item in (payload.get("funding") or {}).get("items") or []:
         if not isinstance(item, dict):

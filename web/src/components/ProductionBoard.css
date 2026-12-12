@@ -2504,3 +2504,443 @@
     min-width: 680px;
   }
 }
+
+/* ------------------------------------------------------------------
+   Workbench skin: the board follows the app's light/dark tokens instead
+   of its original standalone palette. Appended rules win by cascade.
+   ------------------------------------------------------------------ */
+.production-board {
+  --ds-canvas: var(--reader);
+  --ds-section: var(--card);
+  --ds-panel-solid: var(--card);
+  --ds-panel: var(--card);
+  --ds-card: var(--card);
+  --ds-border: var(--rule-strong);
+  --ds-border-2: var(--rule-strong);
+  --ds-hair: var(--rule);
+  --ds-chip: var(--hover);
+  --ds-ink-line: var(--ink);
+  --ds-fill-1: var(--hover);
+  --ds-fill-2: var(--hover);
+  --ds-fill-3: var(--hover);
+  --ds-text: var(--ink);
+  --ds-text-2: var(--ink-link);
+  --ds-text-3: var(--ink-sub);
+  --ds-on-dark: var(--reader);
+  --ds-accent: var(--accent);
+  --ds-accent-soft: var(--sel);
+  --ds-accent-border: var(--sel);
+  --ds-accent-faint: var(--hover);
+  --ds-accent-bright: var(--accent);
+  --ds-accent-deep: var(--accent);
+  --ds-good: var(--presence);
+  --ds-warn: #a06600;
+  --ds-crit: #c22f2a;
+  background: var(--reader);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+.production-board .industry-page {
+  color: inherit;
+}
+.production-board .industry-nav {
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--hover);
+}
+.production-board .industry-nav button {
+  padding: 9px 18px;
+  border-radius: 10px;
+  color: var(--ink-sub);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.production-board .industry-nav button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.production-board .industry-nav button.on {
+  background: var(--ink);
+  color: var(--reader);
+  box-shadow: 0 2px 8px var(--glass-drop);
+}
+
+.production-board .industry-card {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+.production-board .industry-card[data-brand] {
+  --head: var(--card);
+}
+.production-board .industry-card-head {
+  background: var(--card);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+  padding: 20px 24px 16px;
+}
+.production-board .industry-card-head h2 {
+  font-size: clamp(20px, 2.1vw, 27px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.production-board .industry-card-head p {
+  color: var(--ink-sub);
+  font-weight: 400;
+}
+.production-board .industry-card-head h2 a:focus-visible {
+  outline-color: var(--ink);
+}
+.production-board .industry-head-logo {
+  background: #fff;
+  color: #17171a;
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 17, 0.08);
+}
+.production-board .industry-head-logo svg {
+  width: 24px;
+  height: 24px;
+}
+.production-board .industry-card-foot {
+  border-top: 1px solid var(--rule);
+  color: var(--ink-sub);
+}
+.production-board .industry-tabs,
+.production-board .industry-time-buttons {
+  border: 1px solid transparent;
+  background: var(--hover);
+}
+.production-board .industry-tabs button,
+.production-board .industry-time-buttons button {
+  color: var(--ink-sub);
+  font-weight: 500;
+}
+.production-board .industry-tabs button:hover:not(.on),
+.production-board .industry-time-buttons button:hover:not(.on) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.production-board .industry-tabs button.on,
+.production-board .industry-time-buttons button.on {
+  background: var(--reader);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.08);
+}
+.production-board .industry-size-filter {
+  color: var(--ink-sub);
+}
+.production-board .industry-size-filter button {
+  color: var(--ink-sub);
+  font-weight: 500;
+}
+.production-board .industry-size-filter button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.production-board .industry-size-filter button.on {
+  background: var(--ink);
+  color: var(--reader);
+}
+.production-board .industry-rank-row:hover {
+  background: var(--hover);
+}
+.production-board .industry-rank-row:focus-visible {
+  outline-color: var(--accent);
+}
+.production-board .industry-rank-number {
+  background: var(--ink);
+  color: var(--reader);
+  font-weight: 500;
+}
+.production-board .industry-rank-model {
+  font-weight: 500;
+}
+.production-board .industry-rank-track {
+  background: var(--hover);
+  box-shadow: none;
+}
+.production-board .industry-rank-fill {
+  background: var(--accent) !important;
+  color: var(--reader);
+  font-weight: 500;
+}
+.production-board .industry-mini-logo {
+  background: #fff;
+  color: #17171a;
+  box-shadow: inset 0 0 0 1px rgba(17, 17, 17, 0.07);
+}
+.production-board .industry-logo-fallback {
+  background: var(--hover);
+  color: var(--ink-sub);
+}
+.production-board .industry-platform-row {
+  border-top-color: var(--rule);
+}
+.production-board .industry-platform-top a {
+  color: var(--ink-link);
+  font-weight: 500;
+}
+.production-board .industry-platform-top a:hover,
+.production-board .industry-card a:hover {
+  color: var(--accent);
+}
+.production-board .industry-platform-desc {
+  color: var(--ink-sub);
+}
+.production-board .industry-platform-meta {
+  color: var(--ink-meta);
+}
+.production-board .industry-lang-dot {
+  background: var(--ink-meta);
+}
+
+/* no nested vertical scrollbars: the whole page scrolls instead */
+.production-board .industry-platform-list {
+  max-height: none;
+  overflow: visible;
+}
+.production-board .industry-grid.is-ecosystem .industry-card {
+  height: auto;
+  min-height: 0;
+}
+.production-board .industry-grid.is-ecosystem .industry-platform-list {
+  flex: none;
+  overflow: visible;
+}
+.production-board .industry-card[data-brand="benchmark"] .industry-control {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+/* Funding */
+.production-board .industry-grid.is-funding {
+  grid-template-columns: minmax(0, 1fr);
+}
+.production-board .industry-grid.is-funding .industry-card {
+  grid-column: 1 / -1;
+}
+.production-board .pd-filter-row select,
+.production-board .pd-filter-row input {
+  background: var(--reader);
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+.production-board .pd-filter-row select:focus,
+.production-board .pd-filter-row input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--sel);
+  outline: none;
+}
+.production-board .pd-funding-table {
+  border-color: var(--rule);
+  overflow: visible;
+}
+.production-board .pd-funding-head {
+  background: var(--hover);
+  color: var(--ink-sub);
+}
+.production-board .pd-funding-row {
+  border-top-color: var(--rule);
+}
+.production-board .pd-funding-row:hover {
+  background: var(--hover);
+}
+.production-board .pd-funding-row strong {
+  color: var(--ink);
+}
+.production-board .pd-funding-row small,
+.production-board .pd-funding-row time {
+  color: var(--ink-sub);
+}
+.production-board .industry-funding-pager {
+  color: var(--ink-sub);
+}
+.production-board .industry-funding-pager button {
+  border-color: var(--rule-strong);
+  background: var(--reader);
+  color: var(--ink);
+}
+.production-board .industry-funding-pager button:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+/* Products */
+.production-board .pd-products-page {
+  background: var(--reader);
+  color: var(--ink);
+}
+.production-board .pd-product-toolbar {
+  border-bottom-color: var(--rule-strong);
+}
+.production-board .pd-toolbar-left > span,
+.production-board .pd-update-note {
+  color: var(--ink-sub) !important;
+}
+.production-board .pd-source-badge {
+  background: var(--hover) !important;
+  color: var(--ink-sub) !important;
+}
+.production-board .pd-mode-tabs {
+  background: var(--hover);
+}
+.production-board .pd-mode-tabs button {
+  color: var(--ink-sub);
+  font-weight: 500;
+}
+.production-board .pd-mode-tabs button.on {
+  background: var(--ink);
+  color: var(--reader);
+}
+.production-board .pd-search {
+  background: var(--reader);
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+.production-board .pd-search::placeholder {
+  color: var(--ink-meta);
+}
+.production-board .pd-search:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--sel);
+}
+.production-board .pd-category-rail {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  border-radius: var(--radius);
+}
+.production-board .pd-rail-kicker {
+  color: var(--ink-sub);
+}
+.production-board .pd-category-rail > button {
+  color: var(--ink-sub);
+  font-weight: 500;
+}
+.production-board .pd-category-rail > button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.production-board .pd-category-rail > button.on {
+  background: var(--ink);
+  color: var(--reader);
+  font-weight: 500;
+}
+.production-board .pd-category-rail > button span:last-child,
+.production-board .pd-category-rail > button.on span:last-child {
+  color: inherit;
+  opacity: 0.66;
+}
+.production-board .pd-category-rail small {
+  color: var(--ink-meta);
+}
+.production-board .pd-product-list,
+.production-board .pd-product-detail {
+  background: var(--card);
+  border-color: var(--rule);
+  border-radius: var(--radius);
+}
+.production-board .pd-product-list,
+.production-board .pd-product-detail,
+.production-board .pd-category-rail {
+  max-height: none;
+  min-height: 0;
+  height: auto;
+  overflow: visible;
+}
+.production-board .pd-list-head {
+  position: static;
+  background: var(--card);
+  border-bottom-color: var(--rule);
+}
+.production-board .pd-list-head span {
+  color: var(--ink-sub);
+}
+.production-board .pd-product-row {
+  color: var(--ink);
+}
+.production-board .pd-product-row:hover {
+  background: var(--hover);
+}
+.production-board .pd-product-row.on {
+  background: var(--hover);
+  border-color: var(--accent);
+  box-shadow: none;
+}
+.production-board .pd-product-row > .industry-mini-logo {
+  border-color: var(--rule);
+}
+.production-board .pd-product-title span {
+  background: var(--hover);
+  color: var(--accent);
+}
+.production-board .pd-product-row p {
+  color: var(--ink-sub);
+}
+.production-board .pd-product-row small {
+  color: var(--ink-meta);
+}
+.production-board .pd-detail-head h3 {
+  color: var(--ink);
+  font-weight: 500;
+}
+.production-board .pd-detail-head p {
+  color: var(--ink-sub);
+}
+.production-board .pd-detail-head > a {
+  background: var(--ink);
+  color: var(--reader);
+}
+.production-board .pd-source-tabs {
+  background: var(--hover);
+}
+.production-board .pd-source-tabs button {
+  color: var(--ink-sub);
+}
+.production-board .pd-source-tabs button.on {
+  background: var(--reader);
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(17, 17, 17, 0.08);
+}
+.production-board .pd-evidence {
+  background: var(--reader);
+  border-color: var(--rule);
+}
+.production-board .pd-evidence-brand,
+.production-board .pd-evidence-facts span {
+  border-color: var(--rule);
+}
+.production-board .pd-evidence-brand span,
+.production-board .pd-evidence-hero p,
+.production-board .pd-evidence-facts span {
+  color: var(--ink-sub);
+}
+.production-board .pd-evidence-facts b {
+  color: var(--ink);
+}
+.production-board .pd-evidence-summary {
+  color: var(--ink-link);
+}
+.production-board .pd-detail-tags span {
+  background: var(--hover);
+  color: var(--ink-sub);
+}
+.production-board .pd-source-link {
+  border-color: var(--rule-strong);
+  color: var(--accent);
+}
+.production-board .pd-empty-detail,
+.production-board .pd-product-footer {
+  color: var(--ink-sub);
+}
+.production-board .pd-board-loading span {
+  background: linear-gradient(
+    90deg,
+    var(--card) 25%,
+    var(--hover) 50%,
+    var(--card) 75%
+  );
+  background-size: 200% 100%;
+}

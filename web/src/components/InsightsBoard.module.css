@@ -5,7 +5,7 @@
   min-height: 0;
   overflow: auto;
   border-radius: var(--radius);
-  background: #fff;
+  background: var(--reader);
   box-shadow:
     inset 0 0 0 1px var(--glass-rim),
     0 1px 2px rgba(20, 20, 30, 0.05),
