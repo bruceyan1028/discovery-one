@@ -126,6 +126,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     for (let k = 1; k <= i; k++) {
       y += 40;
       if (k - 1 === chIdx) y += gap;
+      if (k - 1 === insIdx) y += INSIGHTS_GAP;
     }
     return y;
   };
