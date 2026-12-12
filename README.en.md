@@ -18,7 +18,7 @@ Customize your channels and sources, receive briefings through **Feishu, webhook
 
 **[Static demo](https://bruceyan1028.github.io/discovery-one/) · [Quick start](#quick-start) · [Add sources](#sources) · [Connect an AI assistant](#api-mcp) · [Documentation](#documentation)**
 
-> The demo shows the interface and sample content. Live collection, background jobs, and server settings require your own deployment. Model, repository, funding, and product dashboards currently use sample data rather than live data providers.
+> The static demo shows the interface and mirrored content. Live collection, background jobs, and server settings require your own deployment. Data dashboards serve packaged real snapshots and can connect to an optional `BOARD_API_BASE` production upstream, falling back to the packaged snapshots per board.
 
 ## What you can do
 
@@ -28,7 +28,7 @@ Customize your channels and sources, receive briefings through **Feishu, webhook
 | **AI daily and weekly briefings** | Classify, filter, and score collected items, then generate briefings with links to the original sources. Model integration is optional. |
 | **Custom topic channels** | Organize sources with topic, region, and exclusion rules to follow a research area, product category, or business line. |
 | **Organization and entity tracking** | Query updates by entity and time through the API or MCP, and retrieve recent information about recognized entities. |
-| **Data dashboards** | Preview views for models, repositories, funding, and products. These currently use sample data and provide a starting point for further integrations. |
+| **Data dashboards** | Browse model, repository, funding, and product views. The backend hosts real snapshots and image assets, supports a production upstream, and falls back per board when that upstream fails. |
 | **Custom sources** | Probe a URL, test a candidate source, and save its configuration. Import existing RSS subscriptions through OPML. |
 | **Scheduled delivery** | Send briefings to Feishu, a generic webhook, or an SMTP mailbox. |
 | **Self-hosting and open interfaces** | Run locally with SQLite or deploy Docker + MySQL. Query items, channels, briefings, and entities through REST and read-only MCP tools. |
@@ -237,7 +237,7 @@ MCP tools are read-only and return titles, short summaries, source links, and me
 
 ## Current version notes
 
-- **Dashboards:** Model rankings, repository trends, funding, and product views use sample data. Enabling live collection does not make these dashboards live.
+- **Dashboards:** Model rankings, repository trends, funding, and product data are served by `/api/boards/*`. Configure `BOARD_API_BASE` for a production upstream; the API retains the last good snapshot when an upstream board fails.
 - **Platform coverage:** Collectors support public feeds, APIs, and compatible list pages. The project does not include ready-made collection for every social platform or bypass access restrictions and paywalls.
 - **Workspace configuration:** Some source and channel edits remain browser-local drafts until exported and applied. The static demo cannot run collection jobs or persist server settings.
 - **Access control:** Administrative writes use a Bearer token. Local demo instances allow loopback writes in automatic-token mode; set `ADMIN_TOKEN` explicitly for external deployments. Read APIs are open by default. Add access controls at the ingress for private deployments and replace Compose's default database passwords.
