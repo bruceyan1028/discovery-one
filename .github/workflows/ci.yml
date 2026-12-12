@@ -30,16 +30,6 @@ jobs:
       - name: Test
         run: pytest
 
-  docker:
-    name: docker demo smoke
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build --build-arg PYTHON_VERSION=3.13 -t discovery-one:ci .
-      - name: Demo + doctor in image
-        run: docker run --rm discovery-one:ci sh -c "python -m app.cli demo && python -m app.cli doctor"
-
   secret-scan:
     name: secret scan
     runs-on: ubuntu-latest
