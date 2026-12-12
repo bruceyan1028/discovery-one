@@ -120,6 +120,58 @@
   color: var(--ink-count);
 }
 
+/* 数据看板's four pages: a short branch under its row, always visible while open */
+.insTree {
+  position: absolute;
+  width: 1px;
+  background: var(--tree);
+  opacity: 0;
+  visibility: hidden;
+}
+.insRow {
+  position: absolute;
+  left: 48px;
+  top: 326px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  font: 500 12.5px/30px var(--sans);
+  color: var(--ink-sub);
+  cursor: pointer;
+  transition: background 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+.insRow::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+.insRow:hover {
+  color: var(--ink-hi);
+  background: var(--hover);
+}
+.insRow[data-on] {
+  color: var(--ink-hi);
+}
+.insRow[data-on]::before {
+  opacity: 1;
+}
+.insLabel {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* the repo entry pinned to the sidebar's foot; the label folds away on the rail */
 .ghStar {
   position: absolute;
@@ -168,5 +220,12 @@
   .ghStar {
     justify-content: center;
     padding: 0;
+  }
+}
+
+/* a short window has no room for the star under the expanded menu */
+@media (max-height: 640px) {
+  .ghStar {
+    display: none;
   }
 }

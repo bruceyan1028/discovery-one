@@ -1,5 +1,5 @@
 import { CHANNELS, type Channel } from "../channels";
-import { NAV, TEXT } from "../content";
+import { INSIGHTS_PAGES, NAV, TEXT } from "../content";
 import { ChannelIcon } from "./ChannelIcon";
 import { Nav } from "./Nav";
 import { Queue, type PipelineStats } from "./Queue";
@@ -51,7 +51,28 @@ export function Sidebar({
             {TEXT.queueNote}
           </span>
         </div>
-        <Nav rows={rows} />
+        <Nav
+          rows={rows}
+          afterRow={(id) =>
+            id === "insights" ? (
+              <>
+                {/* 数据看板's four sub-pages sit right under its row */}
+                <div className={s.insTree} data-part="instree" />
+                {INSIGHTS_PAGES.map((p) => (
+                  <div
+                    className={s.insRow}
+                    data-part="ins-sub"
+                    data-key={p.key}
+                    data-label={p.label}
+                    key={p.key}
+                  >
+                    <div className={s.insLabel}>{p.label}</div>
+                  </div>
+                ))}
+              </>
+            ) : null
+          }
+        />
         {/* 频道's themes: the branch line and the rows (the engine places and fades them) */}
         <div className={s.subTree} data-part="chtree" />
         {channels.map((c) => (

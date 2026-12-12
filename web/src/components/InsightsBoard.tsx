@@ -6,10 +6,11 @@ import {
   type ReactNode,
 } from "react";
 import { motion } from "motion/react";
+import type { InsightsPage } from "../content";
 import "./ProductionBoard.css";
 import s from "./InsightsBoard.module.css";
 
-type PageKey = "models" | "ecosystem" | "capital" | "products";
+type PageKey = InsightsPage;
 type Source = {
   source?: string;
   sourceUrl?: string;
@@ -162,12 +163,6 @@ type Products = Source & {
 };
 
 const EXT = { target: "_blank", rel: "noreferrer" };
-const pageNav: { key: PageKey; label: string }[] = [
-  { key: "models", label: "模型能力" },
-  { key: "ecosystem", label: "开源生态" },
-  { key: "capital", label: "融资数据" },
-  { key: "products", label: "产品榜单" },
-];
 const compact = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -540,36 +535,41 @@ function ModelsPage({
             />
           }
         />
-        <div className="industry-control">
-          <Tabs
-            label="模型范围"
-            value={scope}
-            onChange={(v) => {
-              setScope(v);
-              if (v !== "overall") setMetric("intelligence");
-            }}
-            items={[
-              ["overall", "综合"],
-              ...(root?.buckets ?? []).map(
-                (item) =>
-                  [item.key!, `${item.label} ${item.note}`] as [string, string],
-              ),
-            ]}
-          />
+        <div className="industry-control is-compact">
+          <label className="industry-compact-field">
+            <span>范围</span>
+            <select
+              value={scope}
+              onChange={(e) => {
+                const v = e.target.value;
+                setScope(v);
+                if (v !== "overall") setMetric("intelligence");
+              }}
+            >
+              <option value="overall">综合</option>
+              {(root?.buckets ?? []).map((item) => (
+                <option value={item.key} key={item.key}>
+                  {item.label} {item.note}
+                </option>
+              ))}
+            </select>
+          </label>
           {scope === "overall" && (
-            <Tabs
-              label="模型指标"
-              value={metric}
-              onChange={(v) => setMetric(v as typeof metric)}
-              items={[
-                ["intelligence", "智能指数"],
-                ["coding", "编码"],
-                ["speed", "速度"],
-                ["price", "价格"],
-                ["latency", "首响"],
-              ]}
-            />
+            <label className="industry-compact-field">
+              <span>指标</span>
+              <select
+                value={metric}
+                onChange={(e) => setMetric(e.target.value as typeof metric)}
+              >
+                <option value="intelligence">智能指数</option>
+                <option value="coding">编码</option>
+                <option value="speed">速度</option>
+                <option value="price">价格</option>
+                <option value="latency">首响</option>
+              </select>
+            </label>
           )}
+          <span className="industry-compact-hint">按{metricLabel}排序</span>
         </div>
         <div className="industry-aa-plot">
           <div className="industry-aa-plot-inner">
@@ -619,37 +619,34 @@ function ModelsPage({
             <HeadLogo src="/api/assets/logo?domain=huggingface.co" label="HF" />
           }
         />
-        <div className="industry-control">
-          <Tabs
-            label="基准"
-            value={benchmarkKey}
-            onChange={setBenchmarkKey}
-            items={(industry.benchmarks ?? []).map((item) => [
-              item.key,
-              item.name,
-            ])}
-          />
-          <div className="industry-size-filter">
+        <div className="industry-control is-compact">
+          <label className="industry-compact-field">
+            <span>基准</span>
+            <select
+              value={benchmarkKey}
+              onChange={(e) => setBenchmarkKey(e.target.value)}
+            >
+              {(industry.benchmarks ?? []).map((item) => (
+                <option value={item.key} key={item.key}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="industry-compact-field">
             <span>参数</span>
-            {[
-              ["all", "全部"],
-              ["1", "<1B"],
-              ["3", "<3B"],
-              ["6", "<6B"],
-              ["12", "<12B"],
-              ["32", "<32B"],
-              ["128", "<128B"],
-              ["500", "<500B"],
-            ].map(([key, label]) => (
-              <button
-                className={size === key ? "on" : ""}
-                onClick={() => setSize(key)}
-                key={key}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            <select value={size} onChange={(e) => setSize(e.target.value)}>
+              <option value="all">全部</option>
+              <option value="1">&lt;1B</option>
+              <option value="3">&lt;3B</option>
+              <option value="6">&lt;6B</option>
+              <option value="12">&lt;12B</option>
+              <option value="32">&lt;32B</option>
+              <option value="128">&lt;128B</option>
+              <option value="500">&lt;500B</option>
+            </select>
+          </label>
+          <span className="industry-compact-hint">{benchmark?.metric}</span>
         </div>
         <div className="industry-aa-plot">
           <div className="industry-aa-plot-inner">
@@ -1211,16 +1208,9 @@ function ProductsPage() {
   );
 }
 
-export function InsightsBoard() {
-  const [page, setPage] = useState<PageKey>("models");
+export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
   const dashboard = useApi<Dashboard>("/api/boards/dashboard");
   const industry = useApi<Industry>("/api/boards/industry");
-  useEffect(() => {
-    const frame = requestAnimationFrame(() =>
-      window.dispatchEvent(new Event("discovery-one-collapse")),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, []);
   return (
     <div className={`production-board ${s.shell}`}>
       <motion.div
@@ -1230,19 +1220,6 @@ export function InsightsBoard() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
-        <nav className="industry-nav" aria-label="数据子页面">
-          {pageNav.map((item) => (
-            <button
-              type="button"
-              className={page === item.key ? "on" : ""}
-              aria-current={page === item.key ? "page" : "false"}
-              onClick={() => setPage(item.key)}
-              key={item.key}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
         {page === "models" &&
           (dashboard.data && industry.data ? (
             <ModelsPage dashboard={dashboard.data} industry={industry.data} />

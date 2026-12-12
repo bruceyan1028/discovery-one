@@ -24,6 +24,9 @@ All notable changes are documented here. Format follows
   模型共用一种颜色。Hugging Face 徽标换成官方黄色表情标；融资事件从
   recentfunding 公司档案抓取真实公司 Logo（`board_funding_logos.json` + 本地缓存），
   档案中没有 Logo 的主体仍以首字母兜底。
+- 数据看板的四个分类移入左侧导航，作为“数据看板”下的常驻子项，页面顶部不再占用
+  一行；模型范围、指标、基准与参数筛选收成单行下拉。分数条改为更克制的半透明
+  玻璃质感：低对比高光、细描边与柔和投影，替代原来的塑料感渐变。
 - 静态镜像的首屏再瘦身：快照只带日报榜单引用到的条目，八个平台各自的文章改由
   `data/articles/<cat>.json` 在首屏绘制后并行加载并合并，首屏快照从 1.07MB
   （gzip 415KB）降到 139KB（gzip 42KB）；Reader 与各二级看板改为按需加载的

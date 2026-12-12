@@ -21,10 +21,23 @@ export const NAV: NavRow[] = [
   { id: "ov", label: "平台聚合", tip: "今日更新", yOpen: 200, yRail: 228 },
   { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
   { id: "insights", label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
-  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 320, yRail: 360, appOnly: true, appY: { open: 320, rail: 360 } },
-  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 360, yRail: 404, appOnly: true, appY: { open: 360, rail: 404 } },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 400, yRail: 448, appOnly: true, appY: { open: 400, rail: 448 } },
+  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true, appY: { open: 456, rail: 360 } },
+  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 496, yRail: 404, appOnly: true, appY: { open: 496, rail: 404 } },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 536, rail: 448 } },
 ];
+
+/** 数据看板's four sub-pages, listed under its row in the sidebar */
+export const INSIGHTS_PAGES = [
+  { key: "models", label: "模型能力", tip: "AA 综合榜与独立基准" },
+  { key: "ecosystem", label: "开源生态", tip: "GitHub 与 Hugging Face" },
+  { key: "capital", label: "融资数据", tip: "AI 企业融资事件" },
+  { key: "products", label: "产品榜单", tip: "AI 软件与硬件热榜" },
+] as const;
+
+export type InsightsPage = (typeof INSIGHTS_PAGES)[number]["key"];
+
+/** rows the insights list pushes down between the menu and 订阅 */
+export const INSIGHTS_GAP = 136;
 
 
 /** The two pipeline stages in the sidebar: name, note, seconds (demo only), phase, ring colour and progress */

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATS, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
+import type { InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
 import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
@@ -37,6 +38,7 @@ export function DiscoveryOneApp() {
   // nothing is open until a real story is clicked: the reading column stays blank
   const [sel, setSel] = useState("");
   const [board, setBoard] = useState("daily");
+  const [insightsPage, setInsightsPage] = useState<InsightsPage>("models");
   const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
   const [platformId, setPlatformId] = useState<CatId>("article");
   // what the 订阅 board switches on lives here: the boards and the sidebar's folds all read it
@@ -202,6 +204,18 @@ export function DiscoveryOneApp() {
     return () => removeEventListener("discovery-one-channel", on);
   }, [arts, chans]);
 
+  // a page picked under 数据看板 opens the board on that page
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ key: InsightsPage }>).detail;
+      if (!d?.key) return;
+      setInsightsPage(d.key);
+      setBoard("insights");
+    };
+    addEventListener("discovery-one-insights", on);
+    return () => removeEventListener("discovery-one-insights", on);
+  }, []);
+
   // a platform picked under 平台聚合 opens that board on that platform
   useEffect(() => {
     const on = (e: Event) => {
@@ -248,7 +262,7 @@ export function DiscoveryOneApp() {
         ) : board === "push" ? (
           <PushBoard snap={data} />
         ) : board === "insights" ? (
-          <InsightsBoard />
+          <InsightsBoard page={insightsPage} />
         ) : board === "settings" ? (
           <SettingsBoard />
         ) : board === "ov" || board === "ch" ? (
