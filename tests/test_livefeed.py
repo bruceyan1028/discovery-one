@@ -42,10 +42,59 @@ def test_platform_categories():
     assert livefeed._cat({"stype": "网页", "route": "RSS"}) == "article"
 
 
-def test_relevance_gate_drops_general_feeds():
-    assert livefeed._relevant(_item(category="其他", topics=["AI"]))
-    assert not livefeed._relevant(_item(category="其他", topics=["其他"]))
-    assert livefeed._relevant(_item(category="技术研究开源", topics=[]))
+def test_gate_drops_general_news_and_keeps_ai():
+    # 分类是媒体类型、主题是通用词，都不再单独算 AI 相关
+    stablecoin = _item(
+        category="其他", topics=["监管", "其他"],
+        title="亚洲稳定币需求多为美元，本币牌照难以覆盖",
+    )
+    assert livefeed._gate_bands(stablecoin) == (False, True)  # 有证据、无实据
+    assert livefeed.gate_records([stablecoin], None) == []  # 无模型时按拦下处理
+
+    # 标题自身带 AI 词、双证标签、论文场馆和 GitHub 发布都直接保留
+    assert livefeed.gate_records(
+        [_item(category="其他", topics=["监管"], title="OpenAI 发布 GPT-6.3")], None
+    )
+    assert livefeed.gate_records(
+        [_item(category="其他", topics=["Agent"], tax_topics=["agents"])], None
+    )
+    assert livefeed.gate_records([_item(cat="paper", category="其他", topics=[])], None)
+    assert livefeed.gate_records(
+        [_item(source="GitHub Trending", topics=["AI"], title="lobehub/lobehub cli-release/v0.0.534")],
+        None,
+    )
+
+
+def test_gate_band_asks_the_model(monkeypatch):
+    livefeed._gate_cache.clear()
+    jabra = _item(
+        id="jabra", category="其他", topics=["AI", "产品"], tax_topics=["enterprise-adoption"],
+        title="Jabra称马来西亚混合办公中58%会议时间被认为不必要",
+    )
+    assert livefeed.gate_records([jabra], None) == []  # 无模型：模糊带拦下
+
+    from types import SimpleNamespace
+
+    settings = SimpleNamespace(llm_concurrency=1)
+    livefeed._gate_cache.clear()
+    monkeypatch.setattr(
+        "app.relevance._llm_batch", lambda items, s: {"jabra": 0.9}
+    )
+    assert livefeed.gate_records([jabra], settings) == [jabra]
+    livefeed._gate_cache.clear()
+    monkeypatch.setattr(
+        "app.relevance._llm_batch", lambda items, s: {"jabra": 0.2}
+    )
+    assert livefeed.gate_records([jabra], settings) == []
+
+
+def test_baked_cards_need_their_own_ai_evidence():
+    # 历史导入的烘焙卡曾强制 relevance=0.85，合并时按标题/AI 源重新把关
+    assert not livefeed._baked_card_ok({"source": "HN", "title": "Show HN：WaveformQL 波形查看器"})
+    assert not livefeed._baked_card_ok({"source": "智东西", "title": "鸿蒙的梅特卡夫时刻"})
+    assert livefeed._baked_card_ok({"source": "Pandaily", "title": "Xiaomi Open-Sources Robotics"})
+    assert livefeed._baked_card_ok({"source": "HN", "title": "Show HN：AI Era 时间线"})
+    assert livefeed._baked_card_ok({"source": "e27", "title": "任意", "dedicated": ["country"]})
 
 
 def test_brief_bullets_come_first_then_candidates():
@@ -107,14 +156,18 @@ def test_channel_feeds_carry_live_dedicated_cards():
     assert out[0]["weekly"] == 3
 
 
-def _record(record_id, source, sid, title, updated_at):
-    return {
+def _record(record_id, source, sid, title, updated_at, **overrides):
+    row = {
         "record_id": record_id, "q": None, "impact": "80", "novel": "70", "action": "60",
         "cn": f"{title}（中文）", "title": title, "why": "why", "summary": "summary",
-        "card": "", "points": "", "source": source, "category": "模型", "topics": ["AI"],
+        "card": "", "points": "", "source": source, "category": "模型", "topics": ["AI", "LLM"],
         "url": f"https://example.com/{record_id}", "covers": None, "stype": "网页",
-        "route": "RSS", "sid": sid, "tax": None, "published": None, "updated_at": updated_at,
+        "route": "RSS", "sid": sid,
+        "tax": json.dumps({"relevance": "core", "topics": ["foundation-models"]}),
+        "published": None, "updated_at": updated_at,
     }
+    row.update(overrides)
+    return row
 
 
 class _Cursor:
@@ -181,6 +234,21 @@ def test_merge_keeps_channel_only_sources_off_the_public_surfaces(monkeypatch):
     # the daily board carries only the shared source
     assert [item["id"] for item in out["daily"]["top"]] == ["e1"]
     assert out["daily"]["today_count"] == 1
+
+
+def test_daily_board_follows_the_gate(monkeypatch):
+    updated = datetime.datetime(2026, 12, 12, 10, 0)
+    ai = _record("ai1", "e27", "e27-co-index-wp-php-feed", "OpenAI 发布新模型", updated)
+    coin = _record(
+        "coin1", "e27", "e27-co-index-wp-php-feed", "亚洲稳定币需求", updated,
+        topics=["监管"], tax=None,
+    )
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection([ai, coin]))
+    board = livefeed.daily_board()
+    # 词云与计数只统计过闸记录，稳定币故事不上看板
+    assert board["count"] == 1
+    assert [it["id"] for it in board["top"]] == ["ai1"]
+    assert all(term != "监管" for term in (kw["term"] for kw in board["keywords"]))
 
 
 def test_merge_snapshot_without_database(monkeypatch):

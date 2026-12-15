@@ -484,7 +484,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         """
         from .livefeed import daily_board as live_daily_board
 
-        board = live_daily_board(date)
+        board = live_daily_board(date, settings=settings)
         return board if board is not None else {"live": False}
 
     @app.get("/api/stats")
@@ -763,7 +763,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                     base = json.loads(baked.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     base = None
-            merged = merge_snapshot(base, static=static)
+            merged = merge_snapshot(base, static=static, settings=settings)
             if merged is not None:
                 entry["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
         if entry["data"]:

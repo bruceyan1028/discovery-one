@@ -25,7 +25,9 @@ from pathlib import Path
 from typing import Any
 
 from .audio import unwrap
+from .config import Settings
 from .covers import image_url
+from .relevance import STRONG as _STRONG_TERMS
 
 log = logging.getLogger("livefeed")
 
@@ -382,6 +384,7 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
     relevance = str((tax or {}).get("relevance") or "") if isinstance(tax, dict) else ""
     if relevance == "off_topic":
         return None
+    tax_topics = [str(t).strip() for t in (tax.get("topics") or []) if str(t).strip()] if isinstance(tax, dict) else []
     why = str(row.get("why") or "").strip() or str(row.get("summary") or "").strip()
     for prefix in ("背景：", "背景价值："):
         if why.startswith(prefix):
@@ -404,6 +407,7 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
         "sid": str(row.get("sid") or "").strip(),
         "category": str(row.get("category") or "").strip(),
         "topics": [str(t).strip() for t in topics if isinstance(topics, list) and str(t).strip()],
+        "tax_topics": tax_topics,
         "url": str(row.get("url") or "").strip(),
         "cover": _cover(row.get("covers")),
         "logo": _source_logo(row),
@@ -442,16 +446,157 @@ def _fetch_ids(cur, ids: list[str]) -> list[dict[str, Any]]:
     return items
 
 
-def _relevant(item: dict[str, Any]) -> bool:
-    """A board story needs an AI topic or an AI category; general feeds slip through otherwise."""
-    return item["category"] != "其他" or any(tag != "其他" for tag in item["topics"])
+# The collection's tags describe what a story is about, not whether it is an
+# AI story: 分类 is a media type (中文媒体), 主题 carries generic labels
+# (监管/产品/融资), and the taxonomy's bare ``AI`` label maps from
+# ``enterprise-adoption``. The gate therefore leans on three independent
+# signals — the taxonomy's AI topics, the title's own words and the paper
+# venue — and asks the model about the stories in between instead of
+# trusting any single tag.
+CORE_EN = {
+    "foundation-models", "agents", "agentic", "multimodal", "safety-alignment",
+    "evaluation", "training-inference", "reasoning", "retrieval-memory",
+    "coding", "on-device",
+}
+CORE_ZH = {
+    "LLM", "Agent", "多模态", "推理", "RAG", "端侧", "具身智能", "大模型",
+    "AIGC", "智能体", "算力芯片云", "前沿模型公司",
+}
+# outlets whose every story is AI news; baked cards from them carry no tags
+AI_OUTLETS = (
+    "OpenAI", "DeepMind", "NVIDIA", "Mistral", "Last Week in AI", "METR",
+    "Epoch AI", "TechCrunch AI", "Stanford", "Microsoft Research",
+    "Nature Machine", "arXiv", "量子位", "硅谷 101", "AI 炼金术",
+    "Cognitive Revolution", "No Priors", "Two Minute Papers", "Pandaily",
+)
+# 'agent' alone matches "Agent Orange"; \bAI\b misses "AI生产率" (CJK counts
+# as word characters), so the AI token needs letter lookarounds instead.
+TITLE_TERMS = tuple(term for term in _STRONG_TERMS if term != "agent")
+AI_TOKEN = re.compile(r"(?<![A-Za-z])AI(?![A-Za-z])")
+
+
+def _title_evidence(item: dict[str, Any]) -> bool:
+    title = f"{item.get('title') or ''} {item.get('cn') or ''}"
+    if AI_TOKEN.search(title):
+        return True
+    lowered = title.lower()
+    return any(term in lowered for term in TITLE_TERMS)
+
+
+def _gate_bands(item: dict[str, Any]) -> tuple[bool, bool]:
+    """(auto_keep, evidence): how sure the gate is that a story is AI news.
+
+    ``auto_keep`` stories need no model call; stories with ``evidence`` but no
+    proof form the band the model judges; a story with neither never reaches
+    the platform.
+    """
+    if item.get("cat") == "paper":
+        return True, True
+    topics = item.get("topics") or []
+    tax_core = bool(set(item.get("tax_topics") or []) & CORE_EN)
+    zh_core = bool(set(topics) & CORE_ZH)
+    if str(item.get("source") or "").startswith("GitHub") and (zh_core or "AI" in topics):
+        return True, True
+    auto_keep = _title_evidence(item) or (zh_core and tax_core)
+    evidence = (
+        auto_keep
+        or zh_core
+        or tax_core
+        or bool(item.get("tax_topics"))
+        or any(tag != "其他" for tag in topics)
+        or item.get("category") != "其他"
+        or any(
+            term in f"{item.get('summary') or ''} {item.get('why') or ''}".lower()
+            for term in TITLE_TERMS
+        )
+    )
+    return auto_keep, evidence
+
+
+_gate_cache: dict[str, tuple[float, bool]] = {}
+GATE_TTL = 6 * 3600
+
+
+def _gate_verdicts(band: list[dict[str, Any]], settings: Settings | None) -> dict[str, bool]:
+    """Model verdicts for the gate's ambiguous band, cached per record."""
+    out: dict[str, bool] = {}
+    now = time.time()
+    pending: list[dict[str, Any]] = []
+    for item in band:
+        hit = _gate_cache.get(item["id"])
+        if hit and now - hit[0] < GATE_TTL:
+            out[item["id"]] = hit[1]
+        else:
+            pending.append(
+                {
+                    "signal_id": item["id"],
+                    "title": item["cn"] or item["title"],
+                    "summary": item["summary"] or item["why"] or "",
+                }
+            )
+    if pending and settings is not None:
+        from .relevance import _llm_batch
+        from .util import map_concurrent
+
+        chunks = [pending[start : start + 12] for start in range(0, len(pending), 12)]
+        for chunk, verdicts in zip(
+            chunks,
+            map_concurrent(
+                lambda c: _llm_batch(c, settings), chunks, settings.llm_concurrency
+            ),
+            strict=True,
+        ):
+            for entry in chunk:
+                score = (verdicts or {}).get(entry["signal_id"])
+                out[entry["signal_id"]] = bool(score is not None and score >= 0.5)
+    for entry in pending:
+        verdict = out.get(entry["signal_id"], False)  # no model: fail closed
+        _gate_cache[entry["signal_id"]] = (now, verdict)
+        out[entry["signal_id"]] = verdict
+    return out
+
+
+def gate_records(
+    items: list[dict[str, Any]], settings: Settings | None
+) -> list[dict[str, Any]]:
+    """The records that pass the AI relevance gate, keeping their order."""
+    keep: set[str] = set()
+    band: list[dict[str, Any]] = []
+    for item in items:
+        auto_keep, evidence = _gate_bands(item)
+        if auto_keep:
+            keep.add(item["id"])
+        elif evidence:
+            band.append(item)
+    for record_id, ok in _gate_verdicts(band, settings).items():
+        if ok:
+            keep.add(record_id)
+    return [item for item in items if item["id"] in keep]
+
+
+def _baked_card_ok(article: dict[str, Any]) -> bool:
+    """A baked card's own AI evidence; legacy imports were forced past the gate."""
+    if article.get("dedicated"):
+        return True
+    source = str(article.get("source") or "")
+    if any(name in source for name in AI_OUTLETS):
+        return True
+    title = (
+        f"{article.get('title') or ''} {article.get('title_zh') or ''} "
+        f"{article.get('summary') or ''}"
+    )
+    if AI_TOKEN.search(title):
+        return True
+    lowered = title.lower()
+    return any(term in lowered for term in TITLE_TERMS)
 
 
 def _terms(rows: list[dict[str, Any]]) -> Counter:
     counter: Counter = Counter()
     for row in rows:
         label = row.get("category") or ""
-        if label and label != "其他":
+        # 中文媒体 is the outlet's media type, not a story topic
+        if label and label not in ("其他", "中文媒体"):
             counter[label] += 1
         for tag in row.get("topics") or []:
             if tag and tag != "其他":
@@ -548,11 +693,14 @@ def daily_board(
     *,
     conn=None,
     dedicated: set[str] | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Any] | None:
     """A day's 日报 board from collected records; None when no database is configured.
 
     Channel-only sources never reach the public board, so their records are
-    dropped before the hot list, keyword cloud and score list are built.
+    dropped before the hot list, keyword cloud and score list are built. The
+    board follows the platform's AI relevance gate, so its stories, terms and
+    counts describe what the platform actually shows.
     """
     own = conn is None
     conn = conn or connect()
@@ -593,20 +741,29 @@ def daily_board(
         if own:
             conn.close()
 
+    gated = gate_records(rows, settings)
     if brief:
-        top = [item for item in _from_brief(brief, brief_rows) if not _in_sources(item, excluded)]
+        top_all = [item for item in _from_brief(brief, brief_rows) if not _in_sources(item, excluded)]
+        # the brief's own bullets are curated; the records behind them are not
+        keep_ids = {
+            item["id"]
+            for item in gate_records(
+                [it for it in top_all if not str(it["id"]).startswith("brief-")], settings
+            )
+        }
+        top = [it for it in top_all if str(it["id"]).startswith("brief-") or it["id"] in keep_ids]
     else:
         top = [
             item
-            for item in rows
-            if item["score"] > 0 and (item["cn"] or item["why"]) and _relevant(item)
+            for item in gated
+            if item["score"] > 0 and (item["cn"] or item["why"])
         ]
         top.sort(key=lambda it: it["score"], reverse=True)
     items = [_public(item) for item in top]
     hot = [{"id": it["id"], "title": it["title"], "cn": it["cn"], "heat": it["score"]} for it in items[:5]]
 
-    counts = _terms(rows)
-    before = _terms(prev_rows)
+    counts = _terms(gated)
+    before = _terms(gate_records(prev_rows, settings))
     peak = max(counts.values()) if counts else 1
     keywords = [
         {"term": term, "heat": round(100 * n / peak), "delta": n - before.get(term, 0)}
@@ -615,7 +772,7 @@ def daily_board(
     result: dict[str, Any] = {
         "live": True,
         "date": chosen.isoformat(),
-        "count": len(rows),
+        "count": len(gated),
         "hot": hot,
         "keywords": keywords,
         "top": items,
@@ -977,12 +1134,14 @@ def live_articles(
     conn=None,
     dedicated: dict[str, list[str]] | None = None,
     channels: dict[str, dict[str, Any]] | None = None,
+    settings: Settings | None = None,
 ) -> list[dict[str, Any]]:
     """Snapshot-shaped articles from the newest records, one platform per story.
 
     Records from channel-only sources carry their channel ids in ``dedicated``
     so the platform feed can skip them; a record its channel's rules reject
-    stays out of the snapshot entirely.
+    stays out of the snapshot entirely. Shared-source records face the
+    platform's AI relevance gate.
     """
     own = conn is None
     conn = conn or connect()
@@ -999,8 +1158,7 @@ def live_articles(
             rows = _fetch(cur, start, end)
 
         now_ms = int(time.time() * 1000)
-        seen_cats: Counter = Counter()
-        articles: list[dict[str, Any]] = []
+        candidates: list[tuple[dict[str, Any], list[str] | None]] = []
         for item in sorted(rows, key=lambda it: it["published_ms"], reverse=True):
             # a story the analysis never wrote up in Chinese has nothing to show on a card
             if not (item["cn"] or item["summary"] or item["why"]):
@@ -1008,8 +1166,16 @@ def live_articles(
             mounted = _dedicated_channels(item, dedicated, channels)
             if mounted is not None and not mounted:
                 continue
-            # channel-only stories bypass the platform's AI relevance gate
-            if mounted is None and not _relevant(item):
+            candidates.append((item, mounted))
+        # channel-only stories bypass the platform's AI relevance gate
+        gated = {
+            item["id"]
+            for item in gate_records([it for it, m in candidates if m is None], settings)
+        }
+        seen_cats: Counter = Counter()
+        articles: list[dict[str, Any]] = []
+        for item, mounted in candidates:
+            if mounted is None and item["id"] not in gated:
                 continue
             cat = item["cat"]
             if seen_cats[cat] >= per_cat:
@@ -1105,7 +1271,13 @@ def _carry_channels(
     return out
 
 
-def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool = False) -> dict[str, Any] | None:
+def merge_snapshot(
+    base: dict[str, Any] | None,
+    *,
+    days: int = 3,
+    static: bool = False,
+    settings: Settings | None = None,
+) -> dict[str, Any] | None:
     """The baked workbench snapshot with live records merged into its feeds.
 
     ``static`` also bakes the market series and the brief's out-of-window
@@ -1119,8 +1291,10 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
         return None
     dedicated, channel_rules = _dedicated_rules(base)
     try:
-        articles = live_articles(days=days, conn=conn, dedicated=dedicated, channels=channel_rules)
-        board = daily_board(conn=conn, dedicated=set(dedicated))
+        articles = live_articles(
+            days=days, conn=conn, dedicated=dedicated, channels=channel_rules, settings=settings
+        )
+        board = daily_board(conn=conn, dedicated=set(dedicated), settings=settings)
         # the brief can cite records older than the feed window; the static
         # mirror needs those rows as articles so the scoreboard can resolve them
         if static and board and board.get("live"):
@@ -1151,7 +1325,10 @@ def merge_snapshot(base: dict[str, Any] | None, *, days: int = 3, static: bool =
     merged = articles + [
         a
         for a in baked
-        if isinstance(a, dict) and a.get("id") not in live_ids and a.get("url") not in live_urls
+        if isinstance(a, dict)
+        and a.get("id") not in live_ids
+        and a.get("url") not in live_urls
+        and _baked_card_ok(a)
     ]
     snapshot["articles"] = merged
     snapshot["generated_at"] = now_iso()
