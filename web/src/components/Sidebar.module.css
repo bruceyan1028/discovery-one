@@ -21,6 +21,30 @@
   overflow: hidden;
   container-type: inline-size;
 }
+/* The menu gets its own scroll viewport so an expanded channel list can never
+   run under the footer link. Children still use card coordinates; the content
+   layer is shifted up by the header height so the existing layout engine can
+   keep positioning every row and ring without knowing about the scroll box. */
+.menuScroll {
+  position: absolute;
+  inset: 136px 0 0;
+  overflow: hidden;
+}
+.menuScroll[data-overflow="true"] {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+.menuContent {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -136px;
+  bottom: 0;
+}
+
 /* a faint light along the bottom */
 .rim {
   position: absolute;

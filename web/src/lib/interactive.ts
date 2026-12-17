@@ -38,6 +38,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   const qa = <T extends El = HTMLElement>(part: string) => [...stage.querySelectorAll<T>(`[data-part="${part}"]`)];
 
   const side = q("side");
+  const menuScroll = q("menuScroll");
+  const menuContent = q("menuContent");
+  const ghStar = q("ghStar");
   const lights = qa("light");
   const avatar = q("avatar");
   const hello = q("hello");
@@ -142,8 +145,11 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   let pressUntil = 0;
 
   let sideH = side.clientHeight;
+  let starVisible = ghStar.offsetParent !== null;
   const ro = new ResizeObserver(() => {
     sideH = side.clientHeight;
+    // the CSS hides the star on a very short viewport; reserve its space only when it is actually on screen
+    starVisible = ghStar.offsetParent !== null;
   });
   ro.observe(side);
 
@@ -391,6 +397,24 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     const openPlus = Math.max(H - 124, 596);
     const openCta = openPlus + 60;
     const lastRowEnd = Math.max(...NAV.map((_, i) => yOf(i))) + 40;
+    // The scroll layer follows the rows as they fold onto the rail, so its
+    // height (and the footer link pinned to its bottom) stays continuous.
+    const visualLastRowEnd = Math.max(...NAV.map((_, i) => lerp(yOf(i), navRail(i), c))) + 40;
+    const footerSpace = starVisible ? 16 + 34 + 12 : 18;
+    const menuHeight = Math.max(H, visualLastRowEnd + footerSpace);
+    if (Math.abs(menuHeight - menuContent.clientHeight) > 0.5) {
+      menuContent.style.bottom = "auto";
+      menuContent.style.height = menuHeight + "px";
+    }
+    const menuOverflow = menuHeight > H + 0.5;
+    const overflowState = menuOverflow ? "true" : "false";
+    if (menuScroll.dataset.overflow !== overflowState) {
+      menuScroll.dataset.overflow = overflowState;
+      if (!menuOverflow) menuScroll.scrollTop = 0;
+    }
+    // collapsing the sidebar puts the rows back on the rail; start at the top so
+    // the expanded scroll offset cannot carry over into the rail layout
+    if (c > 0.02 && menuScroll.scrollTop !== 0) menuScroll.scrollTop = 0;
     const openCard = Math.max(lastRowEnd + 16, Math.min(560, openPlus - 12 - 132));
     const openHead2 = openCard - 16;
     const openPerf2 = Math.max(openCard - 40, 512);
@@ -509,15 +533,21 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     P(bar, 0, py + ph / 2 - 10);
 
     // the lab queue: the card fades, each roll becomes a progress ring on the rail; the timers count down
+    // when there is no room under the expanded menu, remove the queue from layout as well as paint so its
+    // off-screen boxes do not grow the menu's scroll height
+    const queueDisplay = qOn > 0.001 || c > 0.5 ? "" : "none";
     P(card, 12, lerp(openCard, 432, c), iw, Math.max(0, lerp(openPlus - 12 - openCard, 88, c)));
+    card.style.display = queueDisplay;
     card.style.opacity = String((1 - clamp(c / 0.6)) * (c > 0.5 ? 1 : qOn));
     QUEUE.forEach((job, i) => {
       const o = queue[i];
       const sz = lerp(36, 40, c);
       P(o.ring, 24, lerp(openCard + 14 + i * 58, 544 + i * 44, c), sz, sz);
+      o.ring.style.display = queueDisplay;
       const done = Math.min(1, job.done + elapsed * 0.004);
       o.arc.setAttribute("stroke-dasharray", `${(100.5 * done).toFixed(1)} 100.5`);
       P(o.e, 72, lerp(openCard + 14 + i * 58, 544 + i * 44, c), W - 96);
+      o.e.style.display = queueDisplay;
       fade(o.e, lab(8 + i * 0.6) * (c > 0.5 ? 1 : qOn));
       o.ring.style.opacity = String(c > 0.5 ? 1 : qOn);
       if (o.time.dataset.static === undefined) {
