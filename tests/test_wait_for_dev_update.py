@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 import pytest
 
-from scripts.wait_for_dev_update import WaitError, check_dev_ready, wait_for_dev_update
+from scripts.wait_for_dev_update import CN_TZ, WaitError, check_dev_ready, wait_for_dev_update
 
 
 def _payloads(
@@ -15,10 +16,14 @@ def _payloads(
     snapshot_day: str | None = None,
     board_scores: list[int] | None = None,
     snapshot_scores: list[int] | None = None,
+    snapshot_ids: list[str] | None = None,
+    generated_at: str | None = None,
 ) -> dict[str, Any]:
-    top_ids = ["story-1", "story-2"]
-    scores = board_scores or [70, 60]
+    top_ids = ["story-1", "story-2", "story-3"]
+    scores = board_scores or [70, 60, 50]
     snapshot_scores = snapshot_scores or scores
+    ids = snapshot_ids or top_ids
+    timestamp = generated_at or dt.datetime.now(CN_TZ).isoformat()
     return {
         "/api/board": {
             "live": True,
@@ -27,12 +32,13 @@ def _payloads(
             "top": [{"id": story_id, "score": score} for story_id, score in zip(top_ids, scores, strict=True)],
         },
         "/app/data/discovery-one.json?static=1": {
+            "generated_at": timestamp,
             "snapshot_date": snapshot_day or day,
             "daily": {
                 "date": snapshot_day or day,
                 "top": [
                     {"id": story_id, "score": score}
-                    for story_id, score in zip(top_ids, snapshot_scores, strict=True)
+                    for story_id, score in zip(ids, snapshot_scores, strict=True)
                 ],
             },
         },
@@ -49,16 +55,19 @@ def _fetcher(payloads: dict[str, Any]):
     return fetch
 
 
-def test_check_dev_ready_requires_published_brief_and_matching_cache() -> None:
-    day = "2026-12-17"
+def test_check_dev_ready_accepts_filtered_snapshot_with_matching_entries() -> None:
+    payloads = _payloads(snapshot_ids=["story-1", "story-3"], snapshot_scores=[70, 50])
     ready, message = check_dev_ready(
         "https://dev.example/",
-        day,
-        fetch=_fetcher(_payloads(day=day)),
+        "2026-12-17",
+        fetch=_fetcher(payloads),
     )
     assert ready is True
-    assert day in message
+    assert "2026-12-17" in message
 
+
+def test_check_dev_ready_requires_published_brief_and_current_cache() -> None:
+    day = "2026-12-17"
     ready, message = check_dev_ready(
         "https://dev.example",
         day,
@@ -70,7 +79,15 @@ def test_check_dev_ready_requires_published_brief_and_matching_cache() -> None:
     ready, message = check_dev_ready(
         "https://dev.example",
         day,
-        fetch=_fetcher(_payloads(day=day, snapshot_scores=[70, 59])),
+        fetch=_fetcher(_payloads(day=day, snapshot_ids=["story-1", "story-4"], snapshot_scores=[70, 50])),
+    )
+    assert ready is False
+    assert "cache" in message
+
+    ready, message = check_dev_ready(
+        "https://dev.example",
+        day,
+        fetch=_fetcher(_payloads(day=day, snapshot_scores=[70, 59, 50])),
     )
     assert ready is False
     assert "cache" in message
@@ -93,6 +110,18 @@ def test_check_dev_ready_rejects_stale_board_or_snapshot_date() -> None:
     )
     assert ready is False
     assert "snapshot" in message
+
+
+def test_check_dev_ready_rejects_old_snapshot_cache() -> None:
+    now = dt.datetime(2026, 12, 17, 12, 0, tzinfo=CN_TZ)
+    ready, message = check_dev_ready(
+        "https://dev.example",
+        "2026-12-17",
+        now=now,
+        fetch=_fetcher(_payloads(generated_at="2026-12-17T11:45:00+08:00")),
+    )
+    assert ready is False
+    assert "old" in message
 
 
 def test_check_dev_ready_requires_ranked_stories() -> None:

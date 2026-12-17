@@ -10,7 +10,7 @@ import json
 import sys
 import time
 import urllib.request
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 CN_TZ = dt.timezone(dt.timedelta(hours=8))
 POLL_HEADERS = {
@@ -48,11 +48,28 @@ def _top_signature(items: Any) -> list[tuple[str, Any]]:
     return signature
 
 
+def _is_subsequence(needle: Iterable[Any], haystack: Iterable[Any]) -> bool:
+    remaining = iter(haystack)
+    return all(item in remaining for item in needle)
+
+
+def _snapshot_age_seconds(value: Any, now: dt.datetime) -> int | None:
+    try:
+        generated = dt.datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    if generated.tzinfo is None:
+        generated = generated.replace(tzinfo=CN_TZ)
+    return int((now.astimezone(CN_TZ) - generated.astimezone(CN_TZ)).total_seconds())
+
+
 def check_dev_ready(
     base: str,
     day: str,
     *,
     timeout: int = 60,
+    max_snapshot_age_seconds: int = 600,
+    now: dt.datetime | None = None,
     fetch: JsonFetcher = _get_json,
 ) -> tuple[bool, str]:
     """Return whether ``day``'s public brief and static snapshot are both current."""
@@ -68,8 +85,10 @@ def check_dev_ready(
     if not board_top:
         return False, "dev daily brief has no ranked stories yet"
 
-    # The static endpoint caches its payload for five minutes. Wait until that
-    # cache serves the same brief as /api/board so the downloaded site is current.
+    # The static endpoint applies the baked site's channel filters, so it may
+    # legitimately carry fewer ranked stories than /api/board. Every story it
+    # serves must still be part of the live board in the same order; otherwise
+    # its five-minute cache is still holding an older brief.
     snapshot = fetch(f"{base}/app/data/discovery-one.json?static=1", timeout)
     if not isinstance(snapshot, dict):
         return False, "dev snapshot endpoint returned an invalid payload"
@@ -78,8 +97,14 @@ def check_dev_ready(
     daily = snapshot.get("daily") if isinstance(snapshot.get("daily"), dict) else {}
     if daily.get("date") != day:
         return False, f"dev snapshot daily is on {daily.get('date') or 'unknown'}, waiting for {day}"
-    if _top_signature(daily.get("top")) != board_top:
+    snapshot_top = _top_signature(daily.get("top"))
+    if not snapshot_top:
+        return False, "dev snapshot has no ranked stories yet"
+    if not _is_subsequence(snapshot_top, board_top):
         return False, "dev snapshot cache still holds an older brief"
+    age = _snapshot_age_seconds(snapshot.get("generated_at"), now or dt.datetime.now(CN_TZ))
+    if age is not None and age > max_snapshot_age_seconds:
+        return False, f"dev snapshot is {age}s old, waiting for the cache to refresh"
     return True, f"dev update ready for {day}: daily brief published and snapshot current"
 
 
