@@ -1,6 +1,6 @@
 name: pages-dev-snapshot
 
-# Publish the current dev workbench to GitHub Pages as a one-shot snapshot.
+# Publish the current dev workbench to GitHub Pages as a snapshot.
 #
 # The dev environment (https://discovery-one-dev.modelbest.co) is the source
 # of truth for the front end. Its API exposes a read-only /site-manifest that
@@ -9,9 +9,17 @@ name: pages-dev-snapshot
 #
 # The dev host only resolves on the internal network, so this runs on the
 # repository's self-hosted macOS runner. The daily pages.yml collection stays
-# independent; this workflow is manual-only.
+# independent.
+#
+# Scheduled runs wait until today's dev brief is published and the daily
+# pipeline has finished; manual runs snapshot dev immediately.
 on:
   workflow_dispatch:
+  schedule:
+    # 03:17 UTC = 11:17 Asia/Shanghai, after the dev daily (10:00) and paper
+    # (10:30) jobs. The wait step below still polls until the data is settled,
+    # so a slow day never publishes a half-updated snapshot.
+    - cron: "17 3 * * *"
 
 permissions:
   contents: read
@@ -25,10 +33,18 @@ concurrency:
 jobs:
   mirror:
     runs-on: [self-hosted, macOS, ARM64, discovery-one]
+    timeout-minutes: 180
     env:
       DEV_SITE: https://discovery-one-dev.modelbest.co
+      WAIT_TIMEOUT_SECONDS: "7200"
     steps:
       - uses: actions/checkout@v4
+      - name: Wait for today's dev update
+        if: github.event_name == 'schedule'
+        run: |
+          python3 scripts/wait_for_dev_update.py \
+            --base "$DEV_SITE" \
+            --timeout-seconds "$WAIT_TIMEOUT_SECONDS"
       - name: Download the dev workbench
         run: |
           set -euo pipefail
