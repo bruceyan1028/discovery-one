@@ -26,12 +26,12 @@ def test_real_board_payloads_are_served_with_cached_asset_urls(client, monkeypat
 
     products = client.get("/api/products")
     assert products.status_code == 200
-    assert products.json()["sourceWeek"] == "2026-W49"
+    assert products.json()["sourceWeek"] == "2026-W50"
     assert products.json()["products"][0]["imageSrc"].startswith("/api/assets/image?url=")
 
     hardware = client.get("/api/hardware")
     assert hardware.status_code == 200
-    assert hardware.json()["sourceWeek"] == "2026-W50"
+    assert hardware.json()["sourceWeek"] == "2026-W51"
 
 
 def test_board_decorator_keeps_source_fields_and_rejects_unknown_kind(settings, monkeypatch):
@@ -81,7 +81,8 @@ def test_dashboard_coding_tab_has_scores(settings, monkeypatch):
         for model in payload["leaderboard"]["models"]
     }
     assert scores["Claude Fable 5.2"] == 55.2
-    assert scores["Gemini 4 Argon"] == 41.9
+    assert scores["Gemini 4 Carbon"] == 53.4
+    assert scores["GPT-6.3 Astra"] is None
     assert scores["GPT-6 Astra"] is None
 
 
