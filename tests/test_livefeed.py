@@ -276,7 +276,7 @@ def test_view_pairs_translated_paragraphs():
     paragraphs = [b for b in view["blocks"] if b["t"] == "p"]
     # the analysis paragraph, then the paired original text
     assert paragraphs[1]["text"] == "First." and paragraphs[1]["text_zh"] == "第一段。"
-    assert view["toc"][-1]["label"] == "中文全文"
+    assert view["toc"][-1]["label"] == "双语正文"
 
 
 def test_paper_view_uses_the_paper_shape():
@@ -350,3 +350,53 @@ def test_board_public_items_carry_the_source_logo():
     )
     assert item and item["logo"] == "logos/sources/e27-co-index-wp-php-feed.ico"
     assert livefeed._public(item)["logo"] == "logos/sources/e27-co-index-wp-php-feed.ico"
+
+
+def test_live_window_follows_beijing_wall_time(monkeypatch):
+    captured = {}
+
+    class _WindowCursor(_Cursor):
+        def execute(self, sql, params=None):
+            if "table_key='条目表'" in " ".join(sql.split()):
+                captured["start"], captured["end"] = params
+            super().execute(sql, params)
+
+    class _WindowConnection(_Connection):
+        def cursor(self):
+            return _WindowCursor(self.records)
+
+    monkeypatch.setattr(livefeed, "connect", lambda: _WindowConnection([]))
+    livefeed.live_articles(days=3)
+
+    expected = datetime.datetime.now(livefeed.CN_TZ).replace(tzinfo=None, microsecond=0)
+    # records.updated_at is Beijing wall time; a UTC container clock would put
+    # the window eight hours behind and drop the morning's collected batch
+    assert captured["end"].tzinfo is None
+    assert 0 < (captured["end"] - expected).total_seconds() <= 61
+    assert captured["end"] - captured["start"] == datetime.timedelta(days=3)
+
+
+def test_merge_recomputes_baked_ages_from_published_at(monkeypatch):
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection([]))
+    published = (datetime.datetime.now(livefeed.CN_TZ) - datetime.timedelta(hours=30)).strftime(
+        "%Y-%m-%d %H:%M"
+    )
+    base = {
+        "articles": [
+            {
+                "id": "baked", "url": "https://example.com/baked", "age": 1.0,
+                "published_at": published, "title": "old AI story", "source": "HN",
+            },
+            {
+                "id": "unstamped", "url": "https://example.com/unstamped", "age": 2.0,
+                "title": "unknown AI story", "source": "HN",
+            },
+        ],
+        "channels": [],
+    }
+    out = livefeed.merge_snapshot(base)
+    ages = {article["id"]: article["age"] for article in out["articles"]}
+    # a baked card's frozen age is replaced by its real distance from now
+    assert 29.5 <= ages["baked"] <= 30.5
+    # without a publish time the old age is the only information left
+    assert ages["unstamped"] == 2.0

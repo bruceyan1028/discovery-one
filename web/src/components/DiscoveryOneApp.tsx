@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
 import type { InsightsPage } from "../content";
@@ -37,6 +37,8 @@ export function DiscoveryOneApp() {
   const root = useRef<HTMLDivElement>(null);
   // nothing is open until a real story is clicked: the reading column stays blank
   const [sel, setSel] = useState("");
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
+  const [reading, setReading] = useState(false);
   const [board, setBoard] = useState("daily");
   const [insightsPage, setInsightsPage] = useState<InsightsPage>("models");
   const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
@@ -163,11 +165,21 @@ export function DiscoveryOneApp() {
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
   const platEff = CATS.some((c) => c.id === platformId) ? platformId : CATS[0].id;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!root.current) return;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const e = createInteractive(root.current, { reduced });
-    return () => e.dispose();
+    const media = matchMedia("(max-width: 760px)");
+    const e = createInteractive(root.current, { reduced, collapsed: media.matches });
+    const resize = () => {
+      setCompact(media.matches);
+      if (media.matches) window.dispatchEvent(new Event("discovery-one-collapse"));
+    };
+    resize();
+    media.addEventListener("change", resize);
+    return () => {
+      media.removeEventListener("change", resize);
+      e.dispose();
+    };
   }, []);
 
   // the sidebar's rows pick the board; the reader follows to that board's first story
@@ -176,6 +188,7 @@ export function DiscoveryOneApp() {
       const d = (e as CustomEvent<{ id: string }>).detail;
       if (!d?.id) return;
       setBoard(d.id);
+      setReading(false);
       if (d.id === "ov" || d.id === "ch") {
         // opening a board lands on its first real story
         const first =
@@ -188,7 +201,7 @@ export function DiscoveryOneApp() {
     };
     addEventListener("discovery-one-nav", on);
     return () => removeEventListener("discovery-one-nav", on);
-  }, [arts, chans]);
+  }, [arts, chans, platformId]);
 
   // a channel picked in the sidebar opens 频道 on that channel
   useEffect(() => {
@@ -197,6 +210,7 @@ export function DiscoveryOneApp() {
       const c = chans.find((x) => x.id === d?.id);
       if (!c) return;
       setBoard("ch");
+      setReading(false);
       setChannelId(c.id);
       setSel(arts?.find((a) => c.items.includes(a.id))?.id ?? "");
     };
@@ -222,6 +236,7 @@ export function DiscoveryOneApp() {
       const d = (e as CustomEvent<{ id: CatId }>).detail;
       if (!d?.id) return;
       setBoard("ov");
+      setReading(false);
       setPlatformId(d.id);
       setSel(arts?.find((a) => a.cat === d.id)?.id ?? "");
     };
@@ -275,11 +290,17 @@ export function DiscoveryOneApp() {
               platform={board === "ov" ? platEff : undefined}
               articles={arts ?? undefined}
               selected={sel}
-              onOpen={setSel}
+              onOpen={(id, picked) => {
+                setSel(id);
+                setReading(!!picked);
+              }}
             />
-            {sel ? (
+            {compact && !reading ? null : sel ? (
               <Suspense fallback={<div className={s.emptyReader} role="region" aria-label="阅读视图加载中" />}>
-                <Reader id={sel} />
+                <Reader
+                  id={sel}
+                  back={compact ? { label: "返回列表", onClick: () => setReading(false) } : undefined}
+                />
               </Suspense>
             ) : (
               <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />

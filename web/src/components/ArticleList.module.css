@@ -19,6 +19,9 @@
     0 28px 64px -24px var(--glass-drop);
   overflow: clip;
 }
+@media (max-width: 760px) {
+  .col { min-width: 0; flex: 1; }
+}
 /* a whisper of film grain over the glass */
 .col::after {
   content: "";

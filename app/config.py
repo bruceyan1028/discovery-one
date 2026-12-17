@@ -161,6 +161,13 @@ class Settings:
     mirror_from_mysql: bool = False
     mirror_lookback_days: int = 7
     mirror_max_items: int = 1000
+    # The live collection can run alongside a demo workbench database.
+    # None follows demo_mode on independent installs and in local tests.
+    live_reader_fetch: bool | None = None
+
+    @property
+    def reader_fetch_enabled(self) -> bool:
+        return not self.demo_mode if self.live_reader_fetch is None else self.live_reader_fetch
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -168,6 +175,10 @@ class Settings:
             root=ROOT,
             db_url=_env("DB_URL", "sqlite:///data/discovery.db"),
             demo_mode=_bool("DEMO_MODE", True),
+            live_reader_fetch=(
+                _bool("LIVE_READER_FETCH", bool(_env("MYSQL_HOST")))
+                if _env("LIVE_READER_FETCH") or _env("MYSQL_HOST") else None
+            ),
             admin_token=_env("ADMIN_TOKEN"),
             llm_base_url=_env("LLM_BASE_URL").rstrip("/"),
             llm_api_key=_env("LLM_API_KEY"),

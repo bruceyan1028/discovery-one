@@ -6,7 +6,7 @@ SITE_DIR ?= site
 # the workbench's frontend source (vendor 在 web/，React + Vite；构建需要 Node 22)
 WEB_DIR ?= web
 
-.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief export web-app run api doctor health docker-demo docker-full clean
+.PHONY: help install dev test lint seed seed-full demo-full collect analyze channels brief export web-app web-dev-assets run api doctor health docker-demo docker-full clean
 
 help:
 	@echo "install     Create .venv and install the project with dev extras"
@@ -22,6 +22,7 @@ help:
 	@echo "brief       Build the daily brief"
 	@echo "export      Write the workbench snapshot (site/data/discovery-one.json)"
 	@echo "web-app     Build the Discovery One workbench into $(SITE_DIR)/app (needs Node)"
+	@echo "web-dev-assets  Rebuild the dev workbench while preserving its snapshots and media"
 	@echo "run         collect + analyze + channels + brief"
 	@echo "api         Serve the REST API on :8080"
 	@echo "doctor      Run environment self-checks"
@@ -72,6 +73,10 @@ web-app:
 	mkdir -p $(SITE_DIR)/app
 	cp -R $(WEB_DIR)/dist/. $(SITE_DIR)/app/
 	rm -f $(SITE_DIR)/discovery-one.html
+
+web-dev-assets:
+	cd "$(WEB_DIR)" && (test -d node_modules || npm ci)
+	$(PY) scripts/build_dev_assets.py --web "$(WEB_DIR)" --site "$(SITE_DIR)"
 
 run:
 	$(BIN)/python -m app.cli run

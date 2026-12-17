@@ -32,7 +32,7 @@ type Rect = { x: number; y: number; w: number; h: number };
 const navOpen = (i: number) => NAV[i].appY?.open ?? NAV[i].yOpen;
 const navRail = (i: number) => NAV[i].appY?.rail ?? NAV[i].yRail;
 
-export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }) {
+export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; collapsed?: boolean }) {
   const q = <T extends El = HTMLElement>(part: string, root: Element = stage) =>
     root.querySelector<T>(`[data-part="${part}"]`)!;
   const qa = <T extends El = HTMLElement>(part: string) => [...stage.querySelectorAll<T>(`[data-part="${part}"]`)];
@@ -81,9 +81,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   const D_COL = opts.reduced ? 0.0001 : 0.7;
   const D_PILL = opts.reduced ? 0.0001 : 0.45;
 
-  // the sidebar keeps its original width and opens expanded; only the toggle collapses it
-  let c = 0;
-  let cTarget: 0 | 1 = 0;
+  // Start at the final width so the article under the pointer stays put on first paint.
+  let cTarget: 0 | 1 = opts.collapsed ? 1 : 0;
+  let c: number = cTarget;
   let cSeg = { from: c, to: c, start: nowS() };
   let labelDir: 0 | 1 | -1 = 0;
   let labelStart = 0;
@@ -219,6 +219,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
     labelDir = to === 1 ? 1 : -1;
     labelStart = now;
     toggle.setAttribute("aria-expanded", String(to === 0));
+    toggle.setAttribute("aria-label", to ? "展开侧栏" : "收起侧栏");
     // the article column reacts: when the sidebar folds away, it settles at a wider default
     window.dispatchEvent(new CustomEvent("discovery-one-workbench", { detail: { collapsed: to === 1 } }));
   };
@@ -335,8 +336,8 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean }
   }
   toggle.setAttribute("role", "button");
   toggle.setAttribute("tabindex", "0");
-  toggle.setAttribute("aria-label", "Collapse sidebar");
-  toggle.setAttribute("aria-expanded", "true");
+  toggle.setAttribute("aria-label", cTarget ? "展开侧栏" : "收起侧栏");
+  toggle.setAttribute("aria-expanded", String(cTarget === 0));
   if (plus) {
     listen(plus, "pointerenter", () => (plusHoverOn = true));
     listen(plus, "pointerleave", () => (plusHoverOn = false));

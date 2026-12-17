@@ -6,7 +6,7 @@ import re
 import urllib.error
 import urllib.request
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup
 
@@ -14,28 +14,23 @@ from ..config import Settings
 from ..covers import block_image, html_image, meta_cover
 from ..fetch import FetchError, safe_get
 from ..util import truncate
+from .article_html import article_blocks
+from .article_html import clean as _clean
 
-MAX_BLOCKS = 48
+# Guard against pathological pages without cutting normal long reads short.
+MAX_BLOCKS = 1500
 
 # Bump when the extraction rules change enough that stored bodies must be
 # rebuilt (``ensure_view`` re-extracts rows below this revision).
-EXTRACT_REV = 4
-
-_INLINE_TAGS = {
-    "br", "span", "a", "strong", "em", "b", "i", "code", "u", "small",
-    "mark", "sup", "sub", "font", "picture", "img", "time", "abbr",
-}
-
-
-def _clean(text: str) -> str:
-    return " ".join((text or "").split())
+EXTRACT_REV = 5
 
 
 BOILERPLATE = re.compile(
     r"(related|recommend|hot[-_]?list|ranking|rank[-_]?list|sidebar|comment|share|social|"
     r"footer|promo|advert|ads?[-_]|breadcrumb|pagination|nav[-_]?list|read[-_]?more|"
     r"article[-_]?list|news[-_]?list|cookie|consent|cmplz|gdpr|off[-_]?canvas|offcanvas|"
-    r"mobile[-_]?menu|newsletter|subscribe|popup|modal|overlay)",
+    r"mobile[-_]?menu|newsletter|subscribe|popup|modal|overlay|"
+    r"author[-_](?:name|title|info)|hero__date|ai[-_]summary|post[-_]tags|post[-_]info)",
     re.IGNORECASE,
 )
 
@@ -67,7 +62,7 @@ BYLINE = re.compile(
 
 # "Photo: FIDE / Michal Walusza" and its equivalents sit above the body
 CREDIT = re.compile(
-    r"^(?:photo|image|illustration|credit|photo credit|image credit|"
+    r"^(?:photo|image|illustration|credit|photo credit|(?:header )?image credit|"
     r"图(?:片|源)?|图片来源|摄影)\s*[:：/–—|-].{0,70}$",
     re.IGNORECASE,
 )
@@ -163,68 +158,39 @@ def _prune_chrome(root: Any) -> None:
         el.decompose()
 
 
-_IMG_SKIP = re.compile(
-    r"(\bavatar\b|\blogos?\b|\bemoji\b|\bsprite\b|\bicon\b|\bpixel\b|1x1|\bspacer\b|"
-    r"\bqrcode\b|\bqr[-_]?code\b|\berweima\b|\bguanggao\b|/ads?/|\badvert|\bsponsor|\bpromo|"
-    r"\bbanner\b|\bqr\b)",
-    re.IGNORECASE,
-)
-_IMG_TEXT_SKIP = re.compile(r"(二维码|扫码|长按|关注公众号|关注我们|广告|推广|赞助|点击(查看|购买))")
+def _limit(blocks: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    if limit <= 0:
+        return []
+    if len(blocks) > limit:
+        blocks = blocks[:limit]
+        blocks[-1]["truncated"] = True
+    return blocks
 
 
-def _srcset_url(value: str) -> str:
-    """The largest candidate in a srcset attribute."""
-    best = ""
-    best_width = -1
-    for part in (value or "").split(","):
-        bits = part.strip().split()
-        if not bits:
-            continue
-        width = 0
-        if len(bits) > 1 and bits[1].endswith("w"):
-            try:
-                width = int(bits[1][:-1])
-            except ValueError:
-                width = 0
-        if width >= best_width:
-            best, best_width = bits[0], width
-    return best
+def _body_chars(blocks: list[dict[str, Any]]) -> int:
+    total = 0
+    for block in blocks:
+        total += len(block.get("text") or "")
+        if block["t"] == "list":
+            total += sum(map(len, block["items"]))
+        if block["t"] == "table":
+            total += sum(map(len, block["head"])) + sum(len(c) for row in block["rows"] for c in row)
+    return total
 
 
-def _image_block(img: Any, base: str) -> dict[str, Any] | None:
-    src = str(img.get("data-src") or img.get("data-original") or img.get("src") or "").strip()
-    if not src or src.startswith("data:"):
-        src = _srcset_url(str(img.get("data-srcset") or img.get("srcset") or ""))
-    if not src:
-        picture = img.find_parent("picture")
-        if picture is not None:
-            for source in picture.find_all("source"):
-                src = _srcset_url(str(source.get("data-srcset") or source.get("srcset") or ""))
-                if src:
-                    break
-    if not src or src.startswith("data:"):
-        return None
-    src = urljoin(base, src) if base else src
-    if not src.lower().startswith(("http://", "https://")):
-        return None
-    if _IMG_SKIP.search(src):
-        return None
-    alt = _clean(img.get("alt") or "")
-    if _IMG_TEXT_SKIP.search(alt):
-        return None
-    width = str(img.get("width") or "").strip().rstrip("px")
-    height = str(img.get("height") or "").strip().rstrip("px")
-    for value in (width, height):
-        if value.isdigit() and int(value) < 40:
-            return None
-    # wide, short strips are banners, not content
-    if width.isdigit() and height.isdigit() and int(height) < 160 and int(width) > 2.5 * int(height):
-        return None
-    return {
-        "t": "img",
-        "src": src[:1500],
-        "alt": alt[:200],
-    }
+def _has_body(blocks: list[dict[str, Any]], min_chars: int = 300) -> bool:
+    """A short demo, table or walkthrough may already be the complete article."""
+    return any(b["t"] in {"code", "table", "video", "list", "eq"} for b in blocks) or _body_chars(blocks) >= min_chars
+
+
+def _media_key(block: dict[str, Any]) -> tuple:
+    """Ignore cache busters on duplicate files, preserving the first playback URL."""
+    kind = block["t"]
+    if kind == "video" and block.get("provider") == "file":
+        parts = urlsplit(block["src"])
+        query = tuple(q for q in parts.query.split("&") if q and not q.startswith("_="))
+        return (kind, "file", parts.scheme, parts.netloc, parts.path, query)
+    return (kind, block.get("provider"), block.get("videoId") or block["src"], block.get("page"))
 
 
 def html_to_blocks(
@@ -234,14 +200,29 @@ def html_to_blocks(
     base: str = "",
     root_selector: str = "",
     drop_selectors: tuple[str, ...] = (),
+    page_titles: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript", "nav", "header", "footer", "aside", "form", "iframe", "svg"]):
+    # Capture identity before removing page furniture, including the entry header.
+    if page_titles is not None:
+        for node in soup.select('head title, meta[property="og:title"], h1')[:8]:
+            page_titles.append(str(node.get("content") or node.get_text(" ", strip=True)))
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "aside", "form", "button", "svg", "template"]):
+        tag.decompose()
+    # Some single-post themes place the lead video in the entry header or
+    # immediately above the article. Keep only explicitly marked feature media.
+    lead = None if root_selector else soup.select_one(
+        "article .entry-header video, article .entry-header iframe, "
+        "main .featured-video video, main .featured-video iframe, #featured-video-wrapper video"
+    )
+    if lead:
+        lead.extract()
+    for tag in soup.find_all("header"):
         tag.decompose()
     # a <br> is a visual space; text nodes join without one, so split words
     # across inline spans ("B</span>y the end") come out whole
     for br in soup.find_all("br"):
-        br.replace_with(" ")
+        br.replace_with("\n" if br.find_parent("pre") else " ")
     root = None
     if root_selector:
         try:
@@ -266,127 +247,28 @@ def html_to_blocks(
         tex = (annotation.get_text() if annotation is not None else "").strip()
         math.replace_with(f"${tex}$" if tex else math.get_text(" ", strip=True))
     blocks: list[dict[str, Any]] = []
-    counts = {"h": 0, "p": 0, "quote": 0, "eq": 0, "table": 0, "img": 0}
-    caps = {"h": 24, "p": 40, "quote": 6, "eq": 14, "table": 8, "img": 12}
-
-    def room(kind: str) -> bool:
-        return counts[kind] < caps[kind] and len(blocks) < limit
-
-    def push(kind: str, block: dict[str, Any]) -> None:
+    media: dict[tuple, dict[str, Any]] = {}
+    for block in article_blocks(root, base, lead):
+        kind = block["t"]
+        if kind in {"img", "video"}:
+            key = _media_key(block)
+            if key in media:
+                # A lazy placeholder and its real figure may carry different metadata.
+                for field in ("alt", "caption", "poster"):
+                    if block.get(field) and not media[key].get(field):
+                        media[key][field] = block[field]
+                continue
+            media[key] = block
+        elif kind in {"h", "p", "quote"}:
+            text = block["text"]
+            if not text or NOISE.search(text):
+                continue
+            if kind != "h" and len(text) <= 90 and (BYLINE.match(text) or CREDIT.match(text)):
+                continue
         blocks.append(block)
-        if kind in counts:
-            counts[kind] += 1
-
-    seen_imgs: set[str] = set()
-
-    def push_image(img: Any, caption: str = "") -> None:
-        if not room("img"):
-            return
-        block = _image_block(img, base)
-        if not block or block["src"] in seen_imgs:
-            return
-        seen_imgs.add(block["src"])
-        if caption:
-            block["caption"] = caption
-        push("img", block)
-
-    # React/Tailwind sites wrap each paragraph in a <div> instead of a <p>;
-    # such a div is a paragraph only when it is a text leaf (inline children
-    # only), so layout wrappers and menus are not picked up
-    def _block_candidate(el: Any) -> bool:
-        name = el.name
-        if name in ("h1", "h2", "h3", "p", "blockquote", "li", "figure", "img", "table"):
-            return True
-        if name not in ("div", "section"):
-            return False
-        if el.find_parent(["figure", "table"]) is not None:
-            return False
-        if len(_clean(el.get_text(" ", strip=True))) < 40:
-            return False
-        return all(child.name in _INLINE_TAGS for child in el.find_all(recursive=False))
-
-    for el in root.find_all(_block_candidate):
-        if el.name != "table" and el.find_parent("table") is not None:
-            continue
-        if el.name == "img" and el.find_parent("figure") is not None:
-            continue  # the figure handler already emits its image
-        if el.name == "table":
-            if not room("table"):
-                continue
-            rows = []
-            for tr in el.find_all("tr"):
-                cells = [_clean(td.get_text(" ", strip=True))[:120] for td in tr.find_all(["td", "th"])]
-                cells = [cell for cell in cells if cell]
-                if cells:
-                    rows.append(cells)
-            rows = [row for row in rows if any(cell for cell in row)]
-            classes = " ".join(el.get("class") or [])
-            if "ltx_equation" in classes or "ltx_eqn" in classes:
-                equations = " ".join(cell for row in rows for cell in row).strip()
-                if equations and room("eq"):
-                    push("eq", {"t": "eq", "text": truncate(equations, 400)})
-                continue
-            if len(rows) >= 2 and max(len(row) for row in rows) >= 2:
-                push("table", {"t": "table", "head": rows[0][:8], "rows": [row[:8] for row in rows[1:12]], "caption": ""})
-            continue
-        if el.name == "figure":
-            img = el.find("img")
-            if img is not None:
-                caption = el.find("figcaption")
-                push_image(img, _clean(caption.get_text(" ", strip=True))[:300] if caption is not None else "")
-            continue
-        text = _clean(el.get_text())
-        heading = el.name in ("h1", "h2", "h3")
-        if not heading and len(text) <= 90 and (BYLINE.match(text) or CREDIT.match(text)):
-            continue
-        if len(text) < (2 if heading else 20):
-            img = el if el.name == "img" else (el.find("img") if el.name in ("p", "li") else None)
-            if img is not None:
-                push_image(img)
-            continue
-        # a block that is mostly anchor text is a link list, not prose
-        if not heading and _link_ratio(el) > 0.5:
-            continue
-        if NOISE.search(text):
-            continue
-        if heading:
-            kind = "h"
-        elif el.name == "blockquote":
-            kind = "quote"
-        elif text.startswith("$") and text.endswith("$") and text.count("$") == 2:
-            kind = "eq"
-        else:
-            kind = "p"
-        if room(kind):
-            stripped = text.lstrip("•·-—– ").strip()
-            previous = next((b for b in reversed(blocks) if b.get("t") in ("p", "h", "quote")), None)
-            if previous is not None and kind == "p":
-                before = str(previous.get("text") or "").lstrip("•·-—– ").strip()
-                if before and (stripped == before or stripped.startswith(before[:120]) and len(before) > 40):
-                    continue
-            push(kind, {"kind_guard": None} if False else {"t": kind, "text": truncate(text, 2000)})
-        # prose containers often hold their images as children
-        if el.name in ("p", "li", "div", "section") and room("img"):
-            for img in el.find_all("img"):
-                push_image(img)
-    return _trim_trailing_images(blocks)
-
-
-def _trim_trailing_images(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Ads and 公众号 QR codes sit after the article's own text: drop images
-    that come after the last real paragraph."""
-    last_text = -1
-    for index, block in enumerate(blocks):
-        if block.get("t") in ("p", "quote") and len(str(block.get("text") or "")) >= 60:
-            last_text = index
-    if last_text < 0:
-        return blocks
-    # a captioned figure after the last paragraph is still content
-    return [
-        block
-        for index, block in enumerate(blocks)
-        if not (block.get("t") == "img" and index > last_text and not block.get("caption"))
-    ]
+        if len(blocks) > limit:
+            break
+    return _limit(blocks, limit)
 
 
 def summary_blocks(summary: str, *, limit: int = 12) -> list[dict[str, Any]]:
@@ -420,14 +302,14 @@ def jina_blocks(url: str, settings: Settings) -> list[dict[str, Any]]:
         if not line or line.startswith("!["):
             continue
         if line.startswith("#"):
-            blocks.append({"t": "h", "text": line.lstrip("# ").strip()})
+            blocks.append({"t": "h", "text": line.lstrip("# ").strip(), "level": min(6, len(line) - len(line.lstrip("#")))})
         elif line.startswith(">"):
             blocks.append({"t": "quote", "text": line.lstrip("> ").strip()})
         elif len(line) >= 40:
-            blocks.append({"t": "p", "text": truncate(line, 2000)})
-        if len(blocks) >= MAX_BLOCKS:
+            blocks.append({"t": "p", "text": line})
+        if len(blocks) > MAX_BLOCKS:
             break
-    return blocks
+    return _limit(blocks, MAX_BLOCKS)
 
 
 _NS = {
@@ -438,8 +320,6 @@ _NS = {
 
 def _same_url(a: str, b: str) -> bool:
     def norm(u: str) -> str:
-        from urllib.parse import urlsplit, urlunsplit
-
         parts = urlsplit(u.strip())
         path = parts.path.rstrip("/")
         return urlunsplit((parts.scheme, parts.netloc.lower(), path, "", "")).lower()
@@ -480,10 +360,10 @@ def feed_blocks(article_url: str, feed_url: str, settings: Settings) -> list[dic
             or item.findtext("description")
             or ""
         )
-        if len(html) < 200:
+        if not html:
             continue
         blocks = html_to_blocks(html, base=article_url)
-        if sum(len(block.get("text") or "") for block in blocks) >= 300:
+        if _has_body(blocks):
             return blocks
     return []
 
@@ -533,13 +413,11 @@ def _article_html_blocks(
         root_selector=root_selector,
         drop_selectors=drop_selectors,
     )
-    if root_selector and sum(len(block.get("text") or "") for block in blocks) < 200:
+    if root_selector and not _has_body(blocks, min_chars=200):
         # the selector went stale after a redesign: the generic rules are
         # better than an empty body, and the source stays readable
         generic = html_to_blocks(html, base=url, limit=limit)
-        if sum(len(block.get("text") or "") for block in generic) > sum(
-            len(block.get("text") or "") for block in blocks
-        ):
+        if _has_body(generic, min_chars=200) or _body_chars(generic) > _body_chars(blocks):
             return generic
     return blocks
 
@@ -599,20 +477,20 @@ def extract(
     )
     cover = meta_cover(html, url) if html else None
     via = "html"
-    if sum(len(block.get("text") or "") for block in blocks) < 300:
+    if not _has_body(blocks):
         # the page refused or hid the body: the source's own feed often ships it whole
         from_feed = feed_blocks(url, feed_url, settings)
         if from_feed:
             blocks, via = from_feed, "feed"
-    if sum(len(block.get("text") or "") for block in blocks) < 300:
-        fallback = jina_blocks(url, settings)
-        if fallback:
-            blocks, via = fallback, "jina"
+        else:
+            fallback = jina_blocks(url, settings)
+            if fallback:
+                blocks, via = fallback, "jina"
     if not blocks:
         return None
     return {
         "blocks": blocks,
         "via": via,
-        "chars": sum(len(block.get("text") or "") for block in blocks),
+        "chars": _body_chars(blocks),
         "cover": cover or block_image(blocks) or (html_image(html, url) if html else None),
     }

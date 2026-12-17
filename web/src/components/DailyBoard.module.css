@@ -566,3 +566,18 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+@container (max-width: 480px) {
+  .head { flex-direction: column; align-items: stretch; gap: 4px; padding: 14px 16px 8px; }
+  .headLeft { flex-direction: row; align-items: baseline; gap: 10px; }
+  .headDate { font-size: 22px; }
+  .axis { flex: none; align-self: stretch; min-width: 0; height: 48px; }
+  .scroll { padding: 16px 12px 30px; }
+  .blockHead { flex-wrap: wrap; line-height: 1.45; }
+  .pickNote, .sessionNote { margin-left: 0; line-height: 1.4; }
+  .top { grid-template-columns: minmax(0, 1fr); }
+  .topItem { padding: 12px; gap: 8px; }
+  .lensTop { left: 11px; }
+  .topScore { font-size: 19px; }
+  .topTitle { overflow-wrap: anywhere; }
+}

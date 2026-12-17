@@ -382,8 +382,8 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
             label: "返回日报",
             onClick: () => {
               setOpenId(null);
-              // unfold the sidebar right away, so the daily page always comes back with its navigation open
-              window.dispatchEvent(new Event("discovery-one-expand"));
+              // Keep the narrow rail on phones so the daily list remains usable.
+              if (!matchMedia("(max-width: 760px)").matches) window.dispatchEvent(new Event("discovery-one-expand"));
             },
           }}
         />

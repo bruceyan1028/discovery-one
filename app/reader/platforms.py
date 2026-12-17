@@ -39,6 +39,10 @@ def body_policy(cat: str, abstract: str, blocks: list[dict[str, Any]]) -> list[d
     """Drop a body that only repeats the abstract (papers from feed summaries)."""
     if cat != "paper" or not blocks:
         return blocks
+    # A paper can repeat its abstract immediately before the first results.
+    # Counting paragraphs alone would discard a following table or list.
+    if any(b.get("t") in ("table", "eq", "list") for b in blocks):
+        return blocks
     text = " ".join(str(b.get("text") or "") for b in blocks if b.get("t") == "p")
     if not text.strip():
         return blocks

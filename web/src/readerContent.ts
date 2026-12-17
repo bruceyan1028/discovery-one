@@ -10,11 +10,26 @@ const YOUTUBE_URL = /(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([A-Za-
 /** the 11-character video id behind a YouTube watch, short or shorts URL */
 export const youtubeId = (url?: string): string => YOUTUBE_URL.exec(url ?? "")?.[1] ?? "";
 
+export type Inline = { text: string; href?: string; bold?: boolean; italic?: boolean; code?: boolean };
+
 export type Block =
-  | { t: "p"; text: string; text_zh?: string }
-  | { t: "h"; id: string; num: string; title: string; title_zh?: string }
-  | { t: "quote"; text: string; text_zh?: string }
+  | { t: "p"; text: string; text_zh?: string; inlines?: Inline[] }
+  | { t: "h"; id: string; num: string; title: string; title_zh?: string; level?: number }
+  | { t: "quote"; text: string; text_zh?: string; inlines?: Inline[] }
+  | { t: "list"; items: string[]; ordered?: boolean; itemInlines?: Inline[][]; items_zh?: string[] }
+  | { t: "code"; text: string; language?: string }
+  | { t: "table"; head: string[]; rows: string[][]; caption?: string }
+  | { t: "eq"; text: string }
   | { t: "img"; src: string; alt?: string; caption?: string }
+  | {
+      t: "video";
+      provider: "file" | "youtube" | "bilibili";
+      src?: string;
+      videoId?: string;
+      poster?: string;
+      caption?: string;
+      page?: number;
+    }
   | { t: "sheet"; frames: { n: number; bg: string }[]; caption: string };
 
 export type Essay = {
@@ -1160,7 +1175,7 @@ const essayFallback = (a: Article): Essay => ({
   deck: a.summary,
   initials: a.mark,
   author: a.source,
-  meta: `${relTime(a.age)} · 6 min read`,
+  meta: relTime(a.age),
   // no body was extracted for this item: show the real deck only, invent nothing
   ai: { points: [], foot: GUIDE },
   blocks: [],
@@ -1259,12 +1274,46 @@ function finishPaper(a: Article, p: PaperDraft): Paper {
   return { ...p, body, toc };
 }
 
+/** Some publishers split a section into a numeric heading and a short, bold subtitle.
+ * Keep their numbers and anchors in both places without mutating the cached source. */
+export function essaySections(view: Essay): Essay {
+  const numbered = (label: string) => /^\d{1,3}$/.test(label);
+  if (!Array.isArray(view.blocks) || !view.blocks.some((b) => b?.t === "h" && numbered(b.title))) return view;
+  const labels = new Map<string, Toc>();
+  const blocks: Block[] = [];
+  for (let i = 0; i < view.blocks.length; i++) {
+    const b = view.blocks[i];
+    if (b?.t === "h" && (b.id === "analysis" || (b.id === "body-1" && ["原文", "双语正文"].includes(b.title)))) {
+      blocks.push({ ...b, num: "" });
+      labels.set(b.id, { id: b.id, num: "", label: b.title });
+      continue;
+    }
+    if (b?.t !== "h" || !numbered(b.title) || (b.title_zh && b.title_zh !== b.title)) {
+      blocks.push(b);
+      continue;
+    }
+    const next = view.blocks[i + 1];
+    let section = { ...b, num: "" };
+    if (next?.t === "p" && typeof next.text === "string" && next.text.trim() && next.text.length <= 48
+      && Array.isArray(next.inlines) && next.inlines.length && next.inlines.every((s) => s?.bold && !s.href && !s.code)
+      && next.inlines.map((s) => s.text).join("") === next.text) {
+      section = { ...b, num: b.title, title: next.text, title_zh: next.text_zh };
+      i++;
+    }
+    blocks.push(section);
+    labels.set(b.id, { id: b.id, num: section.num, label: section.title_zh || section.title });
+  }
+  const toc = view.toc.map((t) => labels.get(t.id) ?? t);
+  return { ...view, blocks, toc };
+}
+
 /** pick the view for an item, by its source category; an English title also carries its Chinese headline */
 export function buildView(a: Article): View {
   // the pipeline's extracted body wins when the snapshot carried one
   const live = liveView(a.id);
   if (live) {
     const v = live as View & { logo?: string | null };
+    if (v.kind === "essay") return essaySections({ ...v, logo: v.logo ?? a.logo ?? null });
     // views cached before embeds existed carry no videoId; the article URL still has it
     if (v.kind === "video" && !v.videoId) {
       const videoId = youtubeId(a.url);

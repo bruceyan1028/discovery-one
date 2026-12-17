@@ -61,7 +61,7 @@ export function ArticleList({
   platform,
   articles,
 }: {
-  onOpen?: (id: string) => void;
+  onOpen?: (id: string, picked?: boolean) => void;
   selected?: string;
   /** when given, the top strip becomes channel buttons over their own stories */
   channels?: Channel[];
@@ -246,7 +246,7 @@ export function ArticleList({
 
   const pick = (id: string) => {
     setRead((r) => ({ ...r, [id]: true }));
-    onOpen?.(id);
+    onOpen?.(id, true);
   };
 
   const markAll = () => {

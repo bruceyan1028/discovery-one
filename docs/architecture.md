@@ -33,6 +33,7 @@
 | `app/llm.py` | 可选 OpenAI 兼容增强（失败自动退回规则） |
 | `app/channels/` | 规则引擎、物化 `channel_entries`、`matchedVia` |
 | `app/query.py` | REST/MCP 共用的只读查询与序列化 |
+| `app/reader/`、`app/livefeed.py` | [文章正文提取、双语对照与文内视频](reading-articles.md) |
 | `app/brief.py` | 日报/周报 Markdown + 结构化负载 |
 | `app/onboarding/` | robots、探测、试跑、保存 |
 | `app/sources_admin.py` | `sources apply`、OPML 导入、源健康 |

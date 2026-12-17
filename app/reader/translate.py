@@ -20,6 +20,7 @@ from ..util import map_concurrent
 
 CJK = re.compile(r"[一-鿿]")
 MAX_BATCH_CHARS = 2200
+MAX_PARAGRAPH_CHARS = 1200
 TRANSLATABLE = {"p", "h", "quote"}
 
 
@@ -30,15 +31,28 @@ def needs_zh(text: str) -> bool:
     return len(CJK.findall(text)) / len(letters) < 0.3
 
 
+def _has_inline_code(block: dict[str, Any]) -> bool:
+    # A paragraph translation is one string. Never substitute a translated
+    # prefix for a longer original, or submit inline code to a service.
+    spans = block.get("inlines")
+    return isinstance(spans, list) and any(
+        isinstance(span, dict) and span.get("code") is True for span in spans
+    )
+
+
 def untranslated(blocks: list[dict[str, Any]]) -> list[int]:
     """Indexes of foreign text blocks that carry no Chinese yet."""
     return [
         index
         for index, block in enumerate(blocks)
-        if block.get("t") in TRANSLATABLE
-        and str(block.get("text") or "").strip()
+        if isinstance(block, dict)
+        and isinstance(block.get("t"), str)
+        and block["t"] in TRANSLATABLE
+        and not _has_inline_code(block)
+        and isinstance(block.get("text"), str)
+        and len(block["text"]) <= MAX_PARAGRAPH_CHARS
         and not str(block.get("text_zh") or "").strip()
-        and needs_zh(str(block.get("text") or ""))
+        and needs_zh(block["text"])
     ]
 
 
@@ -60,7 +74,7 @@ def _batches(indexes: list[int], blocks: list[dict[str, Any]]) -> list[list[int]
 
 def _translate_with_model(blocks: list[dict[str, Any]], indexes: list[int], settings: Settings) -> None:
     def _one_batch(batch: list[int]) -> tuple[list[int], dict[str, Any]]:
-        lines = [f'{n}. {str(blocks[i].get("text") or "")[:1200]}' for n, i in enumerate(batch)]
+        lines = [f'{n}. {blocks[i]["text"]}' for n, i in enumerate(batch)]
         messages = [
             {
                 "role": "system",
@@ -87,7 +101,7 @@ def _translate_with_model(blocks: list[dict[str, Any]], indexes: list[int], sett
         for n, idx in enumerate(batch):
             zh = str(raw.get(str(n)) or "").strip()
             if zh:
-                blocks[idx]["text_zh"] = zh[:2000]
+                blocks[idx]["text_zh"] = zh
 
 
 def translate_blocks(
@@ -96,7 +110,7 @@ def translate_blocks(
     *,
     use_llm: bool = True,
 ) -> bool:
-    """Fill ``text_zh`` on every foreign paragraph; True when something changed.
+    """Fill ``text_zh`` on eligible whole paragraphs; True when something changed.
 
     ``use_llm`` lets the caller spend its bounded model budget on the first
     views of a run; anything the model does not cover goes through Google
@@ -117,7 +131,7 @@ def translate_blocks(
         translated = gtranslate.translate_texts([str(blocks[index].get("text") or "") for index in todo])
         for index, zh in zip(todo, translated, strict=False):
             if zh:
-                blocks[index]["text_zh"] = zh[:2000]
+                blocks[index]["text_zh"] = zh
                 changed = True
 
     return changed

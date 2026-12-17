@@ -27,7 +27,10 @@ from typing import Any
 from .audio import unwrap
 from .config import Settings
 from .covers import image_url
+from .reader.extract import EXTRACT_REV
+from .reader.live_article import article_body, snapshot_body
 from .relevance import STRONG as _STRONG_TERMS
+from .util import truncate
 
 log = logging.getLogger("livefeed")
 
@@ -866,7 +869,7 @@ def _analysis(text: Any) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     return blocks, toc
 
 
-def _view_body(row: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+def _paper_body(row: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     """The analysis first, then the record's own text (translated pairs when they line up)."""
     blocks, toc = _analysis(row.get("analysis"))
     zh = _paras(row.get("cnbody"), 6000)
@@ -948,7 +951,10 @@ def _audio(row: dict[str, Any]) -> tuple[str, int]:
     return url, max(0, seconds)
 
 
-def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
+def _view(
+    item: dict[str, Any], row: dict[str, Any], *, settings: Settings | None = None,
+    saved: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """A reader payload for a collected record, in the shape the workbench's Reader expects."""
     cat = item["cat"]
     title = item["title"] or item["cn"]
@@ -958,9 +964,9 @@ def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
     ai = _ai_points(item)
     tone = _tone(item["source"])
     source = item["source"] or "采集"
-    blocks, toc = _view_body(row)
 
     if cat == "paper":
+        blocks, toc = _paper_body(row)
         opening = _paras(row.get("rawbody"), 1600)
         return {
             "kind": "paper",
@@ -1034,12 +1040,31 @@ def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
             "toc": [],
         }
     # article / wechat / hn share the essay layout
-    if item["cover"] and not any(b["t"] == "img" for b in blocks):
-        blocks.insert(0, {"t": "img", "src": item["cover"], "alt": ""})
-    words = sum(len(str(b.get("text") or "")) for b in blocks)
+    blocks, _ = _analysis(row.get("analysis"))
+    toc = []
+    if blocks:
+        # AI headings often mirror the original. Keep them under one index entry.
+        for block in blocks:
+            if block["t"] == "h":
+                block.update(level=3, num="")
+        blocks.insert(0, {"t": "h", "title": "AI 解读", "id": "analysis", "num": "01"})
+        toc.append({"id": "analysis", "num": "01", "label": "AI 解读"})
+    if saved and settings:
+        body, note, via = snapshot_body(item, saved, settings)
+    else:
+        body, note, via = article_body(item, row, _media(row), settings)
+    blocks.extend(body)
+    for block in body:
+        if block["t"] == "h":
+            block["num"] = f"{len(toc) + 1:02d}"
+            label = block.get("title_zh") or block["title"]
+            toc.append({"id": block["id"], "num": block["num"], "label": truncate(label, 48)})
+    words = sum(len(b.get("text", "")) + sum(map(len, b.get("items", []))) for b in blocks)
     read_min = max(1, round(words / 900))
     return {
         "kind": "essay",
+        "readerRev": EXTRACT_REV,
+        "readerSource": via,
         "kicker": f"{KIND_LABEL.get(cat, '网页')} · {source}",
         "title": title,
         "titleZh": title_zh,
@@ -1049,18 +1074,67 @@ def _view(item: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
         "meta": f"{when} · {read_min} min read" if when else f"{read_min} min read",
         "ai": ai,
         "blocks": blocks,
+        "note": note,
         "toc": toc,
         "filed": [value for value in [item["category"], *item["topics"][:2]] if value],
     }
 
 
-_view_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+@lru_cache(maxsize=2)
+def _snapshot_articles(path: Path, mtime_ns: int) -> dict[str, dict[str, Any]]:
+    """Only server-published, eligible cards are allowed to supply source URLs."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    cards = data.get("articles") if isinstance(data, dict) else None
+    if not isinstance(cards, list):
+        return {}
+    return {
+        a["id"]: a for a in cards
+        if isinstance(a, dict) and isinstance(a.get("id"), str)
+        and a.get("cat") in ("article", "wechat") and _baked_card_ok(a)
+    }
+
+
+def _snapshot_view(card: dict[str, Any], settings: Settings) -> dict[str, Any]:
+    old = card.get("view")
+    if not isinstance(old, dict) or old.get("kind") != "essay":
+        old = {}
+    item = {
+        "id": card["id"], "cat": card["cat"],
+        "title": card.get("title") or card.get("title_zh") or "",
+        "cn": card.get("title_zh") or "", "summary": card.get("summary") or "",
+        "source": card.get("source") or "", "url": card.get("url") or "",
+        "cover": card.get("image") or "", "category": "", "topics": [], "why": "",
+    }
+    view = _view(item, {}, settings=settings, saved=old)
+    view["logo"] = card.get("logo")
+    view["ai"]["points"] = card.get("ai_points") or []
+    stamp = str(card.get("published_at") or "")[:10]
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", stamp):
+        view["meta"] = f"{stamp} · {view['meta']}"
+    if view["readerSource"] == "source":
+        # Some historical feed summaries repeat the first 3,000 characters.
+        # Only shorten the lead if a full source has actually been restored.
+        deck = re.sub(r"^Featured\s*→\s*", "", view["deck"])
+        view["deck"] = truncate(deck, 220)
+    for key in ("title", "titleZh", "deck", "ai", "author", "initials", "kicker", "filed", "logo"):
+        if old.get(key):
+            view[key] = old[key]
+    return view
+
+
+_view_cache: dict[tuple, tuple[float, dict[str, Any]]] = {}
 VIEW_TTL = 600
 
 
-def live_view(record_id: str) -> dict[str, Any] | None:
+def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, Any] | None:
     """The full reader payload for one collected record, cached for a few minutes."""
-    hit = _view_cache.get(record_id)
+    path = settings.site_dir / "app/data/discovery-one.json" if settings else None
+    try:
+        mtime = path.stat().st_mtime_ns if path else None
+    except OSError:
+        mtime = None
+    key = (record_id, path, mtime, settings.reader_fetch_enabled if settings else False)
+    hit = _view_cache.get(key)
     if hit and time.time() - hit[0] < VIEW_TTL:
         return hit[1]
     conn = connect()
@@ -1079,8 +1153,22 @@ def live_view(record_id: str) -> dict[str, Any] | None:
     finally:
         conn.close()
     item = _row(row) if row else None
-    view = _view(item, row) if item else None
-    _view_cache[record_id] = (time.time(), view)
+    if item:
+        view = _view(item, row, settings=settings)
+    elif not row and settings and path and mtime is not None:
+        try:
+            card = _snapshot_articles(path, mtime).get(record_id)
+        except (OSError, ValueError):
+            return None
+        if not card:
+            return None
+        view = _snapshot_view(card, settings)
+    else:
+        return None
+    # Never cache misses. A new record may arrive between the card and detail requests.
+    if len(_view_cache) >= 512:
+        _view_cache.pop(next(iter(_view_cache)), None)
+    _view_cache[key] = (time.time(), view)
     return view
 
 
@@ -1152,7 +1240,9 @@ def live_articles(
         dedicated = dedicated if dedicated is not None else seed_dedicated
         channels = channels if channels is not None else seed_channels
     try:
-        end = datetime.now().replace(microsecond=0) + timedelta(minutes=1)
+        # updated_at is Beijing wall time; the window must not follow the
+        # container clock (UTC), or the newest eight hours drop out
+        end = datetime.now(CN_TZ).replace(tzinfo=None, microsecond=0) + timedelta(minutes=1)
         start = end - timedelta(days=max(1, days))
         with conn.cursor() as cur:
             rows = _fetch(cur, start, end)
@@ -1271,6 +1361,16 @@ def _carry_channels(
     return out
 
 
+def _baked_age(article: dict[str, Any], now: datetime) -> float:
+    """A baked card's age freezes at bake time; recompute it from its publish time."""
+    stamp = article.get("published_at")
+    try:
+        published = datetime.strptime(str(stamp), "%Y-%m-%d %H:%M").replace(tzinfo=CN_TZ)
+    except (TypeError, ValueError):
+        return round(float(article.get("age") or 0.0), 1)
+    return round(max(0.0, (now - published).total_seconds() / 3600), 1)
+
+
 def merge_snapshot(
     base: dict[str, Any] | None,
     *,
@@ -1322,8 +1422,9 @@ def merge_snapshot(
     live_urls = {a["url"] for a in articles if a.get("url")}
     live_ids = {a["id"] for a in articles}
     baked = snapshot.get("articles") if isinstance(snapshot.get("articles"), list) else []
+    now = datetime.now(CN_TZ)
     merged = articles + [
-        a
+        {**a, "age": _baked_age(a, now), "readerOrigin": "snapshot"}
         for a in baked
         if isinstance(a, dict)
         and a.get("id") not in live_ids

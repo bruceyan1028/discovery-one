@@ -78,7 +78,7 @@ jobs:
       - name: Bake reader views per story
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, urllib.parse, urllib.request
+          import json, os, pathlib, re, urllib.parse, urllib.request
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
@@ -88,44 +88,101 @@ jobs:
           out = site / "data" / "live-views"
           out.mkdir(parents=True, exist_ok=True)
 
+          def valid_id(rid):
+              return isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", rid)
+
+          def current(view):
+              rev = view.get("readerRev")
+              return isinstance(rev, int) and rev >= 5
+
+          def has_body(view):
+              # A cover, generated commentary or a summary must never displace
+              # a saved article. Follow the same section IDs as the live reader.
+              blocks = view.get("blocks")
+              note = str(view.get("note") or "")
+              if view.get("kind") != "essay" or not isinstance(view.get("toc"), list):
+                  return False
+              if any(not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("id", "num", "label"))
+                     for t in view["toc"]):
+                  return False
+              if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
+                  return False
+              if any(word in note for word in ("摘要", "未获取", "受限", "仅有中文", "无法获取")):
+                  return False
+              analysis = False
+              for b in blocks:
+                  kind = b.get("t")
+                  if kind == "h":
+                      if b.get("id") == "analysis":
+                          analysis = True
+                      elif str(b.get("id")).startswith("body-"):
+                          analysis = False
+                      continue
+                  if analysis:
+                      continue
+                  text = b.get("text")
+                  if kind in ("p", "quote", "code", "eq") and isinstance(text, str) and text.strip():
+                      return True
+                  if kind == "list" and isinstance(b.get("items"), list) and b["items"]:
+                      return True
+                  if kind == "table" and any(isinstance(b.get(k), list) and b[k] for k in ("head", "rows")):
+                      return True
+                  if kind == "video" and (b.get("videoId") or b.get("src")):
+                      return True
+              return False
+
           # reader bodies are the bulk of the snapshot; move them beside it so
           # the first paint downloads cards only and each story loads on open
-          stored, ids = {}, []
+          stored, ids, upgrades = {}, [], set()
           for article in snapshot.get("articles", []):
-              if not isinstance(article, dict) or not article.get("id"):
+              if not isinstance(article, dict) or not valid_id(article.get("id")):
                   continue
               rid = article["id"]
               if rid not in ids:
                   ids.append(rid)
               view = article.pop("view", None)
-              if view:
+              if isinstance(view, dict) and view:
                   stored[rid] = view
+                  # Older snapshots carried inline bodies without an origin marker.
+                  if (
+                      article.get("cat") in ("article", "wechat")
+                      and article.get("readerOrigin") in (None, "snapshot")
+                      and not current(view)
+                  ):
+                      upgrades.add(rid)
           for item in (snapshot.get("daily") or {}).get("top", []):
-              if isinstance(item, dict) and item.get("id") and item["id"] not in ids:
+              if isinstance(item, dict) and valid_id(item.get("id")) and item["id"] not in ids:
                   ids.append(item["id"])
 
+          # Write the fallback first so a failed optional refresh leaves it intact.
           for rid, view in stored.items():
               (out / f"{rid}.json").write_text(
-              json.dumps({"id": rid, "view": view}, ensure_ascii=False), encoding="utf-8"
-            )
+                  json.dumps({"id": rid, "view": view}, ensure_ascii=False), encoding="utf-8"
+              )
 
           def fetch(rid):
-              if rid in stored:
+              if rid in stored and rid not in upgrades:
                   return 0
               try:
                   with urllib.request.urlopen(f"{base}/data/live-view/{rid}", timeout=60) as src:
                       payload = json.loads(src.read())
               except Exception:
                   return 0
-              if not payload.get("view"):
+              if not isinstance(payload, dict) or payload.get("id") != rid:
+                  return 0
+              view = payload.get("view")
+              if not isinstance(view, dict) or not view:
+                  return 0
+              if rid in upgrades and not (current(view) and has_body(view)):
                   return 0
               (out / f"{rid}.json").write_text(
-              json.dumps(payload, ensure_ascii=False), encoding="utf-8"
-            )
+                  json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+              )
               return 1
 
           with ThreadPoolExecutor(max_workers=8) as pool:
-              fetched = sum(pool.map(fetch, ids))
+              fetched = {rid for rid, ok in zip(ids, pool.map(fetch, ids)) if ok}
+          upgraded = len(fetched & upgrades)
 
           # the enclosure usually rides in the record's 媒体资源 and the live view
           # already carries it; when a podcast view still has none, ask the
@@ -198,7 +255,8 @@ jobs:
 
           path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           print(
-              f"reader views: {len(stored)} from snapshot, {fetched} from dev, {len(ids)} stories; "
+              f"reader views: {len(stored) - upgraded} from snapshot, {len(fetched)} from dev, {len(ids)} stories; "
+              f"{upgraded}/{len(upgrades)} older views upgraded; "
               f"{probed} podcast enclosures probed; "
               f"{len(by_cat)} feeds, {len(snapshot['articles'])} stories in first paint"
           )

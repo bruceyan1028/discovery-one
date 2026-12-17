@@ -784,7 +784,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         """
         from .livefeed import live_view
 
-        view = live_view(record_id)
+        view = live_view(record_id, settings=settings)
         if not view:
             raise HTTPException(status_code=404, detail="record not found")
         return Response(
