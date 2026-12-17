@@ -11,14 +11,14 @@ name: pages-dev-snapshot
 # repository's self-hosted macOS runner. The daily pages.yml collection stays
 # independent.
 #
-# Scheduled runs wait until today's dev brief is published and the daily
-# pipeline has finished; manual runs snapshot dev immediately.
+# Scheduled runs wait until today's dev brief is published and the static
+# snapshot serves that same brief; manual runs snapshot dev immediately.
 on:
   workflow_dispatch:
   schedule:
     # 03:17 UTC = 11:17 Asia/Shanghai, after the dev daily (10:00) and paper
-    # (10:30) jobs. The wait step below still polls until the data is settled,
-    # so a slow day never publishes a half-updated snapshot.
+    # (10:30) job slots. The wait step below still polls until today's brief
+    # is published and the static snapshot cache is current.
     - cron: "17 3 * * *"
 
 permissions:

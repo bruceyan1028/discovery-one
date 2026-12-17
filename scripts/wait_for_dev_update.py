@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Wait until the dev workbench has published today's finished daily update."""
+"""Wait until the dev workbench has published today's daily brief."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ JsonFetcher = Callable[[str, int], Any]
 
 
 class WaitError(RuntimeError):
-    """The dev workbench did not finish updating before the deadline."""
+    """The dev workbench did not publish today's update before the deadline."""
 
 
 def _print(message: str) -> None:
@@ -34,25 +34,18 @@ def _get_json(url: str, timeout: int) -> Any:
         return json.load(response)
 
 
-def _top_ids(items: Any) -> list[str]:
+def _top_signature(items: Any) -> list[tuple[str, Any]]:
     if not isinstance(items, list):
         return []
-    return [
-        str(item["id"])
-        for item in items
-        if isinstance(item, dict) and item.get("id") and isinstance(item.get("id"), (str, int))
-    ]
-
-
-def _running_jobs(live: dict[str, Any]) -> list[str]:
-    running: list[str] = []
-    for job in live.get("jobs") or []:
-        if not isinstance(job, dict) or job.get("status") != "running":
+    signature: list[tuple[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
             continue
-        name = str(job.get("job") or "pipeline")
-        stage = str(job.get("stage") or job.get("status") or "")
-        running.append(f"{name}:{stage}" if stage else name)
-    return running
+        story_id = item.get("id")
+        if not isinstance(story_id, (str, int)) or not story_id:
+            continue
+        signature.append((str(story_id), item.get("score")))
+    return signature
 
 
 def check_dev_ready(
@@ -62,7 +55,7 @@ def check_dev_ready(
     timeout: int = 60,
     fetch: JsonFetcher = _get_json,
 ) -> tuple[bool, str]:
-    """Return whether ``day``'s dev data is published and no pipeline job is running."""
+    """Return whether ``day``'s public brief and static snapshot are both current."""
     base = base.rstrip("/")
     board = fetch(f"{base}/api/board", timeout)
     if not isinstance(board, dict):
@@ -71,21 +64,12 @@ def check_dev_ready(
         return False, f"dev board is on {board.get('date') or 'unknown'}, waiting for {day}"
     if board.get("source") != "brief":
         return False, "dev daily brief is not published yet"
-    board_top = _top_ids(board.get("top"))
+    board_top = _top_signature(board.get("top"))
     if not board_top:
         return False, "dev daily brief has no ranked stories yet"
 
-    live = fetch(f"{base}/api/pipeline/live", timeout)
-    if not isinstance(live, dict):
-        return False, "dev /api/pipeline/live returned an invalid payload"
-    if live.get("live"):
-        running = _running_jobs(live)
-        if live.get("running") or running:
-            detail = ", ".join(running) if running else "unknown job"
-            return False, f"dev pipeline is still running: {detail}"
-
     # The static endpoint caches its payload for five minutes. Wait until that
-    # cache holds the same brief as /api/board so the downloaded site is final.
+    # cache serves the same brief as /api/board so the downloaded site is current.
     snapshot = fetch(f"{base}/app/data/discovery-one.json?static=1", timeout)
     if not isinstance(snapshot, dict):
         return False, "dev snapshot endpoint returned an invalid payload"
@@ -94,9 +78,9 @@ def check_dev_ready(
     daily = snapshot.get("daily") if isinstance(snapshot.get("daily"), dict) else {}
     if daily.get("date") != day:
         return False, f"dev snapshot daily is on {daily.get('date') or 'unknown'}, waiting for {day}"
-    if _top_ids(daily.get("top")) != board_top:
+    if _top_signature(daily.get("top")) != board_top:
         return False, "dev snapshot cache still holds an older brief"
-    return True, f"dev update ready for {day}: brief published, pipeline idle, snapshot current"
+    return True, f"dev update ready for {day}: daily brief published and snapshot current"
 
 
 def wait_for_dev_update(

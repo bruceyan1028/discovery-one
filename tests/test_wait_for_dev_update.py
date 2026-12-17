@@ -12,34 +12,28 @@ def _payloads(
     day: str = "2026-12-17",
     board_date: str | None = None,
     source: str = "brief",
-    running: bool = False,
     snapshot_day: str | None = None,
-    snapshot_ids: list[str] | None = None,
+    board_scores: list[int] | None = None,
+    snapshot_scores: list[int] | None = None,
 ) -> dict[str, Any]:
     top_ids = ["story-1", "story-2"]
+    scores = board_scores or [70, 60]
+    snapshot_scores = snapshot_scores or scores
     return {
         "/api/board": {
             "live": True,
             "date": board_date or day,
             "source": source,
-            "top": [{"id": story_id} for story_id in top_ids],
-        },
-        "/api/pipeline/live": {
-            "live": True,
-            "running": running,
-            "jobs": [
-                {
-                    "job": "daily",
-                    "status": "running" if running else "success",
-                    "stage": "brief",
-                }
-            ],
+            "top": [{"id": story_id, "score": score} for story_id, score in zip(top_ids, scores, strict=True)],
         },
         "/app/data/discovery-one.json?static=1": {
             "snapshot_date": snapshot_day or day,
             "daily": {
                 "date": snapshot_day or day,
-                "top": [{"id": story_id} for story_id in (snapshot_ids or top_ids)],
+                "top": [
+                    {"id": story_id, "score": score}
+                    for story_id, score in zip(top_ids, snapshot_scores, strict=True)
+                ],
             },
         },
     }
@@ -55,7 +49,7 @@ def _fetcher(payloads: dict[str, Any]):
     return fetch
 
 
-def test_check_dev_ready_requires_finished_brief_and_matching_cache() -> None:
+def test_check_dev_ready_requires_published_brief_and_matching_cache() -> None:
     day = "2026-12-17"
     ready, message = check_dev_ready(
         "https://dev.example/",
@@ -76,21 +70,13 @@ def test_check_dev_ready_requires_finished_brief_and_matching_cache() -> None:
     ready, message = check_dev_ready(
         "https://dev.example",
         day,
-        fetch=_fetcher(_payloads(day=day, running=True)),
-    )
-    assert ready is False
-    assert "daily:brief" in message
-
-    ready, message = check_dev_ready(
-        "https://dev.example",
-        day,
-        fetch=_fetcher(_payloads(day=day, snapshot_ids=["old-story"])),
+        fetch=_fetcher(_payloads(day=day, snapshot_scores=[70, 59])),
     )
     assert ready is False
     assert "cache" in message
 
 
-def test_check_dev_ready_rejects_stale_snapshot_date() -> None:
+def test_check_dev_ready_rejects_stale_board_or_snapshot_date() -> None:
     day = "2026-12-17"
     ready, message = check_dev_ready(
         "https://dev.example",
@@ -107,6 +93,14 @@ def test_check_dev_ready_rejects_stale_snapshot_date() -> None:
     )
     assert ready is False
     assert "snapshot" in message
+
+
+def test_check_dev_ready_requires_ranked_stories() -> None:
+    payloads = _payloads()
+    payloads["/api/board"]["top"] = []
+    ready, message = check_dev_ready("https://dev.example", "2026-12-17", fetch=_fetcher(payloads))
+    assert ready is False
+    assert "no ranked stories" in message
 
 
 def test_wait_for_dev_update_retries_transient_errors() -> None:
@@ -161,7 +155,7 @@ def test_wait_for_dev_update_times_out() -> None:
             "2026-12-17",
             timeout_seconds=90,
             poll_seconds=30,
-            fetch=_fetcher(_payloads(running=True)),
+            fetch=_fetcher(_payloads(source="records")),
             clock=lambda: now[0],
             sleep=fake_sleep,
             log=lambda _message: None,
