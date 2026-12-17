@@ -50,7 +50,7 @@ Discovery One 将这些**公开信息源**汇聚到同一个工作台：统一�
 
 <p align="center">
   <a href="https://x.com/BY0110YB/status/2130727877230600438">
-    <img src=".github/assets/readme-product-overview.jpg" alt="Discovery One 多平台 AI 资讯聚合工作台：日报、订阅、推送与 AI 助手" width="100%">
+    <img src=".github/assets/readme-product-overview.png" alt="Discovery One 多平台 AI 资讯聚合工作台：日报、订阅、推送与 AI 助手" width="100%">
   </a>
 </p>
 
