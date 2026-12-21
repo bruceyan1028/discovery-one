@@ -123,6 +123,36 @@ def test_dedicated_sources_are_marked_for_their_channel():
     assert livefeed._dedicated_channels(_item(sid="e27", source="e27"), keys, channels) is None
 
 
+def test_country_policy_sources_are_all_dedicated():
+    keys, channels = livefeed._seed_dedicated_rules()
+    for sid, name in (
+        ("asean-org-feed", "ASEAN"),
+        ("digitalnewsasia-com-rss-xml", "Digital News Asia"),
+        ("nairametrics-com-feed", "Nairametrics"),
+        ("wamda-com-feed", "Wamda"),
+    ):
+        assert livefeed._dedicated_channels(
+            _item(sid=sid, source=name, title="AI policy update"), keys, channels
+        ) == ["country"]
+
+
+def test_baked_card_gets_new_dedicated_mount():
+    keys, channels = livefeed._seed_dedicated_rules()
+    card = _item(source="Wamda", title="The Middle East's AI policy opportunity")
+    card.pop("sid", None)
+    normalized = livefeed._baked_dedicated_article(card, keys, channels)
+    assert normalized and normalized["dedicated"] == ["country"]
+
+
+def test_requested_dev_cards_are_suppressed_from_baked_snapshot():
+    card = _item(
+        id="ee38e406-3e8a-4e78-b132-4293abbc93a2",
+        source="Wamda",
+        url="https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
+    )
+    assert livefeed._suppressed_article(card)
+
+
 def test_dedicated_gate_keeps_off_topic_astana_stories_out():
     keys, channels = livefeed._seed_dedicated_rules()
     water = _item(sid="astanatimes-com-feed", source="The Astana Times", title="Kazakhstan Aims to Cut Water Losses")
@@ -234,6 +264,32 @@ def test_merge_keeps_channel_only_sources_off_the_public_surfaces(monkeypatch):
     # the daily board carries only the shared source
     assert [item["id"] for item in out["daily"]["top"]] == ["e1"]
     assert out["daily"]["today_count"] == 1
+
+
+def test_merge_marks_historical_country_source_cards_and_carries_them(monkeypatch):
+    updated = datetime.datetime(2026, 12, 12, 10, 0)
+    shared = _record("e1", "e27", "e27-co-index-wp-php-feed", "OpenAI model launch", updated)
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection([shared]))
+    base = {
+        "schema": "discovery-one.snapshot",
+        "articles": [
+            {
+                "id": "w1",
+                "title": "Wamda AI policy opportunity",
+                "title_zh": "Wamda AI 政策机会",
+                "summary": "AI policy summary",
+                "source": "Wamda",
+                "url": "https://www.wamda.com/2026/11/ai-policy-opportunity",
+                "published_at": "2026-12-11 10:00",
+            }
+        ],
+        "channels": [{"id": "country", "label": "国别 AI 政策", "items": [], "weekly": 0}],
+    }
+    out = livefeed.merge_snapshot(base)
+    cards = {article["id"]: article for article in out["articles"]}
+    assert cards["w1"]["dedicated"] == ["country"]
+    assert out["channels"][0]["items"] == ["w1"]
+    assert [item["id"] for item in out["daily"]["top"]] == ["e1"]
 
 
 def test_daily_board_follows_the_gate(monkeypatch):
