@@ -61,7 +61,7 @@ def test_full_example_profile_is_consistent():
     demo_signals = _read("data.full.json")
 
     source_ids = {source["source_id"] for source in sources}
-    assert len(sources) == 114
+    assert len(sources) == 115
     assert len(source_ids) == len(sources)
 
     referenced = {row["source_id"] for row in demo_signals}
@@ -85,7 +85,14 @@ def test_country_channel_owns_its_agency_and_media_sources():
     channels = {channel["channel_id"]: channel for channel in _read("channels.full.json")}
     country = channels["country"]
     mounted = {mount["source_id"] for mount in country.get("dedicated_sources", [])}
-    assert {"astanatimes-com-feed", "nitda-gov-ng-feed"} <= mounted
+    assert {
+        "astanatimes-com-feed",
+        "nitda-gov-ng-feed",
+        "asean-org-feed",
+        "digitalnewsasia-com-rss-xml",
+        "nairametrics-com-feed",
+        "wamda-com-feed",
+    } <= mounted
     gate = next(rule for rule in country["rules"] if rule["rule_id"] == "country-dedicated-gate")
     # the AI-title gate exists to keep the general-interest outlet on topic;
     # the agency's own policy posts belong to the channel as they are
