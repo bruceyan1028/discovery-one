@@ -136,6 +136,25 @@ def test_country_policy_sources_are_all_dedicated():
         ) == ["country"]
 
 
+def test_legacy_placeholder_rows_infer_country_source_from_title_or_url():
+    keys, channels = livefeed._seed_dedicated_rules()
+    legacy_title = _item(
+        source="采集",
+        sid="",
+        title="CBN says AI, cyber security risks are raising demand for new skills in financial sector",
+        cn="尼日利亚央行称AI与网络安全风险正推高金融业技能需求",
+        url="",
+    )
+    assert livefeed._dedicated_channels(legacy_title, keys, channels) == ["country"]
+    legacy_url = _item(
+        source="采集",
+        sid="",
+        title="Young innovators across Southeast Asia and Oceania turn community challenges into technology solutions",
+        url="https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology?utm_source=rss",
+    )
+    assert livefeed._dedicated_channels(legacy_url, keys, channels) == ["country"]
+
+
 def test_baked_card_gets_new_dedicated_mount():
     keys, channels = livefeed._seed_dedicated_rules()
     card = _item(source="Wamda", title="The Middle East's AI policy opportunity")
@@ -151,6 +170,9 @@ def test_requested_dev_cards_are_suppressed_from_baked_snapshot():
         url="https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
     )
     assert livefeed._suppressed_article(card)
+    assert livefeed._suppressed_article({
+        "url": "https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology/?utm_source=rss",
+    })
 
 
 def test_dedicated_gate_keeps_off_topic_astana_stories_out():

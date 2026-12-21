@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .audio import unwrap
 from .config import Settings
@@ -34,7 +35,7 @@ from .util import truncate
 
 log = logging.getLogger("livefeed")
 
-# Explicit cleanup requested for the four historical dev cards. The records are
+# Explicit cleanup requested for the historical dev cards. The records are
 # removed from the dev store, and this guard keeps an older baked snapshot from
 # resurrecting them until the next image is rebuilt.
 SUPPRESSED_ARTICLE_URLS = frozenset(
@@ -43,6 +44,7 @@ SUPPRESSED_ARTICLE_URLS = frozenset(
         "https://www.digitalnewsasia.com/digital-economy/malaysia-ranks-ninth-asia-pacific-and-36th-globally-courseras-new-ai-human-skills",
         "https://asean.org/secretary-general-of-asean-delivers-pre-recorded-keynote-remarks-at-the-opening-ceremony-of-the-asean-foundation-model-asean-meeting-east-asia-summit/",
         "https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
+        "https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology",
     }
 )
 SUPPRESSED_ARTICLE_IDS = frozenset(
@@ -56,8 +58,12 @@ SUPPRESSED_ARTICLE_IDS = frozenset(
 
 
 def _suppressed_article(article: dict[str, Any]) -> bool:
-    url = str(article.get("url") or article.get("link") or "").strip().rstrip("/")
-    return url in {value.rstrip("/") for value in SUPPRESSED_ARTICLE_URLS}
+    if str(article.get("id") or "").strip() in SUPPRESSED_ARTICLE_IDS:
+        return True
+    url = str(article.get("url") or article.get("link") or "").strip()
+    return url.split("?", 1)[0].split("#", 1)[0].rstrip("/") in {
+        value.rstrip("/") for value in SUPPRESSED_ARTICLE_URLS
+    }
 
 CN_TZ = timezone(timedelta(hours=8))
 TONES = ("#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a", "#4f9d8f", "#8f6b4f")
@@ -92,9 +98,59 @@ EXTRA_LOGOS = {
 }
 SOURCE_LOGOS, SOURCE_LOGOS_BY_NAME = _source_logos()
 
+SOURCE_NAME_ALIASES = {
+    "nairametrics": "nairametrics-com-feed",
+    "digital news asia": "digitalnewsasia-com-rss-xml",
+    "digitalnewsasia": "digitalnewsasia-com-rss-xml",
+    "asean": "asean-org-feed",
+    "wamda": "wamda-com-feed",
+}
+SOURCE_HOST_ALIASES = {
+    "nairametrics.com": "nairametrics-com-feed",
+    "digitalnewsasia.com": "digitalnewsasia-com-rss-xml",
+    "asean.org": "asean-org-feed",
+    "wamda.com": "wamda-com-feed",
+}
+SOURCE_DISPLAY_NAMES = {
+    "nairametrics-com-feed": "Nairametrics",
+    "digitalnewsasia-com-rss-xml": "Digital News Asia",
+    "asean-org-feed": "ASEAN",
+    "wamda-com-feed": "Wamda",
+}
+SOURCE_TITLE_ALIASES = (
+    (("尼日利亚央行", "网络安全风险", "金融业技能需求"), "nairametrics-com-feed"),
+    (("cbn says ai", "cyber security risks", "new skills in financial sector"), "nairametrics-com-feed"),
+)
+
+
+def _source_id_for_item(item: dict[str, Any]) -> str:
+    """Resolve source identity when a legacy row lost source_id or source name."""
+    sid = str(item.get("sid") or item.get("source_id") or item.get("sourceId") or "").strip()
+    if sid and sid.lower() not in {"采集", "采集源", "unknown", "未分类", "none", "null"}:
+        return sid
+    name = str(item.get("source") or item.get("sourceName") or "").strip().lower()
+    normalized = re.sub(r"[^a-z0-9]+", " ", name).strip()
+    for alias, source_id in SOURCE_NAME_ALIASES.items():
+        if normalized == alias or alias in normalized:
+            return source_id
+    url = str(item.get("url") or item.get("link") or "").strip()
+    try:
+        host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+    except ValueError:
+        host = ""
+    if host in SOURCE_HOST_ALIASES:
+        return SOURCE_HOST_ALIASES[host]
+    title = re.sub(r"\s+", " ", " ".join(
+        str(item.get(key) or "") for key in ("title", "cn", "title_zh", "titleCn")
+    ).lower()).strip()
+    for terms, source_id in SOURCE_TITLE_ALIASES:
+        if all(term in title for term in terms):
+            return source_id
+    return ""
+
 
 def _source_logo(row: dict[str, Any]) -> str | None:
-    sid = str(row.get("sid") or "")
+    sid = _source_id_for_item(row)
     name = str(row.get("source") or "").strip()
     return SOURCE_LOGOS.get(sid) or SOURCE_LOGOS_BY_NAME.get(name) or EXTRA_LOGOS.get(sid) or None
 
@@ -204,7 +260,7 @@ def _dedicated_rules(
 
 def _in_sources(item: dict[str, Any], sources: set[str]) -> bool:
     """Whether a record belongs to one of the given source ids or names."""
-    sid = str(item.get("sid") or "")
+    sid = _source_id_for_item(item)
     name = str(item.get("source") or "")
     return bool((sid and sid in sources) or (name and name in sources))
 
@@ -223,8 +279,9 @@ def _dedicated_channels(
     mounted: list[str] = []
     sid = str(item.get("sid") or "")
     name = str(item.get("source") or "")
-    source_id = sid or _seed_source_ids().get(name, name)
-    for key in (sid, name):
+    source_id = _source_id_for_item(item) or sid or _seed_source_ids().get(name, name)
+    keys_to_try = (sid, name, source_id, SOURCE_DISPLAY_NAMES.get(source_id, ""))
+    for key in keys_to_try:
         for channel_id in keys.get(key, []) if key else []:
             if channel_id not in mounted:
                 mounted.append(channel_id)
@@ -1225,12 +1282,17 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
 def _article_entry(item: dict[str, Any], now_ms: int, dedicated: list[str] | None = None) -> dict[str, Any]:
     """One snapshot-shaped article card for a collected record."""
     score = round(item["score"]) if item["score"] > 0 else None
+    source_id = _source_id_for_item(item)
+    raw_source = str(item["source"] or "").strip()
+    if raw_source.lower() in {"采集", "采集源", "unknown", "未分类", "none", "null"}:
+        raw_source = ""
+    source_name = raw_source or SOURCE_DISPLAY_NAMES.get(source_id) or "采集"
     return {
         "id": item["id"],
         "cat": item["cat"],
-        "source": item["source"] or "采集",
-        "mark": (item["source"] or "采")[:1],
-        "tone": _tone(item["source"]),
+        "source": source_name,
+        "mark": source_name[:1],
+        "tone": _tone(source_name),
         "age": round(max(0.0, (now_ms - item["published_ms"]) / 3600000), 1) if item["published_ms"] else 0.0,
         "title": item["title"],
         "title_zh": item["cn"],
