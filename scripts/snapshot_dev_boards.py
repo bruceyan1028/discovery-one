@@ -7,6 +7,7 @@ import argparse
 import concurrent.futures
 import hashlib
 import json
+import os
 import re
 import urllib.parse
 import urllib.request
@@ -112,10 +113,17 @@ def rewrite_assets(value: Any, paths: dict[str, str]) -> Any:
     return value
 
 
-def fetch_json(base: str, path: str, timeout: int) -> dict[str, Any]:
+def _request_headers(*, accept: str, token: str = "") -> dict[str, str]:
+    headers = {"Accept": accept, "User-Agent": "DiscoveryOnePagesSnapshot/0.1"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def fetch_json(base: str, path: str, timeout: int, *, token: str = "") -> dict[str, Any]:
     request = urllib.request.Request(
         base + path,
-        headers={"Accept": "application/json", "User-Agent": "DiscoveryOnePagesSnapshot/0.1"},
+        headers=_request_headers(accept="application/json", token=token),
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -208,9 +216,39 @@ def patch_bundled_board_assets(site: Path, paths: dict[str, str]) -> tuple[int, 
     return patched_files, replacements
 
 
-def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 180) -> None:
+def _fallback_board(site: Path, name: str) -> dict[str, Any] | None:
+    """Keep the last checked-in board when dev requires a browser-only login.
+
+    The source data snapshot is still fetched from dev. Boards are an optional
+    enhancement and an old board must not make the Pages deployment fail.
+    """
+    for relative in (Path("app/data/boards") / f"{name}.json", Path("data/boards") / f"{name}.json"):
+        path = site / relative
+        if not path.is_file():
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return None
+
+
+def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 180, token: str = "") -> None:
     base = base.rstrip("/")
-    payloads = {name: fetch_json(base, path, timeout) for name, path in BOARD_ENDPOINTS}
+    payloads: dict[str, dict[str, Any]] = {}
+    fallback_names: list[str] = []
+    for name, path in BOARD_ENDPOINTS:
+        try:
+            payloads[name] = fetch_json(base, path, timeout, token=token)
+        except SnapshotError as exc:
+            fallback = _fallback_board(site, name)
+            if fallback is None:
+                raise
+            payloads[name] = fallback
+            fallback_names.append(name)
+            print(f"dev board {name} unavailable ({exc}); kept checked-in snapshot")
     refs = {ref for payload in payloads.values() for ref in collect_asset_refs(payload)}
     refs.update(_logo_ref(domain) for domain in FIXED_LOGO_DOMAINS)
 
@@ -247,6 +285,7 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
         f"snapshotted {len(payloads)} boards; mirrored "
         f"{counts['logo']} logos and {counts['image']} images ({total_bytes} bytes); "
         f"patched {patched_files} bundles ({patched_refs} asset refs)"
+        + (f"; fallbacks: {','.join(fallback_names)}" if fallback_names else "")
     )
 
 
@@ -256,6 +295,11 @@ def main() -> int:
     parser.add_argument("--site", default="site", help="static site output directory")
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument(
+        "--token",
+        default=os.environ.get("DEV_API_TOKEN", "").strip(),
+        help="optional Bearer token for protected dev board endpoints",
+    )
     args = parser.parse_args()
     try:
         snapshot_boards(
@@ -263,6 +307,7 @@ def main() -> int:
             Path(args.site),
             workers=max(1, args.workers),
             timeout=max(1, args.timeout),
+            token=args.token,
         )
     except SnapshotError as exc:
         print(f"error: {exc}", file=__import__("sys").stderr)
