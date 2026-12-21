@@ -265,7 +265,7 @@
     "channel_id": "country",
     "name": "国别 AI 政策",
     "description": "按国家/地区观察 AI 政策与监管动作；标题须同时命中地区政策与 AI 语境。",
-    "status": "paused",
+    "status": "active",
     "regions": [
       "us",
       "eu",
@@ -290,6 +290,22 @@
       {
         "source_id": "nitda-gov-ng-feed",
         "note": "尼日利亚国家信息技术发展署"
+      },
+      {
+        "source_id": "asean-org-feed",
+        "note": "东盟（ASEAN）"
+      },
+      {
+        "source_id": "digitalnewsasia-com-rss-xml",
+        "note": "Digital News Asia"
+      },
+      {
+        "source_id": "nairametrics-com-feed",
+        "note": "Nairametrics"
+      },
+      {
+        "source_id": "wamda-com-feed",
+        "note": "Wamda"
       }
     ],
     "rules": [

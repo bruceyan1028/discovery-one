@@ -34,6 +34,31 @@ from .util import truncate
 
 log = logging.getLogger("livefeed")
 
+# Explicit cleanup requested for the four historical dev cards. The records are
+# removed from the dev store, and this guard keeps an older baked snapshot from
+# resurrecting them until the next image is rebuilt.
+SUPPRESSED_ARTICLE_URLS = frozenset(
+    {
+        "https://nairametrics.com/2026/12/20/cbn-says-ai-cyber-security-risks-are-raising-demand-for-new-skills-in-financial-sector",
+        "https://www.digitalnewsasia.com/digital-economy/malaysia-ranks-ninth-asia-pacific-and-36th-globally-courseras-new-ai-human-skills",
+        "https://asean.org/secretary-general-of-asean-delivers-pre-recorded-keynote-remarks-at-the-opening-ceremony-of-the-asean-foundation-model-asean-meeting-east-asia-summit/",
+        "https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
+    }
+)
+SUPPRESSED_ARTICLE_IDS = frozenset(
+    {
+        "358ea22c-2a17-4e64-a23c-15fb9285c7ff",
+        "4f16bb54-8368-439f-81cd-ce4fa7bf297d",
+        "0a57745f-5ed6-4cd0-bd37-8d9871a9e009",
+        "ee38e406-3e8a-4e78-b132-4293abbc93a2",
+    }
+)
+
+
+def _suppressed_article(article: dict[str, Any]) -> bool:
+    url = str(article.get("url") or article.get("link") or "").strip().rstrip("/")
+    return url in {value.rstrip("/") for value in SUPPRESSED_ARTICLE_URLS}
+
 CN_TZ = timezone(timedelta(hours=8))
 TONES = ("#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a", "#4f9d8f", "#8f6b4f")
 
@@ -592,6 +617,31 @@ def _baked_card_ok(article: dict[str, Any]) -> bool:
         return True
     lowered = title.lower()
     return any(term in lowered for term in TITLE_TERMS)
+
+
+def _baked_dedicated_article(
+    article: dict[str, Any],
+    keys: dict[str, list[str]],
+    channels: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Apply the current dedicated-source map to a historical card.
+
+    Older snapshots predate a source being mounted to a channel, so those cards
+    have no ``dedicated`` field. Resolve the source name against the seed map,
+    attach its channel membership, and drop cards rejected by a channel gate.
+    This keeps a static snapshot consistent with the live merge after a mount
+    is added.
+    """
+    if not isinstance(article, dict):
+        return None
+    if article.get("dedicated"):
+        return article
+    mounted = _dedicated_channels(article, keys, channels)
+    if mounted is None:
+        return article
+    if not mounted:
+        return None
+    return {**article, "dedicated": mounted}
 
 
 def _terms(rows: list[dict[str, Any]]) -> Counter:
@@ -1250,6 +1300,8 @@ def live_articles(
         now_ms = int(time.time() * 1000)
         candidates: list[tuple[dict[str, Any], list[str] | None]] = []
         for item in sorted(rows, key=lambda it: it["published_ms"], reverse=True):
+            if _suppressed_article(item):
+                continue
             # a story the analysis never wrote up in Chinese has nothing to show on a card
             if not (item["cn"] or item["summary"] or item["why"]):
                 continue
@@ -1322,10 +1374,11 @@ def _carry_channels(
     baked_by_id = {a["id"]: a for a in baked if isinstance(a, dict)}
     by_id = {a["id"]: a for a in merged if isinstance(a, dict)}
     live_by_url = {a["url"]: a for a in live if isinstance(a, dict) and a.get("url")}
-    live_for_channel: dict[str, list[dict[str, Any]]] = {}
-    for article in live:
+    live_ids = {str(article.get("id") or "") for article in live if isinstance(article, dict)}
+    channel_cards: dict[str, list[dict[str, Any]]] = {}
+    for article in merged:
         for channel_id in article.get("dedicated") or []:
-            live_for_channel.setdefault(str(channel_id), []).append(article)
+            channel_cards.setdefault(str(channel_id), []).append(article)
     out: list[dict[str, Any]] = []
     for raw_channel in channels:
         if not isinstance(raw_channel, dict):
@@ -1343,7 +1396,7 @@ def _carry_channels(
                 seen_items.add(keep)
         added = 0
         for article in sorted(
-            live_for_channel.get(str(channel.get("id") or ""), []),
+            channel_cards.get(str(channel.get("id") or ""), []),
             key=lambda a: float(a.get("age") or 0),
         ):
             if len(items) >= 200:
@@ -1353,7 +1406,7 @@ def _carry_channels(
                 continue
             items.append(signal_id)
             seen_items.add(signal_id)
-            if float(article.get("age") or 0) <= 168:
+            if signal_id in live_ids and float(article.get("age") or 0) <= 168:
                 added += 1
         channel["items"] = items
         channel["weekly"] = int(channel.get("weekly") or 0) + added
@@ -1423,14 +1476,21 @@ def merge_snapshot(
     live_ids = {a["id"] for a in articles}
     baked = snapshot.get("articles") if isinstance(snapshot.get("articles"), list) else []
     now = datetime.now(CN_TZ)
-    merged = articles + [
-        {**a, "age": _baked_age(a, now), "readerOrigin": "snapshot"}
-        for a in baked
-        if isinstance(a, dict)
-        and a.get("id") not in live_ids
-        and a.get("url") not in live_urls
-        and _baked_card_ok(a)
-    ]
+    historical: list[dict[str, Any]] = []
+    for article in baked:
+        if not isinstance(article, dict):
+            continue
+        if _suppressed_article(article):
+            continue
+        if article.get("id") in live_ids or article.get("url") in live_urls:
+            continue
+        normalized = _baked_dedicated_article(article, dedicated, channel_rules)
+        if normalized is None:
+            continue
+        if not _baked_card_ok(normalized):
+            continue
+        historical.append({**normalized, "age": _baked_age(normalized, now), "readerOrigin": "snapshot"})
+    merged = articles + historical
     snapshot["articles"] = merged
     snapshot["generated_at"] = now_iso()
     snapshot["snapshot_date"] = datetime.now(CN_TZ).strftime("%Y-%m-%d")
@@ -1469,9 +1529,9 @@ def merge_snapshot(
         snapshot["daily"] = {
             "date": board["date"],
             "demo": False,
-            "hot": board.get("hot") or [],
+            "hot": [item for item in board.get("hot") or [] if item.get("id") not in SUPPRESSED_ARTICLE_IDS],
             "keywords": board.get("keywords") or [],
-            "top": top,
+            "top": [item for item in top if item.get("id") not in SUPPRESSED_ARTICLE_IDS],
             "stocks": [],
             "today_count": board.get("count") or 0,
         }

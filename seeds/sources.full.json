@@ -1761,5 +1761,19 @@
       "cadence_minutes": 1440,
       "logo": "logos/sources/hackernews-ai.png"
     }
+  },
+  {
+    "source_id": "nairametrics-com-feed",
+    "name": "Nairametrics",
+    "type": "rss",
+    "url": "https://nairametrics.com/feed/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "生产源 · 其他 · 国别 AI 政策专有源。",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/nairametrics.png"
+    }
   }
 ]
