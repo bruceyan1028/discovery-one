@@ -23,6 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 from .audio import unwrap
 from .config import Settings
@@ -43,6 +44,7 @@ SUPPRESSED_ARTICLE_URLS = frozenset(
         "https://www.digitalnewsasia.com/digital-economy/malaysia-ranks-ninth-asia-pacific-and-36th-globally-courseras-new-ai-human-skills",
         "https://asean.org/secretary-general-of-asean-delivers-pre-recorded-keynote-remarks-at-the-opening-ceremony-of-the-asean-foundation-model-asean-meeting-east-asia-summit/",
         "https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
+        "https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology",
     }
 )
 SUPPRESSED_ARTICLE_IDS = frozenset(
@@ -56,8 +58,24 @@ SUPPRESSED_ARTICLE_IDS = frozenset(
 
 
 def _suppressed_article(article: dict[str, Any]) -> bool:
-    url = str(article.get("url") or article.get("link") or "").strip().rstrip("/")
-    return url in {value.rstrip("/") for value in SUPPRESSED_ARTICLE_URLS}
+    url = _canonical_url(article.get("url") or article.get("link"))
+    return url in {_canonical_url(value) for value in SUPPRESSED_ARTICLE_URLS}
+
+
+def _canonical_url(value: Any) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = urlsplit(text)
+    except ValueError:
+        return text.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if not parsed.netloc:
+        return text.split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    host = parsed.hostname.lower() if parsed.hostname else parsed.netloc.lower()
+    port = parsed.port
+    netloc = host if not port or port in {80, 443} else f"{host}:{port}"
+    return urlunsplit((parsed.scheme.lower() or "https", netloc, parsed.path.rstrip("/") or "/", "", ""))
 
 CN_TZ = timezone(timedelta(hours=8))
 TONES = ("#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a", "#4f9d8f", "#8f6b4f")
@@ -116,6 +134,42 @@ def _seed_source_names() -> dict[str, str]:
 def _seed_source_ids() -> dict[str, str]:
     """display name → source_id, for collection rows that carry only the name."""
     return {name: source_id for source_id, name in _seed_source_names().items()}
+
+
+_SOURCE_HOST_IDS = {
+    "nairametrics.com": "nairametrics-com-feed",
+    "digitalnewsasia.com": "digitalnewsasia-com-rss-xml",
+    "asean.org": "asean-org-feed",
+    "wamda.com": "wamda-com-feed",
+}
+_SOURCE_PLACEHOLDERS = frozenset({"采集", "采集源", "unknown", "未分类", "none", "null"})
+
+
+def _source_id_for_item(item: dict[str, Any]) -> str:
+    """Resolve legacy rows that have only a source label or article URL."""
+    sid = str(item.get("sid") or "").strip()
+    if sid and sid.lower() not in _SOURCE_PLACEHOLDERS:
+        return sid
+    name = str(item.get("source") or "").strip()
+    if name:
+        source_id = _seed_source_ids().get(name)
+        if source_id:
+            return source_id
+        normalized = " ".join(name.lower().replace("-", " ").split())
+        for alias, source_id in (
+            ("nairametrics", "nairametrics-com-feed"),
+            ("digital news asia", "digitalnewsasia-com-rss-xml"),
+            ("digitalnewsasia", "digitalnewsasia-com-rss-xml"),
+            ("asean", "asean-org-feed"),
+            ("wamda", "wamda-com-feed"),
+        ):
+            if normalized == alias or alias in normalized:
+                return source_id
+    canonical = _canonical_url(item.get("url") or item.get("link"))
+    if canonical:
+        host = urlsplit(canonical).hostname or ""
+        return _SOURCE_HOST_IDS.get(host.removeprefix("www."), "")
+    return ""
 
 
 @lru_cache(maxsize=1)
@@ -206,7 +260,8 @@ def _in_sources(item: dict[str, Any], sources: set[str]) -> bool:
     """Whether a record belongs to one of the given source ids or names."""
     sid = str(item.get("sid") or "")
     name = str(item.get("source") or "")
-    return bool((sid and sid in sources) or (name and name in sources))
+    resolved = _source_id_for_item(item)
+    return bool((sid and sid in sources) or (name and name in sources) or (resolved and resolved in sources))
 
 
 def _dedicated_channels(
@@ -223,8 +278,8 @@ def _dedicated_channels(
     mounted: list[str] = []
     sid = str(item.get("sid") or "")
     name = str(item.get("source") or "")
-    source_id = sid or _seed_source_ids().get(name, name)
-    for key in (sid, name):
+    source_id = _source_id_for_item(item) or sid or _seed_source_ids().get(name, name)
+    for key in (sid, name, source_id):
         for channel_id in keys.get(key, []) if key else []:
             if channel_id not in mounted:
                 mounted.append(channel_id)

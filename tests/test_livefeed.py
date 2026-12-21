@@ -136,6 +136,18 @@ def test_country_policy_sources_are_all_dedicated():
         ) == ["country"]
 
 
+def test_legacy_placeholder_rows_resolve_country_source_from_name_or_url():
+    keys, channels = livefeed._seed_dedicated_rules()
+    assert livefeed._dedicated_channels(
+        _item(sid="采集", source="Nairametrics", title="CBN AI policy update"), keys, channels
+    ) == ["country"]
+    assert livefeed._dedicated_channels(
+        _item(sid="", source="采集", url="https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology", title="AI policy update"),
+        keys,
+        channels,
+    ) == ["country"]
+
+
 def test_baked_card_gets_new_dedicated_mount():
     keys, channels = livefeed._seed_dedicated_rules()
     card = _item(source="Wamda", title="The Middle East's AI policy opportunity")
@@ -151,6 +163,9 @@ def test_requested_dev_cards_are_suppressed_from_baked_snapshot():
         url="https://www.wamda.com/2026/11/ziina-raises-52-million-series-b-growing-recurring-revenue-18-fold",
     )
     assert livefeed._suppressed_article(card)
+    assert livefeed._suppressed_article(_item(
+        url="https://www.digitalnewsasia.com/business/young-innovators-across-southeast-asia-and-oceania-turn-community-challenges-technology/?utm_source=rss",
+    ))
 
 
 def test_dedicated_gate_keeps_off_topic_astana_stories_out():
