@@ -35,7 +35,7 @@ def test_snapshot_boards_rewrites_assets(tmp_path: Path, monkeypatch: pytest.Mon
         "hardware": {"generatedAt": "2026-12-13T11:00:00+08:00"},
     }
 
-    def fake_fetch_json(base: str, path: str, timeout: int) -> dict[str, Any]:
+    def fake_fetch_json(base: str, path: str, timeout: int, *, token: str = "") -> dict[str, Any]:
         name = path.rsplit("/", 1)[-1].removesuffix(".json")
         if path == "/api/products":
             name = "products"
