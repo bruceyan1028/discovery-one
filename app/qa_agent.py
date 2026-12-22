@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from typing import Annotated, Literal
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -12,7 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import mcp_server, query
-from .research_harness import HarnessError, ResearchRun
+from .research_harness import HarnessError, ResearchRun, resolve_scope
 
 log = logging.getLogger(__name__)
 
@@ -218,21 +217,17 @@ def ask_stream(db, settings, config, body: AskRequest):
     for turn in body.history:
         history.append({"role": "user", "content": turn.question[:2000]})
         history.append({"role": "assistant", "content": turn.answer})
-    if body.mode == "chat":
+    sources = body.history[-1].sources if body.history else {}
+    scope = resolve_scope(body.question, sources, body.mode)
+    if scope is None:
         yield from _chat(db, settings, config, body, history)
         return
-
-    sources = body.history[-1].sources if body.history else {}
-    refs = {int(n) for n in re.findall(r"\[(\d{1,3})\]", body.question)}
-    pinned = {record: number for number, record in sources.items() if number in refs}
-    if len(pinned) != len(refs):
-        raise HarnessError("上一轮没有这个引用编号，请核对后重试")
 
     def complete(prompt, limit):
         return _completion(config, prompt, limit)
 
-    run = ResearchRun(db, settings, complete, history, body.question)
-    answer = yield from run.run(body.mentions, pinned, body.quote)
+    run = ResearchRun(db, settings, complete, history, body.question, scope)
+    answer = yield from run.run(body.mentions, body.quote)
     yield {"type": "done", "answer": answer, "research": run.report(answer)}
 
 
