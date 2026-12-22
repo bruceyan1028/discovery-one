@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, model_settings
@@ -23,6 +23,7 @@ from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
 from .pipeline.seed import seed_if_empty
+from .qa_agent import AskRequest, sse
 from .query import (
     get_channel,
     get_signal,
@@ -171,6 +172,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "webhook_enabled": settings.webhook_enabled,
             "email_enabled": settings.email_enabled,
             "admin_enabled": bool(admin_token),
+            "harness_enabled": bool(admin_token),
             "counts": counts,
         }
 
@@ -356,6 +358,17 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if not result:
             raise HTTPException(status_code=404, detail="channel not found")
         return result
+
+    @app.post("/api/ai/ask-stream", dependencies=[Depends(require_admin)])
+    def ask_stream(body: AskRequest) -> StreamingResponse:
+        config = model_settings.effective(settings)
+        if not config["enabled"]:
+            raise HTTPException(status_code=503, detail="请先在设置中配置兼容 Chat Completions 的模型")
+        return StreamingResponse(
+            sse(db, settings, config, body),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     @app.get("/api/signals")
     def signals(
