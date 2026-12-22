@@ -31,6 +31,17 @@ type Progress =
   | ({ type: "step"; index: number } & Step);
 type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string };
 
+// A visible, editable shortcut. The server is the sole authority on source scope.
+const sourcePrefix = /^仅根据 \[[1-4]\] 回答，\s*/;
+
+export function focusDraft(draft: string, sourceId: number) {
+  return "仅根据 [" + sourceId + "] 回答，" + draft.trimStart().replace(sourcePrefix, "");
+}
+
+export function emptyDraft(draft: string) {
+  return !draft.trim().replace(sourcePrefix, "");
+}
+
 export function historyFor(turns: Exchange[], mode: Prompt["mode"]) {
   return turns.slice(mode === "research" ? -4 : -12).map(({ question, answer, research }) => ({
     question,

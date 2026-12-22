@@ -172,13 +172,28 @@
   margin: 0 2px;
 }
 .source {
+  font-size: 13px;
+  padding: 10px 0;
+  border-top: 1px solid var(--perf);
+}
+.source a {
   display: flex;
   gap: 6px;
   color: inherit;
-  font-size: 13px;
-  padding: 10px 0;
   text-decoration: none;
-  border-top: 1px solid var(--perf);
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 26px;
+}
+.meta button {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--ink-badge);
+  background: var(--badge);
+  font-size: 12px;
 }
 .source b,
 .answer a {
@@ -188,7 +203,7 @@
 .source span {
   min-width: 0;
 }
-.source[href]:hover {
+.source a[href]:hover {
   color: var(--accent);
 }
 .panel small {

@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { apiGet, needsToken, setAdminToken } from "../lib/api";
-import { ask, type Exchange, type Prompt, type Source, type Step, type Thread } from "../lib/harness";
+import {
+  ask,
+  emptyDraft,
+  focusDraft,
+  type Exchange,
+  type Prompt,
+  type Source,
+  type Step,
+  type Thread,
+} from "../lib/harness";
 import s from "./ResearchPanel.module.css";
 
 type Item = { signal_id: string; title: string };
@@ -56,7 +65,7 @@ function renderAnswer(text: string, sources: Source[] = []) {
   });
 }
 
-function Result({ turn }: { turn: Exchange }) {
+function Result({ turn, onFocusSource }: { turn: Exchange; onFocusSource?: (id: number) => void }) {
   const report = turn.research;
   return (
     <article className={s.turn}>
@@ -72,16 +81,23 @@ function Result({ turn }: { turn: Exchange }) {
       {turn.tools && turn.tools.length > 0 && <small>使用工具 · {turn.tools.join("、")}</small>}
       <div className={s.answer}>{renderAnswer(turn.answer, report?.sources)}</div>
       {report?.sources.map((item) => (
-        <a className={s.source} key={item.id} href={link(item)} target="_blank" rel="noreferrer">
-          <b>[{item.id}]</b>
-          <span>
-            {item.title}
+        <div className={s.source} key={item.id}>
+          <a href={link(item)} target="_blank" rel="noreferrer">
+            <b>[{item.id}]</b>
+            <span>{item.title}</span>
+          </a>
+          <div className={s.meta}>
             <small>
               {item.source} · {item.date} · {item.depth}
               {!item.cited && " · 未引用"}
             </small>
-          </span>
-        </a>
+            {onFocusSource && (
+              <button aria-label={"只问这条资料 [" + item.id + "]"} onClick={() => onFocusSource(item.id)}>
+                只问这条
+              </button>
+            )}
+          </div>
+        </div>
       ))}
     </article>
   );
@@ -156,8 +172,15 @@ export function ResearchPanel({ current }: { current?: Item }) {
     input.current?.focus();
   }
 
+  function focusSource(number: number) {
+    setText((draft) => focusDraft(draft, number));
+    setMode("research");
+    setNotice("");
+    input.current?.focus();
+  }
+
   async function send() {
-    if (active.current || !text.trim()) return;
+    if (active.current || emptyDraft(text)) return;
     if (keyword !== undefined) {
       setNotice("请先选择资料，或删除末尾的 @");
       return;
@@ -296,7 +319,11 @@ export function ResearchPanel({ current }: { current?: Item }) {
               </div>
             )}
             {turns.map((turn, i) => (
-              <Result key={i} turn={turn} />
+              <Result
+                key={i}
+                turn={turn}
+                onFocusSource={!busy && i === turns.length - 1 ? focusSource : undefined}
+              />
             ))}
             {busy && (
               <article className={s.turn}>
@@ -371,7 +398,7 @@ export function ResearchPanel({ current }: { current?: Item }) {
                 maxLength={4000}
                 readOnly={busy}
                 rows={3}
-                placeholder={turns.length ? "继续追问，例如「仅根据 [2] 解释」" : "输入问题，或用 @ 指定资料"}
+                placeholder={turns.length ? "继续追问，或用 @ 指定资料" : "输入问题，或用 @ 指定资料"}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -406,7 +433,7 @@ export function ResearchPanel({ current }: { current?: Item }) {
                     停止
                   </button>
                 ) : (
-                  <button className={s.send} disabled={!text.trim()} onClick={() => void send()}>
+                  <button className={s.send} disabled={emptyDraft(text)} onClick={() => void send()}>
                     发送 ↑
                   </button>
                 )}

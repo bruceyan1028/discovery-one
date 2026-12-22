@@ -51,3 +51,11 @@ test("bounded history sends record identifiers without URLs or article text", ()
   assert.equal(history.length, 4);
   assert.deepEqual(history[0], { question: "14", answer: "答".repeat(2000), sources: { 2: "s" } });
 });
+
+test("focusing a different source keeps the question and replaces only the shortcut", () => {
+  const draft = harness.focusDraft("门票多少钱？", 1);
+  assert.equal(harness.focusDraft(draft, 2), "仅根据 [2] 回答，门票多少钱？");
+  assert.equal(harness.emptyDraft(draft), false);
+  assert.equal(harness.emptyDraft(harness.focusDraft("", 2)), true);
+  assert.equal(harness.emptyDraft("  "), true);
+});
