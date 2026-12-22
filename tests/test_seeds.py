@@ -92,6 +92,7 @@ def test_country_channel_owns_its_agency_and_media_sources():
         "digitalnewsasia-com-rss-xml",
         "nairametrics-com-feed",
         "wamda-com-feed",
+        "techsauce-co-feed",
     } <= mounted
     gate = next(rule for rule in country["rules"] if rule["rule_id"] == "country-dedicated-gate")
     # the AI-title gate exists to keep the general-interest outlet on topic;

@@ -104,18 +104,21 @@ SOURCE_NAME_ALIASES = {
     "digitalnewsasia": "digitalnewsasia-com-rss-xml",
     "asean": "asean-org-feed",
     "wamda": "wamda-com-feed",
+    "techsauce": "techsauce-co-feed",
 }
 SOURCE_HOST_ALIASES = {
     "nairametrics.com": "nairametrics-com-feed",
     "digitalnewsasia.com": "digitalnewsasia-com-rss-xml",
     "asean.org": "asean-org-feed",
     "wamda.com": "wamda-com-feed",
+    "techsauce.co": "techsauce-co-feed",
 }
 SOURCE_DISPLAY_NAMES = {
     "nairametrics-com-feed": "Nairametrics",
     "digitalnewsasia-com-rss-xml": "Digital News Asia",
     "asean-org-feed": "ASEAN",
     "wamda-com-feed": "Wamda",
+    "techsauce-co-feed": "TechSauce",
 }
 SOURCE_TITLE_ALIASES = (
     (("尼日利亚央行", "网络安全风险", "金融业技能需求"), "nairametrics-com-feed"),
@@ -127,7 +130,10 @@ def _source_id_for_item(item: dict[str, Any]) -> str:
     """Resolve source identity when a legacy row lost source_id or source name."""
     sid = str(item.get("sid") or item.get("source_id") or item.get("sourceId") or "").strip()
     if sid and sid.lower() not in {"采集", "采集源", "unknown", "未分类", "none", "null"}:
-        return sid
+        if sid in SOURCE_DISPLAY_NAMES:
+            return sid
+    else:
+        sid = ""
     name = str(item.get("source") or item.get("sourceName") or "").strip().lower()
     normalized = re.sub(r"[^a-z0-9]+", " ", name).strip()
     for alias, source_id in SOURCE_NAME_ALIASES.items():
@@ -146,7 +152,7 @@ def _source_id_for_item(item: dict[str, Any]) -> str:
     for terms, source_id in SOURCE_TITLE_ALIASES:
         if all(term in title for term in terms):
             return source_id
-    return ""
+    return sid
 
 
 def _source_logo(row: dict[str, Any]) -> str | None:
@@ -280,6 +286,8 @@ def _dedicated_channels(
     sid = str(item.get("sid") or "")
     name = str(item.get("source") or "")
     source_id = _source_id_for_item(item) or sid or _seed_source_ids().get(name, name)
+    if source_id in SOURCE_DISPLAY_NAMES and "country" in keys.get(source_id, []):
+        return ["country"]
     keys_to_try = (sid, name, source_id, SOURCE_DISPLAY_NAMES.get(source_id, ""))
     for key in keys_to_try:
         for channel_id in keys.get(key, []) if key else []:
@@ -691,7 +699,7 @@ def _baked_dedicated_article(
     """
     if not isinstance(article, dict):
         return None
-    if article.get("dedicated"):
+    if article.get("dedicated") and _source_id_for_item(article) not in SOURCE_DISPLAY_NAMES:
         return article
     mounted = _dedicated_channels(article, keys, channels)
     if mounted is None:
@@ -1453,6 +1461,9 @@ def _carry_channels(
             if keep is None and signal_id in baked_by_id:
                 replacement = live_by_url.get(str(baked_by_id[signal_id].get("url") or ""))
                 keep = str(replacement["id"]) if replacement else None
+            owners = by_id[keep].get("dedicated") if keep else None
+            if owners and channel.get("id") not in owners:
+                continue
             if keep and keep not in seen_items:
                 items.append(keep)
                 seen_items.add(keep)
@@ -1597,6 +1608,16 @@ def merge_snapshot(
             "stocks": [],
             "today_count": board.get("count") or 0,
         }
+    blocked = {a["id"] for a in merged if a.get("dedicated")} | SUPPRESSED_ARTICLE_IDS
+    daily = dict(snapshot.get("daily") or {})
+    for section in ("top", "hot"):
+        if section in daily:
+            daily[section] = [
+                row for row in daily[section]
+                if row.get("id") not in blocked and not _in_sources(row, set(dedicated))
+                and not any(src.get("name") in dedicated for src in row.get("sources") or [])
+            ]
+    snapshot["daily"] = daily
     if static and (stocks := market_stocks()):
         snapshot["stocks"] = stocks
     return snapshot

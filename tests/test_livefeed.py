@@ -130,6 +130,7 @@ def test_country_policy_sources_are_all_dedicated():
         ("digitalnewsasia-com-rss-xml", "Digital News Asia"),
         ("nairametrics-com-feed", "Nairametrics"),
         ("wamda-com-feed", "Wamda"),
+        ("techsauce-co-feed", "TechSauce"),
     ):
         assert livefeed._dedicated_channels(
             _item(sid=sid, source=name, title="AI policy update"), keys, channels
