@@ -248,3 +248,95 @@ def test_research_no_relevant_evidence(client, gateway):
     assert done["research"]["found"] > 0 and not done["research"]["sources"]
     assert "关联不足" in done["answer"]
     assert len(gateway.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("mode", "question"),
+    [
+        ("research", "仅根据 [2] 回答，门票多少钱？"),
+        ("research", "只用【2】回答，门票多少钱？"),
+        ("chat", "仅根据 [2] 回答，门票多少钱？"),
+    ],
+)
+def test_only_source_isolates_model_input(client, gateway, monkeypatch, mode, question):
+    # A correct-looking sources list can hide unrelated facts in the model input.
+    past = [
+        {
+            "question": "旧问题",
+            "answer": "预告称票价 99 元 [1]。访谈只说要预约 [2]。",
+            "sources": {1: "demo-001", 2: "demo-002"},
+        }
+    ]
+    monkeypatch.setattr(rh, "_search", lambda *_: pytest.fail("restricted question searched the corpus"))
+    gateway.reply("材料未提到价格 [2]。额外引用[1]")
+    result = ask(client, question, mode, history=past, quote="划线内容", mentions=["demo-001"])[-1]
+    assert len(gateway.requests) == 1
+    request = gateway.requests[0]
+    assert [m["role"] for m in request["messages"]] == ["system", "user"]
+    assert "tools" not in request
+    assert all(text not in str(request) for text in ("旧问题", "99 元", "划线内容", "demo-001"))
+    payload = json.loads(request["messages"][-1]["content"])
+    assert payload["question"] == question
+    assert [(s["id"], s["recordId"]) for s in payload["materials"]] == [(2, "demo-002")]
+    assert result["answer"] == "材料未提到价格 [2]。额外引用〔来源未核实〕"
+    steps = result["research"]["steps"]
+    assert len(steps) == 3 and "仅核对 [2]" in steps[0]["label"]
+    assert steps[1]["label"].startswith("核对 · ") and steps[2]["label"] == "整理结论"
+
+
+@pytest.mark.parametrize("question", ["仅根据 [1, 2] 对比", "仅依据 [1] 和 [2] 对比"])
+def test_exclusive_multiple_sources(client, gateway, monkeypatch, question):
+    monkeypatch.setattr(rh, "_search", lambda *_: pytest.fail("must not expand a restricted request"))
+    gateway.reply("对比[1][2]")
+    history = [{"question": "q", "answer": "a", "sources": {1: "demo-001", 2: "demo-002"}}]
+    done = ask(client, question, history=history, mentions=["demo-003"])[-1]
+    assert [s["id"] for s in done["research"]["sources"]] == [1, 2]
+
+
+@pytest.mark.parametrize("question", ["参考 [2]，只用一句话概括", "不仅根据 [2]，还要查其他资料"])
+def test_open_ended_followup_keeps_context(client, gateway, question):
+    gateway.reply('{"queries":["OpenAI"]}', '{"read":[2]}', "还有其他资料[1][2]")
+    history = [{"question": "旧问题", "answer": "旧回答", "sources": {2: "demo-002"}}]
+    done = ask(client, question, history=history)[-1]
+    assert len(gateway.requests) == 3
+    assert gateway.requests[0]["messages"][1]["content"] == "旧问题"
+    assert done["research"]["found"] >= 2
+    assert done["research"]["sources"][0]["id"] == 2
+
+
+@pytest.mark.parametrize("question", ["只看【3】", "仅根据 [2, 9] 回答", "仅根据 [2-4] 回答"])
+def test_bad_scope_stops_before_model(client, gateway, question):
+    history = [{"question": "q", "answer": "a", "sources": {2: "demo-002"}}]
+    assert ask(client, question, history=history)[-1]["type"] == "error"
+    assert not gateway.requests
+
+
+def test_lesson_replays_actual_scope_changes(tmp_path, monkeypatch):
+    from scripts.harness_demo import QUESTIONS, example_db, trace
+
+    monkeypatch.setattr(qa_agent, "build_opener", lambda *_: pytest.fail("lesson must stay offline"))
+    db = example_db(tmp_path)
+    opened, restricted, unavailable = [trace(db, question) for question in QUESTIONS]
+    assert opened["searches"] == ["门票"]
+    assert [call["stage"] for call in opened["calls"]] == ["规划", "筛选", "回答"]
+    assert opened["calls"][-1]["sources"] == [1, 2]
+    assert "99 元" in opened["answer"]
+    assert restricted["searches"] == []
+    assert restricted["calls"] == [{"stage": "回答", "sources": [2], "history": 0, "price": False}]
+    assert "99 元" not in restricted["answer"]
+    assert unavailable["calls"] == unavailable["searches"] == []
+    assert "没有这个引用" in unavailable["answer"]
+
+
+def test_reference_in_question_cannot_expand_a_restriction(client, gateway):
+    history = [{"question": "q", "answer": "a", "sources": {1: "demo-001", 2: "demo-002"}}]
+    gateway.reply("【摘要】未提及【2】，其他资料［1］")
+    done = ask(client, "仅根据 [2] 回答，[1] 的说法能否证实？", history=history)[-1]
+    assert [s["recordId"] for s in done["research"]["sources"]] == ["demo-002"]
+    assert done["answer"] == "【摘要】未提及[2]，其他资料〔来源未核实〕"
+
+
+def test_unrestricted_chat_may_contain_bracketed_numbers(client, gateway):
+    gateway.reply("是序号。")
+    assert ask(client, "列表 [1] 代表什么？", mode="chat")[-1]["answer"] == "是序号。"
+    assert gateway.requests[0]["tools"]

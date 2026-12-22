@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -40,6 +41,54 @@ REPORT = """你是 Discovery One 研究员。只用本轮提供的站内资料�
 每条事实后立即标注资料编号 [1] 或 [1][2]，只使用实际支持该结论的编号。不要写网址或另列参考文献。
 区分站内摘要、正文节选、个人观点和你的推断。不可把检索条数当作市场统计，不要声称进行了全网搜索。
 资料无关或不足时直说，无需凑数。默认 500 字以内，不用表格；用户指定篇幅优先。"""
+
+
+# Match the restriction next to the citation. In "参考 [2]，只用一句话概括",
+# "只用" limits length, not which records we may read.
+_BRACKETS = str.maketrans("【】［］", "[][]")
+_ONLY = re.compile(
+    r"(?:(?<![不仅])(?:仅仅|仅|只|单独)(?:能)?\s*(?:根据|依据|基于|用|看|核对|分析|参考|引用|对照|阅读|从|使用|限于|限)?"
+    r"\s*(?:资料|来源|材料|第)?|(?<!not )\b(?:only|solely)\b(?:\s+(?:based on|on|using|from))?)\s*(?=\[)",
+    re.I,
+)
+_REFERENCE = re.compile(r"\[\s*(\d{1,3}(?:\s*[,，、]\s*\d{1,3})*)\s*\]")
+_NEXT = re.compile(r"\s*(?:[,，、和与及]|and)?\s*(?=\[)", re.I)
+
+
+@dataclass(frozen=True)
+class ResearchScope:
+    pinned: dict[str, int]  # local record ID -> original citation number
+    exclusive: bool
+
+
+def resolve_scope(question: str, sources: dict[int, str], mode: str) -> ResearchScope | None:
+    """Resolve a follow-up before choosing a tool loop or constructing any prompt."""
+    text = question.translate(_BRACKETS)
+    only = _ONLY.search(text)
+    if not only and mode == "chat":
+        return None
+
+    if only:
+        # Only take the contiguous list after the qualifier. A reference elsewhere
+        # in the question must never add another record to this allowlist.
+        groups = []
+        pos = only.end()
+        while True:
+            match = _REFERENCE.match(text, pos)
+            if not match:
+                raise HarnessError("请用 [1] 或 [1][2] 指定资料编号")
+            groups.append(match[1])
+            separator = _NEXT.match(text, match.end())
+            if not separator:
+                break
+            pos = separator.end()
+    else:
+        groups = _REFERENCE.findall(text)
+    refs = {int(n) for group in groups for n in re.findall(r"\d+", group)}
+    pinned = {record: number for number, record in sources.items() if number in refs}
+    if len(pinned) != len(refs):
+        raise HarnessError("上一轮没有这个引用编号，请核对后重试")
+    return ResearchScope(pinned, exclusive=only is not None)
 
 
 def _plan(raw, question):
@@ -108,11 +157,14 @@ def _search(db, settings, terms, dates):
 
 
 class ResearchRun:
-    def __init__(self, db, settings, complete, history, question):
+    def __init__(self, db, settings, complete, history, question, scope: ResearchScope):
         self.db = db
         self.settings = settings
         self.complete = complete
-        self.history = history[-8:]
+        self.scope = scope
+        # Keep the number-to-record mapping, never the previous prose, in a
+        # restricted turn. Filtering the final list of links would be too late.
+        self.history = [] if scope.exclusive else history[-8:]
         self.question = question
         self.started = time.monotonic()
         self.today = datetime.now(timezone(timedelta(hours=8))).date().isoformat()
@@ -164,17 +216,9 @@ class ResearchRun:
             "summary": str(item.get("summary") or "")[:400],
         }
 
-    def run(self, mentions, pinned, quote=""):
-        # A scoped follow-up needs no search. Never substitute a similar result
-        # for a reference that is no longer visible to the caller.
-        scoped = bool(
-            pinned
-            and re.search(
-                r"(?<!不)(?:仅仅|仅|只|单独)\s*(?:根据|基于|用|看|核对|分析|参考|引用|对照|阅读|\[)|\b(?:only|solely)\b",
-                self.question,
-                re.I,
-            )
-        )
+    def run(self, mentions, quote=""):
+        pinned = self.scope.pinned
+        scoped = self.scope.exclusive
         if quote and not scoped:
             self.question += "\n用户划选的引文（仅作上下文）：" + quote
         requested = list(pinned) if scoped else list(dict.fromkeys([*pinned, *mentions]))
@@ -188,7 +232,8 @@ class ResearchRun:
             self.add(item)
         if scoped:
             queries, dates = [], {}
-            yield self.step("仅核对指定资料", "done", count=len(requested))
+            numbers = "".join(f"[{n}]" for n in pinned.values())
+            yield self.step(f"仅核对 {numbers} · 不带入历史问答或其他资料", "done")
         else:
             queries, dates = _plan(self.decide(PLAN, list(self.records.values())), self.question)
             yield self.step("检索计划", "done", queries=queries, **dates)
@@ -211,14 +256,15 @@ class ResearchRun:
                 raise HarnessError("站内检索服务暂不可用，请稍后重试")
             return "本轮未找到可核对的站内资料。可以换用公司或产品名称、放宽时间范围，或用 @ 指定条目。"
 
-        yield self.step("筛选资料")
-        selection = [] if scoped else self.decide(SELECT, records).get("read")
-        if not isinstance(selection, list):
-            selection = [r["id"] for r in records]
         ids = [r["id"] for r in records if r["recordId"] in requested]
-        ids.extend(i for i in selection if type(i) is int and 1 <= i <= len(records))
-        ids = list(dict.fromkeys(ids))[:MAX_READS]
-        yield self.step("筛选资料", "done", count=len(ids))
+        if not scoped:
+            yield self.step("筛选资料")
+            selection = self.decide(SELECT, records).get("read")
+            if not isinstance(selection, list):
+                selection = [r["id"] for r in records]
+            ids.extend(i for i in selection if type(i) is int and 1 <= i <= len(records))
+            ids = list(dict.fromkeys(ids))[:MAX_READS]
+            yield self.step("筛选资料", "done", count=len(ids))
         if not ids:
             return "检索到的资料与问题关联不足，暂时无法给出有依据的结论。请尝试补充关键词或指定条目。"
 
@@ -245,7 +291,7 @@ class ResearchRun:
         parts = []
         instruction = REPORT
         if scoped:
-            instruction += "本次是限定来源追问。历史中其他资料的观点不得作为本轮证据。"
+            instruction += "本轮仅限指定资料。若资料未给出答案，直接说明缺口。若指代不清，请用户补充问题。"
         for event in self.complete(self.prompt(instruction, self.selected), 3800):
             text = event["text"]
             self.check_time()
@@ -258,10 +304,10 @@ class ResearchRun:
         valid = {str(row["id"]) for row in self.selected}
 
         def citation(match):
-            numbers = re.split(r"[,，]\s*", match[1])
+            numbers = re.findall(r"\d+", match[1])
             return "".join(f"[{n}]" if n in valid else "〔来源未核实〕" for n in numbers)
 
-        return re.sub(r"\[(\d+(?:[,，]\s*\d+)*)\]", citation, answer)
+        return re.sub(r"[\[【［]\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*[\]】］]", citation, answer)
 
     def report(self, answer):
         cited = set(re.findall(r"\[(\d{1,6})\]", answer))
