@@ -193,6 +193,12 @@ See [.env.example](.env.example) for configuration variables and [Feishu setup](
 <a id="api-mcp"></a>
 ## Connect AI assistants and workflows
 
+### Workbench chat
+
+Open **AI 对话** in the lower-right corner of an API-backed workbench. Chat can call read-only tools. Research searches the local corpus, shows its steps and lets you follow up on numbered sources. It uses the existing admin access policy and a streaming Chat Completions model. Conversations stay in this browser. Static mirrors omit the launcher.
+
+See the [research harness setup and API guide](docs/research-harness.md) (Chinese).
+
 ### REST API
 
 Filter items by topic, channel, region, entity, and time, or retrieve the latest briefing:
