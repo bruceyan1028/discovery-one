@@ -20,6 +20,7 @@ import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
+import { ResearchPanel } from "./ResearchPanel";
 import { Sidebar } from "./Sidebar";
 import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
@@ -161,6 +162,7 @@ export function DiscoveryOneApp() {
   };
 
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
+  const current = board === "ch" || board === "ov" ? arts?.find(a => a.id === sel) : undefined;
   const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
   const platEff = CATS.some((c) => c.id === platformId) ? platformId : CATS[0].id;
@@ -310,6 +312,7 @@ export function DiscoveryOneApp() {
           <BoardPlaceholder id={board} />
         )}
       </Suspense>
+      <ResearchPanel current={current && { signal_id: current.id, title: current.title }} />
       <Tip />
     </div>
   );

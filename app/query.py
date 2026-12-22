@@ -123,6 +123,7 @@ def search_signals(
     topic: str | None = None,
     entity: str | None = None,
     query: str | None = None,
+    any_terms: list[str] | None = None,
     since: str | int | None = None,
     until: str | int | None = None,
     limit: int = DEFAULT_LIMIT,
@@ -156,6 +157,11 @@ def search_signals(
         where.append("(LOWER(s.title) LIKE ? OR LOWER(s.summary) LIKE ?)")
         needle = f"%{query.strip().lower()}%"
         params.extend([needle, needle])
+    if any_terms:
+        match = "(LOWER(s.title) LIKE ? OR LOWER(s.summary) LIKE ?)"
+        where.append("(" + " OR ".join([match] * len(any_terms)) + ")")
+        for term in any_terms:
+            params.extend([f"%{term.lower()}%"] * 2)
     since_ms = _parse_since(since, settings)
     if since_ms:
         where.append("s.published_at >= ?")
