@@ -296,3 +296,35 @@ def test_embedded_html_retains_charts_between_translated_paragraphs():
     assert [b["t"] for b in body] == ["h", "p", "img", "p", "table", "p", "img"]
     assert [b["text_zh"] for b in body if b["t"] == "p"] == ["第一段。", "第二段。", "最后一段。"]
     assert body[2]["alt"] == "Plot" and body[4]["rows"] == [["42"]]
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_wordpress_attachment_keeps_the_inline_figure_and_its_caption(swapped):
+    root = "https://example.com/wp-content/uploads/2026/12/"
+    inline, saved = root + "result-1500x800-1.jpg", root + "result-1500x800-1-1024x546.jpg"
+    if swapped:
+        inline, saved = saved, inline
+    row = {
+        "rawbody": f'<article><p>Intro.</p><img alt="Result" src="{inline}"><p>End.</p></article>',
+        "cnbody": "导语。\n\n结尾。",
+        "media": {"images": [
+            {"url": saved, "afterText": "End.", "caption": "Figure 1"},
+            {"url": saved + "?page=2", "afterText": "End."},
+            {"url": saved.replace("example.com", "elsewhere.example"), "afterText": "End."},
+        ]},
+    }
+    body = livefeed._view(_item(), row)["blocks"]
+    assert [b["t"] for b in body] == ["h", "p", "img", "p", "img", "img"]
+    assert body[2]["src"] == inline and body[2]["alt"] == "Result" and body[2]["caption"] == "Figure 1"
+    assert [b["text_zh"] for b in body if b["t"] == "p"] == ["导语。", "结尾。"]
+
+
+def test_distinct_non_wordpress_figure_names_remain_separate():
+    url = "https://example.com/figures/plot.jpg"
+    other = url.replace(".jpg", "-800x600.jpg")
+    row = {
+        "rawbody": f'<article><p>Intro.</p><img src="{url}"><p>End.</p></article>',
+        "media": {"images": [{"url": other, "afterText": "End."}]},
+    }
+    body = livefeed._view(_item(), row)["blocks"]
+    assert [b["src"] for b in body if b["t"] == "img"] == [url, other]

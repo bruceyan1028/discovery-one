@@ -4,7 +4,14 @@ from io import BytesIO
 
 import pytest
 
-from scripts.pages_archive import PLATFORMS, can_deploy, preserves_archive, split_feeds, validate
+from scripts.pages_archive import (
+    PLATFORMS,
+    can_deploy,
+    preserve_readers,
+    preserves_archive,
+    split_feeds,
+    validate,
+)
 
 
 @pytest.fixture
@@ -76,3 +83,39 @@ def test_archive_keeps_previous_build_on_unavailable_baseline(snapshot, monkeypa
 
     monkeypatch.setattr("urllib.request.urlopen", unavailable)
     assert not can_deploy(path, url)
+
+
+def test_reader_cache_keeps_only_verified_current_public_articles(snapshot, tmp_path):
+    out = tmp_path / "views"
+    out.mkdir()
+    cache = tmp_path / "state" / "readers.json"
+    full = {"kind": "essay", "readerRev": 5, "toc": [], "blocks": [
+        {"t": "p", "text": "Original", "text_zh": "译文"}, {"t": "img", "src": "https://example.org/chart.png"},
+    ]}
+    summary = {**full, "blocks": [], "note": "仅获取到摘要"}
+
+    def write(rid, view):
+        (out / f"{rid}.json").write_text(json.dumps({"id": rid, "view": view}))
+
+    for card in snapshot["articles"]:
+        card.update(title="A", url="https://example.org/a", published_at="2026-12-22 09:00")
+        write(card["id"], full)
+    write("6", {**full, "readerRev": 4})
+    write("7", {**full, "blocks": [{"t": "img", "src": "https://example.org/cover"}]})
+    assert preserve_readers(snapshot, out, cache) == 0
+    assert len(json.loads(cache.read_bytes())) == 8
+    for card in snapshot["articles"]:
+        write(card["id"], summary)
+    (out / "1.json").unlink()
+    snapshot["articles"][2]["title"] = "New story"
+    snapshot["articles"][3]["url"] += "?p=2"
+    snapshot["articles"][4]["published_at"] = "2026-12-22 09:10"
+    write("5", {**summary, "note": "访问受限"})
+    write("8", {**full, "blocks": [{"t": "p", "text": "Updated"}]})
+    snapshot["articles"][9]["cat"] = "paper"
+    assert preserve_readers(snapshot, out, cache) == 2
+    assert len(json.loads(cache.read_bytes())) == 3
+    for rid in ("0", "1"):
+        assert json.loads((out / f"{rid}.json").read_bytes())["view"] == full
+    assert json.loads((out / "8.json").read_bytes())["view"]["blocks"][0]["text"] == "Updated"
+    assert not json.loads((out / "5.json").read_bytes())["view"]["blocks"]

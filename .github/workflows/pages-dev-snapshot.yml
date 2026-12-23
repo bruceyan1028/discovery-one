@@ -118,7 +118,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import http.client, json, os, pathlib, re, time, urllib.parse, urllib.request
-          from scripts.pages_archive import split_feeds, validate
+          from scripts.pages_archive import current, has_body, preserve_readers, split_feeds, validate
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
@@ -132,46 +132,6 @@ jobs:
 
           def valid_id(rid):
               return isinstance(rid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", rid)
-
-          def current(view):
-              rev = view.get("readerRev")
-              return isinstance(rev, int) and rev >= 5
-
-          def has_body(view):
-              # A cover, generated commentary or a summary must never displace
-              # a saved article. Follow the same section IDs as the live reader.
-              blocks = view.get("blocks")
-              note = str(view.get("note") or "")
-              if view.get("kind") != "essay" or not isinstance(view.get("toc"), list):
-                  return False
-              if any(not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("id", "num", "label"))
-                     for t in view["toc"]):
-                  return False
-              if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
-                  return False
-              if any(word in note for word in ("摘要", "未获取", "受限", "仅有中文", "无法获取")):
-                  return False
-              analysis = False
-              for b in blocks:
-                  kind = b.get("t")
-                  if kind == "h":
-                      if b.get("id") == "analysis":
-                          analysis = True
-                      elif str(b.get("id")).startswith("body-"):
-                          analysis = False
-                      continue
-                  if analysis:
-                      continue
-                  text = b.get("text")
-                  if kind in ("p", "quote", "code", "eq") and isinstance(text, str) and text.strip():
-                      return True
-                  if kind == "list" and isinstance(b.get("items"), list) and b["items"]:
-                      return True
-                  if kind == "table" and any(isinstance(b.get(k), list) and b[k] for k in ("head", "rows")):
-                      return True
-                  if kind == "video" and (b.get("videoId") or b.get("src")):
-                      return True
-              return False
 
           # reader bodies are the bulk of the snapshot; move them beside it so
           # the first paint downloads cards only and each story loads on open
@@ -275,6 +235,10 @@ jobs:
           with ThreadPoolExecutor(max_workers=6) as pool:
               probed = sum(pool.map(probe, ids))
 
+          if not offline and os.environ.get("GITHUB_REPOSITORY") == "bruceyan1028/discovery-one":
+              cache = pathlib.Path.home() / ".cache/discovery-one/pages/reader-views-v1.json"
+              restored = preserve_readers(snapshot, out, cache)
+              print(f"Retained {restored} previously verified public readers")
           feed_count = split_feeds(snapshot, site / "data" / "articles")
           path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           print(

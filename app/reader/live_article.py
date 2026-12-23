@@ -7,6 +7,7 @@ import re
 from collections import Counter
 from dataclasses import replace
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..config import Settings
 from .article_media import safe_url, video_block
@@ -187,6 +188,17 @@ def _image_position(body: list[Block], img: Block) -> int | None:
     return None
 
 
+def _wordpress_original(src: str) -> str:
+    """Match a resized upload to its exact original, retaining host and query."""
+    if "/wp-content/uploads/" not in src:
+        return ""
+    parts = urlsplit(src)
+    if "/wp-content/uploads/" not in parts.path:
+        return ""
+    path = re.sub(r"-\d{2,5}x\d{2,5}(?=\.(?:jpe?g|png|webp|avif|gif)$)", "", parts.path, flags=re.I)
+    return parts._replace(path=path).geturl() if path != parts.path else ""
+
+
 def _attachments(media: Block, body: list[Block], original: list[str]) -> list[Block]:
     """Insert anchored figures in place, returning only the unpositioned attachments."""
     attachments: list[Block] = []
@@ -194,8 +206,20 @@ def _attachments(media: Block, body: list[Block], original: list[str]) -> list[B
     images = media.get("images")
     videos = media.get("videos")
     seen = {_media_key(b) for b in body if b["t"] in {"img", "video"}}
+    inline = {b["src"]: b for b in body if b["t"] == "img"}
+    resized = {parent: b for src, b in inline.items() if (parent := _wordpress_original(src))}
 
     def add(block: Block | None, position: int | None = None) -> None:
+        if block and block["t"] == "img":
+            # Collectors may store src while the article's srcset selects a
+            # larger version. Keep the source figure at its original position.
+            src = block["src"]
+            figure = inline.get(src) or inline.get(_wordpress_original(src)) or resized.get(src)
+            if figure:
+                for field in ("alt", "caption"):
+                    if not figure.get(field) and block.get(field):
+                        figure[field] = block[field]
+                return
         if block and (key := _media_key(block)) not in seen:
             seen.add(key)
             if position is not None:

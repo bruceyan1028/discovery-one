@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,91 @@ def validate(snapshot: dict[str, Any]) -> None:
     for section in ("hot", "top"):
         if any(item.get("id") not in ids for item in snapshot["daily"].get(section, [])):
             raise ValueError("unresolved daily story reference")
+
+
+def current(view: dict[str, Any]) -> bool:
+    rev = view.get("readerRev")
+    return isinstance(rev, int) and rev >= 5
+
+
+def has_body(view: dict[str, Any]) -> bool:
+    # A cover, generated commentary or a summary must never displace
+    # a saved article. Follow the same section IDs as the live reader.
+    blocks = view.get("blocks")
+    note = str(view.get("note") or "")
+    if view.get("kind") != "essay" or not isinstance(view.get("toc"), list):
+        return False
+    if any(not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("id", "num", "label"))
+           for t in view["toc"]):
+        return False
+    if not isinstance(blocks, list) or not all(isinstance(b, dict) for b in blocks):
+        return False
+    if any(word in note for word in ("摘要", "未获取", "受限", "仅有中文", "无法获取")):
+        return False
+    analysis = False
+    for b in blocks:
+        kind = b.get("t")
+        if kind == "h":
+            if b.get("id") == "analysis":
+                analysis = True
+            elif str(b.get("id")).startswith("body-"):
+                analysis = False
+            continue
+        if analysis:
+            continue
+        text = b.get("text")
+        if kind in ("p", "quote", "code", "eq") and isinstance(text, str) and text.strip():
+            return True
+        if kind == "list" and isinstance(b.get("items"), list) and b["items"]:
+            return True
+        if kind == "table" and any(isinstance(b.get(k), list) and b[k] for k in ("head", "rows")):
+            return True
+        if kind == "video" and (b.get("videoId") or b.get("src")):
+            return True
+    return False
+
+def preserve_readers(snapshot: dict[str, Any], views: Path, cache: Path) -> int:
+    """Avoid replacing a published reader with a failed fetch or a summary.
+
+    Store only the current public set, outside the artifact. A reused record
+    ID, a changed headline or a changed publication date starts a new entry.
+    """
+    validate(snapshot)
+    try:
+        previous = json.loads(cache.read_bytes())
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    if not isinstance(previous, dict):
+        previous = {}
+    restored = 0
+    retained = {}
+    for card in snapshot["articles"]:
+        if card["cat"] not in ("article", "wechat") or not str(card.get("url")).startswith(("https://", "http://")):
+            continue
+        identity = [card.get(k) for k in ("id", "cat", "url", "title", "published_at")]
+        if not all(isinstance(s, str) and s.strip() for s in identity):
+            continue
+        key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+        path = views / f"{card['id']}.json"
+        fresh = json.loads(path.read_bytes()) if path.exists() else {}
+        if fresh and fresh.get("id") != card["id"]:
+            raise ValueError("mismatched reader ID")
+        view = fresh.get("view") or {}
+        old = previous.get(key)
+        if (
+            not has_body(view) and isinstance(old, dict) and current(old) and has_body(old)
+            and not any(word in str(view.get("note") or "") for word in ("受限", "付费", "登录"))
+        ):
+            view = old
+            path.write_text(json.dumps({"id": card["id"], "view": view}, ensure_ascii=False), encoding="utf-8")
+            restored += 1
+        if current(view) and has_body(view):
+            retained[key] = view
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=cache.parent, delete=False) as tmp:
+        json.dump(retained, tmp, ensure_ascii=False, separators=(",", ":"))
+    Path(tmp.name).replace(cache)
+    return restored
 
 
 def split_feeds(snapshot: dict[str, Any], destination: Path) -> int:
