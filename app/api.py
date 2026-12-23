@@ -763,12 +763,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             )
         raise HTTPException(status_code=404, detail=f"{name} not found")
 
+    from .livefeed import ChannelArchive
+
+    channel_archive = ChannelArchive()
     live_cache: dict[str, dict[str, Any]] = {}
     snapshot_lock = Lock()
 
     @app.get("/data/discovery-one.json")
     @app.get("/app/data/discovery-one.json")
-    def snapshot_data(static: bool = False) -> Response:
+    def snapshot_data(request: Request, static: bool = False) -> Response:
         """The workbench snapshot, with the collection's newest records merged in.
 
         The baked file freezes at image build time; where the collection
@@ -796,18 +799,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                         base = from_json(baked.read_bytes())
                     except (OSError, ValueError):
                         base = None
-                    merged = merge_snapshot(base, static=static, settings=settings)
+                    merged = merge_snapshot(base, static=static, settings=settings, archive=channel_archive)
                     if merged is not None:
                         entry["data"] = to_json(merged)
+                        entry["etag"] = '"' + hashlib.sha256(entry["data"]).hexdigest() + '"'
                     entry["at"] = time.time()
             finally:
                 snapshot_lock.release()
         if entry["data"]:
-            return Response(
-                content=entry["data"],
-                media_type="application/json",
-                headers={"Cache-Control": f"public, max-age={ttl}"},
-            )
+            headers = {"Cache-Control": "public, no-cache", "ETag": entry["etag"]}
+            if request.headers.get("if-none-match") == entry["etag"]:
+                return Response(status_code=304, headers=headers)
+            return Response(content=entry["data"], media_type="application/json", headers=headers)
         return serve_data("discovery-one")
 
     @app.get("/data/live-view/{record_id}")

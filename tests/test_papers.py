@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import json
-import time
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app import papers
 from app.db import init_database
@@ -120,7 +121,9 @@ def _insert_arxiv(db, signal_id: str, ident: str, title: str, published: int) ->
 def test_per_day_cap_keeps_the_best_preprints(tmp_path, monkeypatch):
     settings = make_settings(tmp_path, arxiv_max_per_day=1)
     db = init_database(settings)
-    now = int(time.time() * 1000)
+    # Keep both publications on one local day even when CI runs just after midnight.
+    yesterday = datetime.now(ZoneInfo(settings.tz)) - timedelta(days=1)
+    now = int(yesterday.replace(hour=12).timestamp() * 1000)
     _insert_arxiv(db, "s1", "2501.00001", "A state-of-the-art benchmark for agents", now - 3600000)
     _insert_arxiv(db, "s2", "2501.00002", "A weaker benchmark note for agents", now - 7200000)
 

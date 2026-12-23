@@ -15,6 +15,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from . import assets
+from .board_profiles import product_detail
 from .boards import (
     BOARD_KINDS,
     MAX_UPSTREAM_BYTES,
@@ -199,6 +200,74 @@ def _public_asset(src: str, local: Callable[[str], str]) -> str:
     return ""
 
 
+def _product_detail(product: dict[str, Any], local: Callable[[str], str]) -> dict[str, Any]:
+    """Project only the public parts of a release and its source cards.
+
+    Keep collector diagnostics, accounts, raw reviews and unrelated fields out
+    of both /data and the Pages export. Galleries use the same allowlist as marks.
+    """
+    from .boards import _asset_image
+
+    def strings(row, fields):
+        return {name: row[name].strip()[:600] for name in fields
+                if isinstance(row.get(name), str) and row[name].strip()}
+
+    def texts(rows):
+        return [x.strip()[:180] for x in rows[:8] if isinstance(x, str) and x.strip()] if isinstance(rows, list) else []
+
+    result = strings(product, ("publishedAt", "region", "releaseStatus"))
+    edition = product_detail(product)
+    if edition.get("useCase"):
+        result["useCase"] = edition["useCase"]
+    launch = product["productHunt"] if isinstance(product.get("productHunt"), dict) else {}
+    result.update(strings(launch, ("tagline",)))
+    sources, gallery = [], []
+    for source in product.get("sources") or []:
+        if not isinstance(source, dict):
+            continue
+        public = strings(source, (
+            "name", "typeLabel", "note", "headline", "excerpt", "stock", "shipping",
+            "price", "verifiedAt", "verificationStatus", "version", "refreshedAt",
+        ))
+        if isinstance(source.get("url"), str) and source["url"].startswith(("https://", "http://")):
+            public["url"] = source["url"]
+        if facts := texts(source.get("facts")):
+            public["facts"] = facts
+        for key, fields in (("specs", ("label", "value")), ("highlights", ("title", "body"))):
+            if isinstance(source.get(key), list):
+                public[key] = [strings(row, fields) for row in source[key][:6] if isinstance(row, dict)]
+        for key in ("rating", "reviews", "points", "comments"):
+            if type(source.get(key)) in (int, float) and 0 <= source[key] <= 1_000_000_000:
+                public[key] = source[key]
+        if public:
+            sources.append(public)
+        if isinstance(source.get("gallery"), list):
+            gallery.extend(source["gallery"][:8])
+    if sources:
+        result["sources"] = sources
+    if isinstance(launch.get("gallery"), list):
+        gallery = launch["gallery"][:8] + gallery
+    images = [local(name) for name in edition.get("images", []) if name in media_files()]
+    if images:
+        result["gallery"] = images
+        return result
+    for image in gallery:
+        link = image.get("url") if isinstance(image, dict) else image
+        if not isinstance(link, str) or not link.startswith("https://") or len(link) > 2000:
+            continue
+        try:
+            src = _public_asset(_asset_image(link), local)
+        except ValueError:
+            continue
+        if src and src not in images:
+            images.append(src)
+        if len(images) == 6:
+            break
+    if images:
+        result["gallery"] = images
+    return result
+
+
 def public_board(
     kind: str,
     payload: dict[str, Any],
@@ -225,7 +294,12 @@ def public_board(
         return out
 
     board = decorate_board(kind, payload, settings)
-    return {k: clean(board[k]) for k in (*PUBLIC_KEYS[kind], "generatedAt") if k in board}
+    result = {k: clean(board[k]) for k in (*PUBLIC_KEYS[kind], "generatedAt") if k in board}
+    if kind in {"software", "hardware"}:
+        for index, product in enumerate(board.get("products") or []):
+            if isinstance(product, dict):
+                result["products"][index].update(_product_detail(product, local))
+    return result
 
 
 class BoardFeed:

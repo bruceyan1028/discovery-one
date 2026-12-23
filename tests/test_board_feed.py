@@ -236,3 +236,19 @@ def test_partial_quote_and_trend_refresh_preserves_timestamps(monkeypatch):
     assert resumed[0]["price"] == 103 and resumed[1]["points"] == [1, 2, 6]
     assert all("quote_snapshot_at" not in row and "trend_snapshot_at" not in row for row in resumed)
     assert "quote_snapshot_at" not in first["stocks"][0]
+
+
+def test_product_detail_exposes_specs_and_evidence_but_excludes_untrusted_media_and_raw_reviews(settings):
+    src = {"url": "https://example.org/item", "name": "Store", "price": "€20", "headline": "Audio",
+           "excerpt": "Audio guide", "highlights": [{"title": "Voice", "body": "Noise filter", "debug": "secret"}],
+           "specs": [{"label": "Weight", "value": "24 g"}], "facts": ["Release"],
+           "gallery": [{"url": "https://evil.invalid/x"}, {"url": "https://cdn.shopify.com/img/a.jpg"}],
+           "customerReviews": ["secret"], "verificationNote": "secret"}
+    product = {"name": "Test", "region": "EU", "sources": [src],
+               "productHunt": {"tagline": "An audio player", "debug": "secret"}}
+    row = board_feed.public_board("hardware", {"products": [product]}, settings)["products"][0]
+    assert row["tagline"] == "An audio player" and row["region"] == "EU"
+    assert row["gallery"] == ["https://cdn.shopify.com/img/a.jpg"]
+    assert row["sources"][0]["specs"][0]["value"] == "24 g"
+    assert row["sources"][0]["highlights"][0]["body"] == "Noise filter"
+    assert "secret" not in json.dumps(row)

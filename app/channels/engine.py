@@ -238,9 +238,9 @@ def recompute_channels(db: Database, *, limit: int | None = None) -> dict[str, A
     channels = load_channels(db, active_only=False)
     sql = "SELECT signal_id, source_id, title, summary, content_type, topics, entities, regions FROM signals"
     params: tuple[Any, ...] = ()
-    if limit:
-        sql += " ORDER BY published_at DESC LIMIT ?"
-        params = (limit,)
+    if limit is not None:
+        sql += " ORDER BY published_at DESC, signal_id ASC LIMIT ?"
+        params = (max(0, limit),)
     signals = db.query(sql, params)
     tiers = {row["source_id"]: row["tier"] for row in db.query("SELECT source_id, tier FROM sources")}
     for signal in signals:
@@ -271,12 +271,30 @@ def recompute_channels(db: Database, *, limit: int | None = None) -> dict[str, A
             count += 1
         per_channel[channel["channel_id"]] = count
 
-    db.execute("DELETE FROM channel_entries")
-    if rows:
-        db.executemany(
-            "INSERT INTO channel_entries (channel_id, signal_id, matched_via, matched_at) VALUES (?, ?, ?, ?)",
-            rows,
-        )
+    # A snapshot reader must see either the previous complete archive or the
+    # new one. A limited pass owns only the signal IDs it actually evaluated.
+    with db.connect() as conn:
+        cursor = conn.cursor()
+        mark = "?" if db.backend == "sqlite" else "%s"
+        try:
+            cursor.execute("BEGIN")
+            if limit is None:
+                cursor.execute("DELETE FROM channel_entries")
+            elif signals:
+                cursor.executemany(f"DELETE FROM channel_entries WHERE signal_id={mark}",
+                                   [(s["signal_id"],) for s in signals])
+            if rows:
+                placeholders = ", ".join([mark] * 4)
+                cursor.executemany(
+                    "INSERT INTO channel_entries (channel_id, signal_id, matched_via, matched_at) "
+                    f"VALUES ({placeholders})", rows,
+                )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            cursor.close()
     log.info("channel recompute: %s channels, %s memberships", len(channels), len(rows))
     return {
         "channels": len(channels),

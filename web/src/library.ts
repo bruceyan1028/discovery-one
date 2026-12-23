@@ -27,6 +27,16 @@ export const registerViews = (items: { id: string; view?: unknown }[]) => {
   for (const item of items) if (item.view) views.set(item.id, item.view as ReaderView);
 };
 
+/** Preserve fetched reader details and cooldowns during a background feed refresh. */
+export function refreshViews(items: { id: string; view?: unknown }[]) {
+  const retained = new Set(items.map((a) => a.id));
+  for (const id of views.keys()) if (!retained.has(id)) views.delete(id);
+  for (const id of checkedAt.keys()) if (!retained.has(id)) checkedAt.delete(id);
+  for (const item of items) {
+    if (item.view && !views.has(item.id)) views.set(item.id, item.view as ReaderView);
+  }
+}
+
 export const liveView = (id: string) => views.get(id);
 
 const textLength = (text: string) => typeof text === "string" ? text.trim().length : 0;

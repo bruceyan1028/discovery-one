@@ -79,10 +79,11 @@ test("failed polls retain the last good result and allow a later update", () => 
 test("logos and prices follow ticker symbols across old, unordered and incomplete payloads", () => {
   const row = (code, price) => ({ code, price, name: "old name", pct: 1, logo: "", points: [1, 2, 3] });
   const result = normalizeMarket("us", { stocks: [row("usAVGO", 400), row("usANT", 200), row("usNVDA", 100)] });
-  assert.deepEqual(result.stocks.map((s) => [s.name, s.price]), [["英伟达", 100], ["Anthropic", 200]]);
+  assert.deepEqual(result.stocks.map((s) => [s.name, s.price]), [["NVIDIA", 100], ["Anthropic", 200]]);
   assert.equal(result.stocks[1].logo, "logos/anthropic.svg");
   assert.throws(() => normalizeMarket("cn", { stocks: [row("sh688111", 60)] }));
   assert.equal(normalizeMarket("cn", { stocks: [row("sh688836", 30)] }).stocks[0].name, "宇树科技");
+  assert.ok(TENCENT_SYMBOLS.us.every(({ name }) => /^[a-zA-Z .&-]+$/.test(name)));
   const all = Object.values(TENCENT_SYMBOLS).flat();
   assert.equal(new Set(all.map((s) => s.code)).size, 24);
   assert.ok(all.every((s) => s.logo.startsWith("logos/")));

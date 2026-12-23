@@ -274,28 +274,35 @@ def _article(
 
 
 def _channels(
-    db: Database, settings: Settings, now: int, visible_ids: set[str]
+    db: Database, now: int, since: int, sources: dict[str, dict[str, Any]], dedicated: dict[str, list[str]]
 ) -> list[dict[str, Any]]:
+    # Every entry in a recompute has the same matched_at. Use the story's
+    # publication time and select each channel before applying platform limits.
     entries = db.query(
-        "SELECT channel_id, signal_id FROM channel_entries ORDER BY matched_at DESC"
+        "SELECT ce.channel_id, s.signal_id, s.source_id, s.content_type, s.relevance, s.published_at "
+        "FROM channel_entries ce JOIN signals s ON s.signal_id=ce.signal_id "
+        "WHERE s.published_at >= ? ORDER BY s.published_at DESC, s.signal_id ASC", (since,),
     )
     by_channel: dict[str, list[str]] = {}
-    for row in entries:
-        # only point at stories the snapshot actually carries: an id the app
-        # cannot resolve renders as a blank row and inflates the sidebar count
-        if row["signal_id"] not in visible_ids:
-            continue
-        bucket = by_channel.setdefault(row["channel_id"], [])
-        if len(bucket) < 200:
-            bucket.append(row["signal_id"])
+    weekly: dict[str, int] = {}
     week = now - 7 * 86400000
-    weekly_rows = db.query(
-        "SELECT ce.channel_id, COUNT(*) AS n FROM channel_entries ce "
-        "JOIN signals s ON s.signal_id = ce.signal_id WHERE s.published_at >= ? "
-        "GROUP BY ce.channel_id",
-        (week,),
-    )
-    weekly = {row["channel_id"]: int(row["n"]) for row in weekly_rows}
+    for row in entries:
+        cid = row["channel_id"]
+        bucket = by_channel.setdefault(cid, [])
+        if len(bucket) >= 200:
+            continue
+        owners = dedicated.get(row["source_id"])
+        if owners:
+            if cid not in owners:
+                continue
+        else:
+            cat = _cat_for(sources.get(row["source_id"], {}), row.get("content_type") or "article")
+            floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
+            if float(row.get("relevance") or 0) < floor:
+                continue
+        bucket.append(row["signal_id"])
+        if row["published_at"] >= week:
+            weekly[cid] = weekly.get(cid, 0) + 1
     out = []
     for channel in list_channels(db):
         cid = channel["channel_id"]
@@ -376,7 +383,7 @@ def _daily(
     # gate is not on the board, and rendering it would fall back to the first
     # article (the "duplicate hot rows" bug). Only keep entries we can resolve,
     # and never promote a channel-only (dedicated) source into the daily feed.
-    ids = {article["id"] for article in articles if not article.get("dedicated")}
+    ids = {article["id"] for article in articles if not article.get("dedicated") and not article.get("channelOnly")}
     hot = [item for item in payload.get("hot") or [] if item.get("id") in ids]
     # the brief stores name/mark/tone pills; attach each source's avatar at read time
     top = [item for item in payload.get("top") or [] if item.get("id") in ids]
@@ -392,7 +399,7 @@ def _daily(
         "keywords": payload.get("keywords") or [],
         "top": top,
         "stocks": payload.get("stocks") or [],
-        "today_count": sum(1 for a in articles if a["age"] <= 24 and not a.get("dedicated")),
+        "today_count": sum(1 for a in articles if a["age"] <= 24 and not a.get("dedicated") and not a.get("channelOnly")),
     }
 
 
@@ -442,9 +449,7 @@ def build_snapshot(
     since = now - days * 86400000
     manifest = skill_manifest()
     rows = db.query(
-        "SELECT s.*, src.name AS src_name, src.type AS src_type, "
-        "src.tier AS src_tier, src.config AS src_config "
-        "FROM signals s LEFT JOIN sources src ON src.source_id = s.source_id "
+        "SELECT s.* FROM signals s "
         "WHERE s.published_at >= ? ORDER BY s.published_at / 60000 DESC, "
         "COALESCE(s.score, 0) DESC, s.signal_id ASC LIMIT ?",
         (since, per_cat * len(CATS) * 3),
@@ -453,24 +458,34 @@ def build_snapshot(
     from .channels import dedicated_source_map
 
     dedicated = dedicated_source_map(db)
+    channels = _channels(db, now, since, sources, dedicated)
     articles: list[dict[str, Any]] = []
     seen: dict[str, int] = {cat: 0 for cat, _ in CATS}
     for row in rows:
-        source = sources.get(row["source_id"])
-        if not source:
-            source = {"source_id": row["source_id"], "name": row.get("src_name") or ""}
+        source = sources.get(row["source_id"], {})
         cat = _cat_for(source, row.get("content_type") or "article")
-        channel_ids = dedicated.get(row["source_id"], [])
-        # the relevance gate: general news from mixed feeds never reaches the
-        # board; papers use their own, stricter quality floor. Dedicated
-        # sources bypass it — they belong to a channel, whose own rules decide.
+        # Dedicated sources never consume a platform slot. They are included
+        # below only when their channel accepted them, including exclusion rules.
         floor = PAPER_FLOOR if cat == "paper" else RELEVANCE_FLOOR
-        if not channel_ids and float(row.get("relevance") or 0) < floor:
+        if dedicated.get(row["source_id"]) or float(row.get("relevance") or 0) < floor:
             continue
         if seen.get(cat, 0) >= per_cat:
             continue
         seen[cat] = seen.get(cat, 0) + 1
-        articles.append(_article(row, source, cat, settings, now, channel_ids))
+        articles.append(_article(row, source, cat, settings, now))
+
+    # Don't lose a low-volume channel behind a busy platform's page limit.
+    # Fetch only the missing bodies, using bounded batches on both databases.
+    archived = {rid for channel in channels for rid in channel["items"]}
+    missing = sorted(archived.difference(a["id"] for a in articles))
+    for pos in range(0, len(missing), 200):
+        batch = missing[pos:pos + 200]
+        marks = ",".join("?" for _ in batch)
+        for row in db.query(f"SELECT * FROM signals WHERE signal_id IN ({marks})", batch):
+            source = sources.get(row["source_id"], {})
+            cat = _cat_for(source, row.get("content_type") or "article")
+            card = _article(row, source, cat, settings, now, dedicated.get(row["source_id"]))
+            articles.append({**card, "channelOnly": True})
 
     # note images are baked next to the app so a static mirror can serve them
     from .reader.media import cache_note_media
@@ -488,7 +503,7 @@ def build_snapshot(
             "channels": len(db.query("SELECT channel_id FROM channels")),
         },
         "articles": articles,
-        "channels": _channels(db, settings, now, {a["id"] for a in articles}),
+        "channels": channels,
         "sources": _source_groups(db, settings, now),
         "daily": _daily(db, settings, articles, now),
         "delivery": _delivery(db, settings),

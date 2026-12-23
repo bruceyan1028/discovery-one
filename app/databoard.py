@@ -21,6 +21,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
+from .board_profiles import translate_public
 from .config import Settings
 from .util import load_json
 
@@ -220,10 +221,38 @@ def fetch_github() -> dict[str, Any]:
             section["error"] = str(exc)
         board["periods"].append(section)
     if any(section["rows"] for section in board["periods"]):
+        translate_public("github", (r for p in board["periods"] for r in p["rows"]))
         board["updatedAt"] = now_iso()
     else:
         board["error"] = "GitHub Trending 时间榜均不可用"
     return board
+
+
+def _hf_fields(kind: str) -> list[str]:
+    fields = ["author", "createdAt", "likes", "trendingScore"]
+    if kind == "spaces":
+        return fields + ["cardData"]
+    return fields + ["downloads", "pipeline_tag" if kind == "models" else "tags"]
+
+
+def _hf_intro(kind: str, item: dict[str, Any]) -> dict[str, str]:
+    """The Hub exposes different metadata for each resource type."""
+    if kind == "spaces":
+        card = item.get("cardData")
+        if isinstance(card, dict) and isinstance(card.get("short_description"), str):
+            return {"description": card["short_description"][:300]}
+    if kind == "models" and item.get("pipeline_tag"):
+        task = str(item["pipeline_tag"])[:100]
+        return {"task": task, "description": f"A model for {task.replace('-', ' ')}."}
+    if kind == "datasets":
+        tags = [tag for tag in item.get("tags") or [] if isinstance(tag, str)]
+        types = [t.split(":", 1)[1] for t in tags if t.startswith("modality:")][:4]
+        formats = [t.split(":", 1)[1] for t in tags if t.startswith("format:")][:3]
+        if types or formats:
+            label = ", ".join(types) or "Hugging Face"
+            fmt = " in " + ", ".join(formats) + " format" if formats else ""
+            return {"description": f"A {label} dataset{fmt}."}
+    return {}
 
 
 def fetch_hf_new() -> dict[str, Any]:
@@ -239,10 +268,9 @@ def fetch_hf_new() -> dict[str, Any]:
     for kind, label, path in kinds:
         section: dict[str, Any] = {"key": kind, "label": label, "periods": [], "error": ""}
         try:
-            expand = ["author", "createdAt", "likes", "trendingScore"] + (["downloads"] if kind != "spaces" else [])
             data = _get_json(
                 f"https://huggingface.co/api/{path}",
-                params={"sort": "createdAt", "direction": "-1", "limit": 100, "expand[]": expand},
+                params={"sort": "createdAt", "direction": "-1", "limit": 100, "expand[]": _hf_fields(kind)},
             )
             if not isinstance(data, list):
                 raise ValueError("HF API 未返回列表")
@@ -264,6 +292,7 @@ def fetch_hf_new() -> dict[str, Any]:
                     prefix = "" if kind == "models" else f"/{path}"
                     rows.append(
                         {
+                            **_hf_intro(kind, item),
                             "repo": repo,
                             "name": repo.split("/")[-1],
                             "owner": owner,
@@ -276,6 +305,7 @@ def fetch_hf_new() -> dict[str, Any]:
                     )
                 rows.sort(key=lambda row: (row["trending"] or 0, row["likes"] or 0), reverse=True)
                 section["periods"].append({"key": key, "name": name, "items": rows[:10]})
+            translate_public(kind, (r for p in section["periods"] for r in p["items"]))
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
             section["error"] = str(exc)
         board["periods"].append(section)
@@ -296,18 +326,13 @@ def fetch_hf_trending(limit: int = 12, kind: str = "models") -> dict[str, Any]:
         "error": "",
     }
     try:
-        fields = ["author", "likes", "trendingScore", "createdAt"]
-        if kind != "spaces":
-            fields.append("downloads")
-        if kind == "models":
-            fields.append("pipeline_tag")
         data = _get_json(
             f"https://huggingface.co/api/{kind}",
             params={
                 "sort": "trendingScore",
                 "direction": "-1",
                 "limit": limit,
-                "expand[]": fields,
+                "expand[]": _hf_fields(kind),
             },
         )
         for item in data if isinstance(data, list) else []:
@@ -316,6 +341,7 @@ def fetch_hf_trending(limit: int = 12, kind: str = "models") -> dict[str, Any]:
                 continue
             board["rows"].append(
                 {
+                    **_hf_intro(kind, item),
                     "name": repo.split("/")[-1],
                     "modelId": repo,
                     "repo": repo,
@@ -329,6 +355,7 @@ def fetch_hf_trending(limit: int = 12, kind: str = "models") -> dict[str, Any]:
                 }
             )
         if board["rows"]:
+            translate_public(kind, board["rows"])
             board["updatedAt"] = now_iso()
         else:
             raise ValueError("HF 未返回模型")
@@ -404,7 +431,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             if not re.search(r"\bAI\b|robot|chip|semiconductor|intelligence|model", name, re.I):
                 continue
             detail_url = "https://recentfunding.com" + company["href"]
-            date, logo = "", ""
+            date, logo, description = "", "", ""
             try:
                 page = BeautifulSoup(
                     _get(detail_url, headers={"User-Agent": "Discovery-One/1.0"}).decode("utf-8", "replace"),
@@ -414,8 +441,12 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                 date = date_tag["datetime"][:10] if date_tag else ""
                 for tag in page.select('script[type="application/ld+json"]'):
                     text = tag.string or ""
-                    if '"@type":"Organization"' in text:
-                        logo = str(json.loads(text).get("logo") or "")
+                    if "Organization" in text:
+                        info = json.loads(text)
+                        if not isinstance(info, dict) or info.get("@type") != "Organization":
+                            continue
+                        logo = str(info.get("logo") or "")
+                        description = str(info.get("description") or "")[:360]
                         break
             except (urllib.error.URLError, TimeoutError, OSError, ValueError):
                 pass
@@ -433,6 +464,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                     "url": amount["href"],
                     "logoUrl": logo,
                     "profileUrl": detail_url,
+                    "description": description,
                 }
             )
             if len(rows) >= limit:
@@ -442,6 +474,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             # explicit sector, date, amount and a source link on each row.
             rows = parse_funding_roundup(_get(FUNDING_ROUNDUP).decode("utf-8", "replace"))[:limit]
             board["sourceUrl"] = FUNDING_ROUNDUP
+        translate_public("funding", rows)
         board["items"] = rows
         board["updatedAt"] = now_iso() if rows else ""
         if not rows:

@@ -270,3 +270,20 @@ def test_daily_payload_skips_dedicated_stories(seeded_db, settings):
     data = build_snapshot(seeded_db, settings)
     assert [item["id"] for item in data["daily"]["hot"]] == [general_id]
     assert [item["id"] for item in data["daily"]["top"]] == [general_id]
+
+
+def test_archived_stories_survive_platform_limits_in_publication_order(seeded_db, settings):
+    # A recompute gives every match the same timestamp. Deliberately reverse
+    # ingestion order to ensure it cannot determine which stories are visible.
+    seeded_db.execute("UPDATE channel_entries SET matched_at=1")
+    full = build_snapshot(seeded_db, settings)
+    narrow = build_snapshot(seeded_db, settings, per_cat=1)
+    assert narrow["channels"] == full["channels"]
+    cards = {row["id"]: row for row in narrow["articles"]}
+    assert any(row.get("channelOnly") for row in cards.values())
+    for channel in narrow["channels"]:
+        stamps = [cards[rid]["published_at"] for rid in channel["items"]]
+        assert stamps == sorted(stamps, reverse=True)
+        assert channel["weekly"] <= len(stamps)
+    for item in narrow["daily"]["top"] + narrow["daily"]["hot"]:
+        assert not cards[item["id"]].get("channelOnly")

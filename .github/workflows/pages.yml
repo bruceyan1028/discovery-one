@@ -29,7 +29,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-collection
   cancel-in-progress: true
 
 jobs:
@@ -38,6 +38,7 @@ jobs:
     # and source endpoints; the Mac must be awake for a run to start
     runs-on: [self-hosted, macOS, ARM64, discovery-one]
     env:
+      PYTHON: python3.13
       DEMO_MODE: "0"
       TZ: Asia/Shanghai
       SOURCES_FILE: seeds/sources.full.json
@@ -63,7 +64,22 @@ jobs:
       JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
       X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+    outputs:
+      publish: ${{ steps.archive.outputs.publish }}
     steps:
+      - name: Use the runner's local network configuration for GitHub
+        run: |
+          python3 - <<'PY'
+          import os, urllib.parse, urllib.request
+          value = urllib.request.getproxies().get("https", "")
+          proxy = urllib.parse.urlsplit(value)
+          if (proxy.scheme in {"http", "https"} and proxy.hostname in {"localhost", "127.0.0.1", "::1"}
+                  and proxy.port and not proxy.username and not proxy.password):
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print("GIT_CONFIG_COUNT=1", file=env)
+                  print("GIT_CONFIG_KEY_0=http.https://github.com.proxy", file=env)
+                  print(f"GIT_CONFIG_VALUE_0={proxy.scheme}://{proxy.netloc}", file=env)
+          PY
       - uses: actions/checkout@v7
       - name: Toolchain
         # this runner is the maintainer's Mac; use the Homebrew toolchain
@@ -91,13 +107,31 @@ jobs:
           cp -R web/dist/. site/app/
       - name: Run one pipeline cycle
         run: .venv/bin/python -m app.cli run
+      - name: Keep the rolling mirror when a fresh collection has less history
+        id: archive
+        run: |
+          publish=true
+          if [[ "$GITHUB_REPOSITORY" == "bruceyan1028/discovery-one" && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
+            publish=$(python3.13 scripts/pages_archive.py site/app/data/discovery-one.json \
+              "https://bruceyan1028.github.io/discovery-one/data/discovery-one.json")
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          if [[ "$publish" == false ]]; then
+            echo "Keeping the rolling channel archive. The independent collection completed." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/configure-pages@v6
+        if: steps.archive.outputs.publish == 'true'
       - uses: actions/upload-pages-artifact@v5
+        if: steps.archive.outputs.publish == 'true'
         with:
           path: site/app
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'true'
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment:
       name: github-pages

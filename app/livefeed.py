@@ -217,11 +217,11 @@ def _seed_dedicated_rules() -> tuple[dict[str, list[str]], dict[str, dict[str, A
             for mount in raw.get("dedicated_sources") or []
             if isinstance(mount, dict) and mount.get("source_id")
         ]
-        if not channel_id or not mounts:
+        if not channel_id:
             continue
         rules = []
         for rule in raw.get("rules") or []:
-            if not isinstance(rule, dict):
+            if not isinstance(rule, dict) or rule.get("enabled") is False:
                 continue
             rules.append(
                 {
@@ -451,6 +451,7 @@ CONTENT_TYPES = {"paper": "paper", "video": "video", "podcast": "podcast"}
 TOPICS_EXPR = _raw('$."主题"')
 LINK_EXPR = _expr('$."链接"."link"')
 MEDIA_EXPR = _raw('$."媒体资源"')
+PUBLIC_SCOPE = "scope_type='public' AND owner_user_id=''"
 
 COLS = ", ".join(
     [
@@ -505,6 +506,8 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
     topics = _json(row.get("topics"), [])
     published = _num(row.get("published"))
     updated = row.get("updated_at")
+    if isinstance(updated, datetime) and updated.tzinfo is None:
+        updated = updated.replace(tzinfo=CN_TZ)
     updated_ms = int(updated.timestamp() * 1000) if isinstance(updated, datetime) else 0
     return {
         "id": str(row.get("record_id") or ""),
@@ -534,8 +537,8 @@ def _card_rows(cur):
 
 def _fetch(cur, start: datetime, end: datetime) -> list[dict[str, Any]]:
     cur.execute(
-        f"SELECT {COLS} FROM records WHERE table_key='条目表' "
-        "AND updated_at >= %s AND updated_at < %s LIMIT 5000",
+        f"SELECT {COLS} FROM records WHERE table_key='条目表' AND {PUBLIC_SCOPE} "
+        "AND updated_at >= %s AND updated_at < %s ORDER BY updated_at DESC LIMIT 5000",
         (start, end),
     )
     items = []
@@ -550,7 +553,7 @@ def _fetch_ids(cur, ids: list[str]) -> list[dict[str, Any]]:
     """Records the brief references that were updated on another day."""
     marks = ", ".join(["%s"] * len(ids))
     cur.execute(
-        f"SELECT {COLS} FROM records WHERE table_key='条目表' AND record_id IN ({marks}) LIMIT 200",
+        f"SELECT {COLS} FROM records WHERE table_key='条目表' AND {PUBLIC_SCOPE} AND record_id IN ({marks}) LIMIT 200",
         tuple(ids),
     )
     items = []
@@ -746,7 +749,7 @@ def _terms(rows: list[dict[str, Any]]) -> Counter:
 
 def _brief(cur, day: str) -> dict[str, Any] | None:
     cur.execute(
-        "SELECT fields FROM records WHERE table_key='每日简报' "
+        f"SELECT fields FROM records WHERE table_key='每日简报' AND {PUBLIC_SCOPE} "
         "AND JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '$.\"简报ID\"'))=%s LIMIT 1",
         (day,),
     )
@@ -852,7 +855,7 @@ def daily_board(
             if day:
                 chosen = date.fromisoformat(day)
             else:
-                cur.execute("SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表'")
+                cur.execute(f"SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表' AND {PUBLIC_SCOPE}")
                 latest = next(iter(cur.fetchall()), {}).get("m")
                 if latest is None:
                     return None
@@ -1300,7 +1303,7 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
     try:
         with conn.cursor() as cur:
             cur.execute(
-                f"SELECT {VIEW_COLS} FROM records WHERE table_key='条目表' AND record_id=%s LIMIT 1",
+                f"SELECT {VIEW_COLS} FROM records WHERE table_key='条目表' AND {PUBLIC_SCOPE} AND record_id=%s LIMIT 1",
                 (record_id,),
             )
             row = cur.fetchone()
@@ -1361,6 +1364,106 @@ def _article_entry(item: dict[str, Any], now_ms: int, dedicated: list[str] | Non
     }
 
 
+CHANNEL_LIMIT = 200
+ARCHIVE_DAYS = 30
+
+
+@lru_cache(maxsize=1)
+def _channel_taxonomy():
+    from .taxonomy import load_taxonomy
+
+    return load_taxonomy()
+
+
+def _shared_channels(item: dict[str, Any], channels: dict[str, dict[str, Any]]) -> list[str]:
+    """Run the same rules as the worker, including topics, regions and exclusions.
+
+    A shared article can belong to several channels without making its entire
+    source channel-only. Never infer a dedicated mount from this match.
+    """
+    from .channels.engine import match_signal
+    from .taxonomy import tag_text
+
+    title = f"{item.get('title') or ''} {item.get('cn') or item.get('title_zh') or ''}".strip()
+    summary = str(item.get("summary") or item.get("why") or "")
+    tags = tag_text(title, summary, _channel_taxonomy(), max_evidence=0)
+    signal = {
+        "source_id": _source_id_for_item(item) or _seed_source_ids().get(item.get("source", ""), ""),
+        "title": title,
+        "summary": summary,
+        "topics": tags["topics"] + [{"id": key} for key in item.get("tax_topics", [])],
+        "entities": tags["entities"],
+        "regions": ",".join(tags["regions"]),
+        "content_type": item.get("cat", "article"),
+    }
+    return [key for key, channel in channels.items() if channel["rules"] and match_signal(channel, signal)]
+
+
+class ChannelArchive:
+    """Read the rolling archive from the collection, independently of the platform page limit.
+
+    The snapshot lock serializes reads. Keep only public channel cards in memory
+    and overlap the recent window so records never fall between refreshes.
+    """
+
+    def __init__(self) -> None:
+        self.cards: list[dict[str, Any]] = []
+        self.next_check = 0.0
+
+    def read(self, conn, dedicated, channels, days: int) -> list[dict[str, Any]]:
+        now = datetime.now(CN_TZ)
+        if time.monotonic() >= self.next_check:
+            end = now.replace(tzinfo=None) - timedelta(days=days) + timedelta(hours=2)
+            start = now.replace(tzinfo=None) - timedelta(days=ARCHIVE_DAYS)
+            try:
+                with conn.cursor() as cur:
+                    self.cards = self._load(cur, start, end, dedicated, channels)
+                self.next_check = time.monotonic() + 3600
+            except Exception as exc:
+                log.warning("channel history unavailable: %s", type(exc).__name__)
+                self.next_check = time.monotonic() + 120
+        return [{**card, "age": _baked_age(card, now)} for card in self.cards]
+
+    @staticmethod
+    def _load(cur, start, end, dedicated, channels):
+        # Stream metadata, never the article bodies or the full media field.
+        # The old window uses the deterministic AI gate, without starting
+        # thousands of model requests on the first visit after a deploy.
+        cur.execute(
+            f"SELECT {COLS} FROM records WHERE table_key='条目表' AND {PUBLIC_SCOPE} "
+            "AND updated_at >= %s AND updated_at < %s "
+            "ORDER BY updated_at DESC LIMIT 15000",
+            (start, end),
+        )
+        buckets: dict[str, list[dict[str, Any]]] = {}
+        now_ms = int(time.time() * 1000)
+        for row in _card_rows(cur):
+            item = _row(row)
+            if not item or _suppressed_article(item) or not (item["cn"] or item["summary"] or item["why"]):
+                continue
+            mounted = _dedicated_channels(item, dedicated, channels)
+            if mounted is None and not _gate_bands(item)[0]:
+                continue
+            matches = mounted if mounted is not None else _shared_channels(item, channels)
+            if not matches:
+                continue
+            card = _article_entry(item, now_ms, mounted)
+            if card["age"] > ARCHIVE_DAYS * 24:
+                continue
+            card.update(channelOnly=True, channelIds=matches)
+            for cid in matches:
+                bucket = buckets.setdefault(cid, [])
+                bucket.append(card)
+                if len(bucket) > CHANNEL_LIMIT * 2:
+                    bucket.sort(key=lambda c: c["age"])
+                    del bucket[CHANNEL_LIMIT:]
+        saved = {}
+        for bucket in buckets.values():
+            for card in sorted(bucket, key=lambda c: c["age"])[:CHANNEL_LIMIT]:
+                saved[card["id"]] = card
+        return list(saved.values())
+
+
 def live_articles(
     days: int = 3,
     per_cat: int = 90,
@@ -1369,6 +1472,7 @@ def live_articles(
     dedicated: dict[str, list[str]] | None = None,
     channels: dict[str, dict[str, Any]] | None = None,
     settings: Settings | None = None,
+    fail_on_error: bool = False,
 ) -> list[dict[str, Any]]:
     """Snapshot-shaped articles from the newest records, one platform per story.
 
@@ -1416,14 +1520,23 @@ def live_articles(
             if mounted is None and item["id"] not in gated:
                 continue
             cat = item["cat"]
-            if seen_cats[cat] >= per_cat:
+            matches = mounted or _shared_channels(item, channels)
+            overflow = seen_cats[cat] >= per_cat
+            if overflow and not matches:
                 continue
-            seen_cats[cat] += 1
-            articles.append(_article_entry(item, now_ms, mounted))
+            card = _article_entry(item, now_ms, mounted)
+            card["channelIds"] = matches
+            if overflow:
+                card["channelOnly"] = True
+            elif not mounted:
+                seen_cats[cat] += 1
+            articles.append(card)
 
         return articles
     except Exception as exc:  # noqa: BLE001 - the baked snapshot stands
         log.warning("live article query failed: %s", type(exc).__name__)
+        if fail_on_error:
+            raise
         return []
     finally:
         if own:
@@ -1461,55 +1574,44 @@ def _carry_channels(
     baked: list[dict[str, Any]],
     live: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Point each channel feed at the merged cards and add its live stories.
-
-    A channel-only story lives on its channel page. Baked ids whose card the
-    live merge replaced are remapped by URL, and live cards the platform feed
-    hides behind ``dedicated`` are prepended to their channel's item list.
-    """
+    """Reconcile the original archive with current rule matches before taking the newest 200."""
     baked_by_id = {a["id"]: a for a in baked if isinstance(a, dict)}
-    by_id = {a["id"]: a for a in merged if isinstance(a, dict)}
-    live_by_url = {a["url"]: a for a in live if isinstance(a, dict) and a.get("url")}
-    live_ids = {str(article.get("id") or "") for article in live if isinstance(article, dict)}
-    channel_cards: dict[str, list[dict[str, Any]]] = {}
+    by_id = {a["id"]: a for a in merged}
+    live_by_url = {a["url"]: a["id"] for a in live if a.get("url")}
+    active = {a["id"] for a in live if "channelIds" in a}
+    memberships: dict[str, list[str]] = {}
     for article in merged:
-        for channel_id in article.get("dedicated") or []:
-            channel_cards.setdefault(str(channel_id), []).append(article)
-    out: list[dict[str, Any]] = []
-    for raw_channel in channels:
-        if not isinstance(raw_channel, dict):
+        for cid in article.get("dedicated") or article.get("channelIds") or []:
+            memberships.setdefault(cid, []).append(article["id"])
+    out = []
+    for channel in channels:
+        if not isinstance(channel, dict):
             continue
-        channel = dict(raw_channel)
-        items: list[str] = []
-        seen_items: set[str] = set()
-        for signal_id in channel.get("items") or []:
-            keep = signal_id if signal_id in by_id else None
-            if keep is None and signal_id in baked_by_id:
-                replacement = live_by_url.get(str(baked_by_id[signal_id].get("url") or ""))
-                keep = str(replacement["id"]) if replacement else None
-            owners = by_id[keep].get("dedicated") if keep else None
-            if owners and channel.get("id") not in owners:
+        cid = channel.get("id")
+        ids: dict[str, None] = {}
+        for old_id in channel.get("items") or []:
+            replacement = live_by_url.get(baked_by_id.get(old_id, {}).get("url"))
+            rid = old_id if old_id in by_id else replacement
+            if not rid or rid not in by_id or rid in active:
                 continue
-            if keep and keep not in seen_items:
-                items.append(keep)
-                seen_items.add(keep)
-        added = 0
-        for article in sorted(
-            channel_cards.get(str(channel.get("id") or ""), []),
-            key=lambda a: float(a.get("age") or 0),
-        ):
-            if len(items) >= 200:
-                break
-            signal_id = str(article.get("id") or "")
-            if not signal_id or signal_id in seen_items:
-                continue
-            items.append(signal_id)
-            seen_items.add(signal_id)
-            if signal_id in live_ids and float(article.get("age") or 0) <= 168:
-                added += 1
-        channel["items"] = items
-        channel["weekly"] = int(channel.get("weekly") or 0) + added
-        out.append(channel)
+            owners = by_id[rid].get("dedicated")
+            if not owners or cid in owners:
+                ids[rid] = None
+        ids.update(dict.fromkeys(memberships.get(cid, [])))
+        # Very old exports omit age. Keep those positions stable while sorting
+        # all dated cards, so an unknown date never pushes a new story down.
+        dated = iter(sorted((rid for rid in ids if by_id[rid].get("age") is not None),
+                            key=lambda rid: float(by_id[rid]["age"])))
+        ordered = [next(dated) if by_id[rid].get("age") is not None else rid for rid in ids]
+        visible, seen = [], set()
+        for rid in ordered:
+            url = by_id[rid].get("url") or rid
+            if url not in seen:
+                visible.append(rid)
+                seen.add(url)
+        visible = visible[:CHANNEL_LIMIT]
+        weekly = sum(float(by_id[rid].get("age") or 0) <= 168 for rid in visible)
+        out.append({**channel, "items": visible, "weekly": weekly})
     return out
 
 
@@ -1529,6 +1631,7 @@ def merge_snapshot(
     days: int = 3,
     static: bool = False,
     settings: Settings | None = None,
+    archive: ChannelArchive | None = None,
 ) -> dict[str, Any] | None:
     """The baked workbench snapshot with live records merged into its feeds.
 
@@ -1543,9 +1646,15 @@ def merge_snapshot(
         return None
     dedicated, channel_rules = _dedicated_rules(base)
     try:
-        articles = live_articles(
-            days=days, conn=conn, dedicated=dedicated, channels=channel_rules, settings=settings
-        )
+        try:
+            articles = live_articles(
+                days=days, conn=conn, dedicated=dedicated, channels=channel_rules,
+                settings=settings, fail_on_error=True,
+            )
+        except Exception:
+            # A failed recent query must not publish an older archive as a
+            # successful fresh snapshot. The caller retains its last good copy.
+            return None
         board = daily_board(conn=conn, dedicated=set(dedicated), settings=settings)
         # the brief can cite records older than the feed window; the static
         # mirror needs those rows as articles so the scoreboard can resolve them
@@ -1564,6 +1673,20 @@ def merge_snapshot(
                     if mounted is not None and not mounted:
                         continue
                     articles.append(_article_entry(item, now_ms, mounted))
+        if archive is not None and days < ARCHIVE_DAYS:
+            older = archive.read(conn, dedicated, channel_rules, days)
+            # A baked reader can be the only full copy of a historical story.
+            # Keep it available if its archive card is also in the collection.
+            existing = [a for a in base.get("articles") or [] if isinstance(a, dict) and a.get("view")]
+            seen = {a["id"] for a in articles + existing}
+            urls = {a["url"] for a in articles + existing if a.get("url")}
+            for card in older:
+                if card["id"] in seen or card["url"] in urls or card["age"] > ARCHIVE_DAYS * 24:
+                    continue
+                articles.append(card)
+                seen.add(card["id"])
+                if card["url"]:
+                    urls.add(card["url"])
     finally:
         conn.close()
     if not articles and not (board and board.get("live")):
@@ -1593,7 +1716,6 @@ def merge_snapshot(
     snapshot["generated_at"] = now_iso()
     snapshot["snapshot_date"] = datetime.now(CN_TZ).strftime("%Y-%m-%d")
     counts = dict(snapshot.get("counts") or {})
-    counts["signals"] = len(merged)
     snapshot["counts"] = counts
 
     # a channel-only story lives on its channel page: carry the live cards into
@@ -1601,6 +1723,10 @@ def merge_snapshot(
     snapshot["channels"] = _carry_channels(
         snapshot.get("channels") or [], merged, baked, articles
     )
+
+    archived = {rid for channel in snapshot["channels"] for rid in channel["items"]}
+    snapshot["articles"] = [a for a in merged if not a.get("channelOnly") or a["id"] in archived]
+    counts["signals"] = len(snapshot["articles"])
 
     if board and board.get("live"):
         top = []

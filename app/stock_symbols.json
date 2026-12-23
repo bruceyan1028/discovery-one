@@ -1,12 +1,12 @@
 {
   "us": [
-    {"name": "英伟达", "code": "usNVDA", "secid": "105.NVDA", "logo": "logos/nvidia.svg", "tone": "#76b900"},
+    {"name": "NVIDIA", "code": "usNVDA", "secid": "105.NVDA", "logo": "logos/nvidia.svg", "tone": "#76b900"},
     {"name": "AMD", "code": "usAMD", "secid": "105.AMD", "logo": "logos/amd.svg", "tone": "#ed1c24"},
-    {"name": "微软", "code": "usMSFT", "secid": "105.MSFT", "logo": "logos/microsoft.svg", "tone": "#0078d4"},
-    {"name": "谷歌", "code": "usGOOGL", "secid": "105.GOOGL", "logo": "logos/google.svg", "tone": "#4285f4"},
+    {"name": "Microsoft", "code": "usMSFT", "secid": "105.MSFT", "logo": "logos/microsoft.svg", "tone": "#0078d4"},
+    {"name": "Google", "code": "usGOOGL", "secid": "105.GOOGL", "logo": "logos/google.svg", "tone": "#4285f4"},
     {"name": "Meta", "code": "usMETA", "secid": "105.META", "logo": "logos/meta.svg", "tone": "#0866ff"},
-    {"name": "特斯拉", "code": "usTSLA", "secid": "105.TSLA", "logo": "logos/tesla.svg", "tone": "#e82127"},
-    {"name": "苹果", "code": "usAAPL", "secid": "105.AAPL", "logo": "logos/apple.svg", "tone": "#0f0f10"},
+    {"name": "Tesla", "code": "usTSLA", "secid": "105.TSLA", "logo": "logos/tesla.svg", "tone": "#e82127"},
+    {"name": "Apple", "code": "usAAPL", "secid": "105.AAPL", "logo": "logos/apple.svg", "tone": "#0f0f10"},
     {"name": "Anthropic", "code": "usANT", "secid": "105.ANT", "logo": "logos/anthropic.svg", "tone": "#d97757"}
   ],
   "cn": [

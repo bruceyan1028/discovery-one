@@ -511,3 +511,63 @@ def test_merge_recomputes_baked_ages_from_published_at(monkeypatch):
     assert 29.5 <= ages["baked"] <= 30.5
     # without a publish time the old age is the only information left
     assert ages["unstamped"] == 2.0
+
+
+def test_shared_live_archive_uses_both_titles_and_preserves_exclusions():
+    _, rules = livefeed._seed_dedicated_rules()
+    shared = _item(title="New release", cn="DeepSeek 上线机器人 AI 智能体")
+    matches = livefeed._shared_channels(shared, rules)
+    assert {"deepseek", "agents", "embodied"} <= set(matches)
+    assert livefeed._shared_channels(_item(title="DeepSeek hiring"), rules) == []
+    assert "jensen" in livefeed._shared_channels(_item(title="Jensen Huang on AI"), rules)
+    assert "funding" in livefeed._shared_channels(_item(cn="AI 公司获得新一轮融资"), rules)
+
+
+def test_archive_includes_overflow_without_hiding_shared_platform_records():
+    now = datetime.datetime.now(livefeed.CN_TZ)
+    records = [_record(str(i), "Wire", "wire", "DeepSeek AI release", now,
+                       published=str(int((now.timestamp() - i * 86400) * 1000))) for i in range(4)]
+    cards = livefeed.live_articles(per_cat=1, conn=_Connection(records))
+    assert [c["id"] for c in cards if not c.get("channelOnly")] == ["0"]
+    assert all("deepseek" in c["channelIds"] and not c["dedicated"] for c in cards)
+    channels = [{"id": "deepseek", "items": [], "weekly": 999}]
+    view = livefeed._carry_channels(channels, cards, [], cards)
+    assert view[0]["items"] == ["0", "1", "2", "3"]
+    assert view[0]["weekly"] == 4
+
+
+def test_new_story_displaces_oldest_even_when_archive_is_full():
+    old = [{"id": str(i), "age": 240 + i} for i in range(200)]
+    new = [{"id": "today", "age": 0.5, "url": "https://example.org/now", "channelIds": ["agents"]},
+           {"id": "duplicate", "age": 5, "url": "https://example.org/now", "channelIds": ["agents"]}]
+    previous = [{"id": "agents", "items": [a["id"] for a in old], "weekly": 70}]
+    updated = livefeed._carry_channels(previous, new + old, old, new)[0]
+    assert updated["items"][0] == "today" and updated["items"][-1] == "198"
+    assert updated["weekly"] == 1 and len(updated["items"]) == 200
+    assert livefeed._carry_channels([updated], new + old, old, new)[0] == updated
+
+
+def test_archive_backfills_after_restart_and_survives_temporary_failure(monkeypatch):
+    now = datetime.datetime.now(livefeed.CN_TZ)
+    rows = [_record(str(i), "Wire", "wire", "DeepSeek AI release", now,
+                    published=str(int((now.timestamp() - i * 86400) * 1000))) for i in (4, 20, 32)]
+    rows += [_record("excluded", "Wire", "wire", "DeepSeek hiring for AI", now)]
+    keys, channels = livefeed._seed_dedicated_rules()
+    archive = livefeed.ChannelArchive()
+    result = archive.read(_Connection(rows), keys, channels, 3)
+    assert {r["id"] for r in result} == {"4", "20"}
+    assert all("deepseek" in r["channelIds"] and r["channelOnly"] for r in result)
+    archive.next_check = 0
+    assert archive.read(None, keys, channels, 3) == result
+
+
+def test_failed_recent_read_never_replaces_good_channels_with_only_older_cards(monkeypatch):
+    class Broken(_Connection):
+        def cursor(self):
+            raise OSError("transient failure")
+    monkeypatch.setattr(livefeed, "connect", lambda: Broken([]))
+    archive = livefeed.ChannelArchive()
+    archive.cards = [{"id": "old", "url": "https://example.org/old", "age": 144, "channelIds": ["agents"]}]
+    base = {"channels": [{"id": "agents", "items": ["old"]}], "articles": archive.cards}
+    assert livefeed.merge_snapshot(base, archive=archive) is None
+    assert archive.cards[0]["id"] == "old"

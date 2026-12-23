@@ -143,3 +143,29 @@ def test_dedicated_gate_keeps_only_in_scope_items():
     )
     via = match_signal(channel, policy)
     assert via and via[0]["kind"] == "dedicated"
+
+
+def test_limited_recompute_preserves_archived_memberships_and_rolls_back(seeded_db):
+    import sqlite3
+
+    import pytest
+
+    from app.channels import recompute_channels
+
+    def members():
+        return seeded_db.query("SELECT channel_id, signal_id FROM channel_entries ORDER BY channel_id, signal_id")
+
+    before = members()
+    assert len(before) > 1
+    assert recompute_channels(seeded_db, limit=1)["signals"] == 1
+    assert members() == before
+    assert recompute_channels(seeded_db, limit=0)["signals"] == 0
+    assert members() == before
+
+    seeded_db.execute(
+        "CREATE TRIGGER abort_insert BEFORE INSERT ON channel_entries "
+        "BEGIN SELECT RAISE(ABORT, 'interrupted recompute'); END"
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="interrupted recompute"):
+        recompute_channels(seeded_db)
+    assert members() == before

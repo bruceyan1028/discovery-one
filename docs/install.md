@@ -116,17 +116,21 @@ make export    # 不抓取，只按现有数据库重建工作台快照
 | | 公共展示站（维护者） | 用户自部署（开源使用者） |
 | --- | --- | --- |
 | 运行位置 | GitHub Actions + Pages | 用户自己的机器 / 服务器 |
-| 数据来源 | 每次运行从信源重新采集 | 用户自己的 `data/discovery.db` |
+| 数据来源 | dev 公开快照与独立采集 | 用户自己的 `data/discovery.db` |
 | 密钥位置 | 仓库 Settings → Actions Secrets/Variables | 用户自己的 `.env`（已在 `.gitignore`） |
-| 同步方式 | 推送到 `main` 后自动重新构建发布 | `worker --loop` + `DAILY_CRON` |
+| 同步方式 | 每日同步、推送触发构建、手动发布 | `worker --loop` + `DAILY_CRON` |
 
 ### 公共展示站（维护者视角）
 
-仓库内置 [.github/workflows/pages.yml](../.github/workflows/pages.yml)：
+维护者使用 [pages-dev-snapshot.yml](../.github/workflows/pages-dev-snapshot.yml) 每天在北京时间 11:17 同步 dev 公开页面、看板和频道归档。定时任务最多等待两小时，确认当天的日报已进入公开快照。手动运行可立即同步当前版本。运行机器需在线并能访问 dev。
 
-- `push` 到 `main`（`app/`、`web/`、`seeds/`、`sql/` 等路径变化）会自动重跑管线并发布，代码改完推送即同步，不需要手动操作。
+发布前会核对文章总数、频道条目和日报引用。首屏包含各频道最新几篇文章，其余内容按平台分批加载。同步失败时保留已发布的页面。
+
+[pages.yml](../.github/workflows/pages.yml) 可独立运行采集管线。
+
+- `push` 到 `main`（`app/`、`web/`、`seeds/`、`sql/` 等路径变化）会自动重跑管线。维护者仓库的自动发布还会对比线上版本，文章总数或任一频道条目数缩水、日报日期倒退或核对失败时，保留线上归档。
 - 每天 00:17 UTC（08:17 北京时间）定时重跑一次。
-- `workflow_dispatch` 可手动触发。
+- 手动触发 `pages.yml` 会直接发布独立采集结果，适合首次部署或使用自己的信源。
 
 > 本仓库的 `build` 任务运行在维护者的 self-hosted runner 上（标签
 > `self-hosted, macOS, ARM64, discovery-one`），因为模型与部分信源只在维护者内网可达。

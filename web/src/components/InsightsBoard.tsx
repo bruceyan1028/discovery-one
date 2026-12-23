@@ -1,5 +1,6 @@
 import {
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -7,6 +8,8 @@ import {
 import { motion } from "motion/react";
 import { useBoard } from "../lib/boardData";
 import type { InsightsPage } from "../content";
+import { Mark, Tabs } from "./BoardControls";
+import { ProductsPage } from "./ProductsPage";
 import "./ProductionBoard.css";
 import s from "./InsightsBoard.module.css";
 
@@ -52,6 +55,8 @@ type HFItem = {
   likes?: number;
   downloads?: number;
   task?: string;
+  description?: string;
+  descriptionCn?: string;
   createdAt?: string;
   avatarSrc?: string;
   logoSrc?: string;
@@ -102,7 +107,7 @@ type HfPeriod = Source & {
 type Funding = {
   company: string;
   date: string;
-  round: string;
+  round?: string;
   amountUsd: number | null;
   amountDisplay?: string;
   investors?: string[];
@@ -136,36 +141,6 @@ type Industry = Source & {
   marketHistory?: History;
   hfAvatars?: Record<string, string>;
 };
-type Product = {
-  id: string;
-  name: string;
-  company: string;
-  category: string;
-  summary: string;
-  url: string;
-  tags?: string[];
-  status?: string;
-  priceLabel?: string;
-  availability?: string;
-  verifiedAt?: string;
-  image?: string;
-  logo?: string;
-  imageSrc?: string;
-  sources?: {
-    name?: string;
-    url?: string;
-    verificationStatus?: string;
-    typeLabel?: string;
-    note?: string;
-  }[];
-};
-type Products = Source & {
-  sourceWeek?: string;
-  primarySource?: { week?: number; label?: string; capturedAt?: string };
-  products?: Product[];
-  methodology?: { ordering?: string; ranking?: string };
-};
-
 const EXT = { target: "_blank", rel: "noreferrer" };
 const compact = new Intl.NumberFormat("en", {
   notation: "compact",
@@ -184,37 +159,6 @@ const money = (value: number | null | undefined) =>
 const updated = (date?: string, status?: string) =>
   [status || "数据更新", date?.replace("T", " ").slice(0, 16)].filter(Boolean).join(" ");
 
-function Mark({
-  src,
-  label,
-  className = "",
-  fallbackSrc,
-}: {
-  src?: string;
-  label: string;
-  className?: string;
-  fallbackSrc?: string;
-}) {
-  const [failed, setFailed] = useState<string[]>([]);
-  const current = [src, fallbackSrc].find((url) => url && !failed.includes(url));
-  return (
-    <span className={`industry-mini-logo ${className}`.trim()}>
-      {current ? (
-        <img
-          src={current}
-          alt={`${label} Logo`}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed((list) => [...list.slice(-1), current])}
-        />
-      ) : (
-        <span className="industry-logo-fallback">
-          {label?.slice(0, 2).toUpperCase()}
-        </span>
-      )}
-    </span>
-  );
-}
 /** A card-head logo that falls back to its initials where the icon proxy has no egress. */
 function HeadLogo({ src, label }: { src: string; label: string }) {
   const [failed, setFailed] = useState(false);
@@ -284,36 +228,6 @@ function CardHead({
         </div>
       </div>
       {children && <div className="industry-head-side">{children}</div>}
-    </div>
-  );
-}
-function Tabs<T extends string>({
-  items,
-  value,
-  onChange,
-  label,
-  className = "industry-tabs",
-}: {
-  items: [T, string][];
-  value: T;
-  onChange: (v: T) => void;
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <div className={className} role="tablist" aria-label={label}>
-      {items.map(([key, text]) => (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={value === key}
-          className={value === key ? "on" : ""}
-          onClick={() => onChange(key)}
-          key={key}
-        >
-          {text}
-        </button>
-      ))}
     </div>
   );
 }
@@ -630,6 +544,21 @@ function ModelsPage({
   );
 }
 
+function Bilingual({ item }: { item: { description?: string; descriptionCn?: string } }) {
+  return (
+    <div className="pd-intro">
+      {item.descriptionCn && <p lang="zh-CN">{item.descriptionCn}</p>}
+      {item.description && item.description !== item.descriptionCn && <p lang="en">{item.description}</p>}
+    </div>
+  );
+}
+
+const ranges: [string, string][] = [
+  ["daily", "今日"],
+  ["weekly", "本周"],
+  ["monthly", "本月"],
+];
+
 function EcosystemPage({
   dashboard,
   industry,
@@ -660,22 +589,15 @@ function EcosystemPage({
           logo={
             <HeadLogo src="./assets/board-logos/github.com.svg" label="GH" />
           }
-        />
-        <div className="industry-control">
-          <div className="industry-time">
-            <span>GitHub 时间范围</span>
-            <Tabs
-              className="industry-time-buttons"
-              value={period}
-              onChange={setPeriod}
-              items={[
-                ["daily", "今日"],
-                ["weekly", "本周"],
-                ["monthly", "本月"],
-              ]}
-            />
-          </div>
-        </div>
+        >
+          <Tabs
+            label="GitHub 时间范围"
+            className="industry-time-buttons"
+            value={period}
+            onChange={setPeriod}
+            items={ranges}
+          />
+        </CardHead>
         <div className="industry-platform-list">
           {(github?.rows ?? []).map((repo) => (
             <article className="industry-platform-row" key={repo.name}>
@@ -694,9 +616,7 @@ function EcosystemPage({
                   {repo.name}
                 </a>
               </div>
-              <p className="industry-platform-desc">
-                {repo.descriptionCn || repo.description}
-              </p>
+              <Bilingual item={repo} />
               <div className="industry-platform-meta">
                 <span>
                   <i className="industry-lang-dot" />
@@ -710,7 +630,7 @@ function EcosystemPage({
           ))}
         </div>
         <div className="industry-card-foot">
-          来源：GitHub Trending。保留官方榜单顺序与时间窗口。
+          按 GitHub Trending 的原始顺序展示。
         </div>
       </section>
       <section className="industry-card" data-brand="hf">
@@ -722,7 +642,15 @@ function EcosystemPage({
           logo={
             <HeadLogo src="./assets/board-logos/huggingface.co.svg" label="HF" />
           }
-        />
+        >
+          <Tabs
+            label="Hugging Face 时间范围"
+            className="industry-time-buttons"
+            value={hfPeriod}
+            onChange={setHfPeriod}
+            items={ranges}
+          />
+        </CardHead>
         <div className="industry-control">
           <Tabs
             label="HF 资源"
@@ -734,19 +662,6 @@ function EcosystemPage({
               ["datasets", "Datasets"],
             ]}
           />
-          <div className="industry-time">
-            <span>时间范围</span>
-            <Tabs
-              className="industry-time-buttons"
-              value={hfPeriod}
-              onChange={setHfPeriod}
-              items={[
-                ["daily", "今日"],
-                ["weekly", "本周"],
-                ["monthly", "本月"],
-              ]}
-            />
-          </div>
         </div>
         <div className="industry-platform-list">
           {items.map((item) => (
@@ -765,18 +680,18 @@ function EcosystemPage({
                   {item.repo}
                 </a>
               </div>
-              <p className="industry-platform-desc">{item.task || item.name}</p>
+              <Bilingual item={item} />
               <div className="industry-platform-meta">
-                <span>↓ {compact.format(item.downloads ?? 0)}</span>
-                <span>♡ {compact.format(item.likes ?? 0)}</span>
-                <span>热度 {compact.format(item.trending ?? 0)}</span>
+                {item.downloads != null && <span>下载 {compact.format(item.downloads)}</span>}
+                {item.likes != null && <span>喜欢 {compact.format(item.likes)}</span>}
+                {item.trending != null && <span>热度 {compact.format(item.trending)}</span>}
                 <span>{item.createdAt || "—"}</span>
               </div>
             </article>
           ))}
         </div>
         <div className="industry-card-foot">
-          来源：Hugging Face。本周热度沿用官网短名单，今日与本月按创建时间筛选。
+          本周展示 Hugging Face 热榜，今日与本月按项目创建时间筛选。
         </div>
       </section>
     </div>
@@ -784,7 +699,8 @@ function EcosystemPage({
 }
 
 function CapitalPage({ industry }: { industry: Industry }) {
-  const [days, setDays] = useState("90");
+  const [days, setDays] = useState("all");
+  const table = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState("all");
   const [investors, setInvestors] = useState("all");
   const [query, setQuery] = useState("");
@@ -795,19 +711,23 @@ function CapitalPage({ industry }: { industry: Industry }) {
   const referenceTime = stamp ? Date.parse(dateText(stamp) + "T23:59:59Z") : openedAt;
   const filtered = allFunding.filter((item) => {
     const age = (referenceTime - new Date(item.date).getTime()) / 86400000;
-    const text =
-      `${item.company} ${item.descriptionCn || ""} ${(item.investors || []).join(" ")}`.toLowerCase();
+    const text = [item.company, item.descriptionCn, item.description, item.sector, item.industry,
+      item.round, ...(item.investors ?? [])].join(" ").toLowerCase();
     return (
-      age <= Number(days) + 2 &&
-      (round === "all" || item.round === round) &&
+      (days === "all" || (age >= 0 && age < Number(days))) &&
+      (round === "all" || (item.round || "未披露") === round) &&
       (investors === "all" ||
         (investors === "known" && item.investors?.length) ||
         (investors === "unknown" && !item.investors?.length)) &&
-      text.includes(query.toLowerCase())
+      text.includes(query.toLowerCase().trim())
     );
   });
   const pageCount = Math.max(1, Math.ceil(filtered.length / 20));
   const current = Math.min(page, pageCount);
+  const turn = (next: number) => {
+    setPage(next);
+    table.current?.closest(".production-board")?.scrollTo({ top: 0 });
+  };
   return (
     <div className="industry-grid is-funding">
       <section className="industry-card" data-brand="funding">
@@ -820,17 +740,20 @@ function CapitalPage({ industry }: { industry: Industry }) {
         />
         <div className="industry-control pd-filter-row">
           <select
+            aria-label="融资时间范围"
             value={days}
             onChange={(e) => {
               setDays(e.target.value);
               setPage(1);
             }}
           >
+            <option value="all">全部时间</option>
             <option value="30">近 30 天</option>
             <option value="60">近 60 天</option>
             <option value="90">近 90 天</option>
           </select>
           <select
+            aria-label="融资轮次"
             value={round}
             onChange={(e) => {
               setRound(e.target.value);
@@ -838,11 +761,12 @@ function CapitalPage({ industry }: { industry: Industry }) {
             }}
           >
             <option value="all">全部轮次</option>
-            {[...new Set(allFunding.map((item) => item.round))].map((item) => (
+            {[...new Set(allFunding.map((item) => item.round || "未披露"))].map((item) => (
               <option key={item}>{item}</option>
             ))}
           </select>
           <select
+            aria-label="投资方披露情况"
             value={investors}
             onChange={(e) => {
               setInvestors(e.target.value);
@@ -859,10 +783,12 @@ function CapitalPage({ industry }: { industry: Industry }) {
               setQuery(e.target.value);
               setPage(1);
             }}
-            placeholder="搜索公司、投资方…"
+            type="search"
+            aria-label="搜索融资项目"
+            placeholder="搜索公司、业务简介或投资方"
           />
         </div>
-        <div className="pd-funding-table">
+        <div className="pd-funding-table" ref={table}>
           <div className="pd-funding-head">
             <span>公司 / 业务</span>
             <span>轮次</span>
@@ -875,30 +801,25 @@ function CapitalPage({ industry }: { industry: Industry }) {
               className="pd-funding-row"
               href={item.url}
               {...EXT}
-              key={`${item.company}-${item.date}`}
+              key={`${item.company}-${item.date}-${item.url}`}
             >
               <div className="industry-funding-company">
                 <Mark src={item.logoSrc || item.logoUrl} label={item.company} />
                 <div>
                   <strong>{item.company}</strong>
-                  <small>
-                    {item.descriptionCn ||
-                      item.description ||
-                      item.sector ||
-                      item.industry ||
-                      "业务简介未披露"}
-                  </small>
+                  <Bilingual item={item} />
                 </div>
               </div>
-              <span>{item.round || "未披露"}</span>
+              <span className="pd-round">{item.round || "未披露"}</span>
               <b>{item.amountDisplay || money(item.amountUsd)}</b>
-              <span>{(item.investors ?? []).join("、") || "未披露"}</span>
+              <span className="pd-investors">{(item.investors ?? []).join("、") || "未披露"}</span>
               <time>{item.date}</time>
             </a>
           ))}
+          {!filtered.length && <p className="pd-no-results" role="status">没有符合条件的融资项目</p>}
         </div>
         <div className="industry-funding-pager">
-          <button disabled={current <= 1} onClick={() => setPage(current - 1)}>
+          <button disabled={current <= 1} onClick={() => turn(current - 1)}>
             上一页
           </button>
           <span>
@@ -906,247 +827,16 @@ function CapitalPage({ industry }: { industry: Industry }) {
           </span>
           <button
             disabled={current >= pageCount}
-            onClick={() => setPage(current + 1)}
+            onClick={() => turn(current + 1)}
           >
             下一页
           </button>
         </div>
         <div className="industry-card-foot">
-          仅纳入供应商标记为 AI / AI Agents
-          的明确融资事件；金额和投资方保留原始披露口径。
+          收录 AI 与 AI 智能体领域的融资事件。点击公司行可查看原始披露。
         </div>
       </section>
     </div>
-  );
-}
-
-function ProductsPage() {
-  const [mode, setMode] = useState<"software" | "hardware">("software");
-  const [category, setCategory] = useState("全部");
-  const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState("");
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const software = useBoard<Products>("software", mode === "software");
-  const hardware = useBoard<Products>("hardware", mode === "hardware");
-  const resource = mode === "software" ? software : hardware;
-  const data = resource.data;
-  const all = data?.products ?? [];
-  const categories = [
-    "全部",
-    ...Array.from(new Set(all.map((item) => item.category))),
-  ];
-  const items = all.filter(
-    (item) =>
-      (category === "全部" || item.category === category) &&
-      `${item.name} ${item.summary} ${item.company}`
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
-  const selected = items.find((item) => item.id === selectedId) ?? items[0];
-  const source = selected?.sources?.[sourceIndex] ?? selected?.sources?.[0];
-  return (
-    <main className="emerging-main pd-products-page">
-      <section className="emerging-header pd-product-toolbar">
-        <div className="pd-toolbar-left">
-          <Tabs
-            className="product-board-tabs pd-mode-tabs"
-            value={mode}
-            onChange={(value) => {
-              setMode(value);
-              setCategory("全部");
-              setSelectedId("");
-            }}
-            items={[
-              ["software", "AI 软件热榜"],
-              ["hardware", "AI 硬件热榜"],
-            ]}
-          />
-          <span>{items.length} 个</span>
-          {mode === "software" && (
-            <>
-              <span className="pd-source-badge red">
-                Product Hunt W{data?.primarySource?.week || "—"}
-              </span>
-              <span className="pd-source-badge gray">GitHub</span>
-              <span className="pd-source-badge orange">Hacker News</span>
-              <span className="pd-source-badge blue">App Store</span>
-            </>
-          )}
-          <span className="pd-update-note">
-            每周更新 · {updated(data?.generatedAt, resource.status || (resource.loading ? "加载中" : ""))}
-          </span>
-        </div>
-        <input
-          className="product-search pd-search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setSelectedId("");
-          }}
-          placeholder="筛选产品或场景"
-        />
-      </section>
-      <section className="emerging-board pd-product-board">
-        <aside className="emerging-categories pd-category-rail">
-          <div className="pd-rail-kicker">分类</div>
-          {categories.map((item) => (
-            <button
-              key={item}
-              className={category === item ? "on" : ""}
-              onClick={() => {
-                setCategory(item);
-                setSelectedId("");
-              }}
-            >
-              <span>{item}</span>
-              <span>
-                {item === "全部"
-                  ? all.length
-                  : all.filter((product) => product.category === item).length}
-              </span>
-            </button>
-          ))}
-          <small>
-            仅展示近期发布或仍处在扩展早期的
-            {mode === "software" ? "软件产品" : "AI 硬件"}。
-          </small>
-        </aside>
-        <section className="emerging-list pd-product-list">
-          <div className="pd-list-head">
-            <strong>产品</strong>
-            <span>{items.length} 个结果</span>
-          </div>
-          {items.map((item) => (
-            <button
-              key={item.id}
-              className={`emerging-product-row pd-product-row ${selected?.id === item.id ? "on" : ""}`}
-              onClick={() => {
-                setSelectedId(item.id);
-                setSourceIndex(0);
-              }}
-            >
-              <Mark src={item.imageSrc || item.image || item.logo} label={item.name} />
-              <div>
-                <div className="pd-product-title">
-                  <strong>{item.name}</strong>
-                  {mode === "software" && <span>PH Weekly</span>}
-                </div>
-                <p>{item.summary}</p>
-                <small>{(item.tags ?? []).slice(0, 4).join(" · ")}</small>
-              </div>
-            </button>
-          ))}
-        </section>
-        <aside className="emerging-evidence pd-product-detail">
-          {selected ? (
-            <motion.div
-              key={selected.id}
-              initial={{ opacity: 0.55, x: 8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <header className="pd-detail-head">
-                <Mark
-                  src={selected.imageSrc || selected.image || selected.logo}
-                  label={selected.name}
-                />
-                <div>
-                  <h3>{selected.name}</h3>
-                  <p>
-                    {selected.category} · {selected.company}
-                  </p>
-                </div>
-                <a href={selected.url} {...EXT}>
-                  访问官网 ↗
-                </a>
-              </header>
-              <div className="pd-source-tabs">
-                {(selected.sources ?? []).map((item, index) => (
-                  <button
-                    className={sourceIndex === index ? "on" : ""}
-                    onClick={() => setSourceIndex(index)}
-                    key={`${item.name}-${index}`}
-                  >
-                    {item.name || `来源 ${index + 1}`}
-                  </button>
-                ))}
-              </div>
-              <section className="pd-evidence">
-                <div className="pd-evidence-brand">
-                  <strong>{source?.name || "Product Hunt"}</strong>
-                  <span>{source?.typeLabel || "产品发布/榜单"}</span>
-                </div>
-                <div className="pd-evidence-hero">
-                  <Mark
-                    src={selected.imageSrc || selected.image || selected.logo}
-                    label={selected.name}
-                  />
-                  <div>
-                    <h2>{selected.name}</h2>
-                    <p>
-                      {selected.company} ·{" "}
-                      {mode === "hardware"
-                        ? selected.priceLabel || "价格待核实"
-                        : "Product Hunt"}
-                    </p>
-                  </div>
-                </div>
-                <p className="pd-evidence-summary">{selected.summary}</p>
-                <div className="pd-evidence-facts">
-                  {mode === "hardware" ? (
-                    <>
-                      <span>
-                        <b>购买状态</b>
-                        {selected.availability || "待核实"}
-                      </span>
-                      <span>
-                        <b>最近核验</b>
-                        {dateText(selected.verifiedAt)}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        <b>收录状态</b>
-                        {selected.status || "本期收录"}
-                      </span>
-                      <span>
-                        <b>来源数量</b>
-                        {selected.sources?.length ?? 0}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <div className="pd-detail-tags">
-                  {(selected.tags ?? []).map((tag) => (
-                    <span key={tag}>{tag}</span>
-                  ))}
-                </div>
-                {source?.url && (
-                  <a className="pd-source-link" href={source.url} {...EXT}>
-                    查看原始来源 ↗
-                  </a>
-                )}
-              </section>
-            </motion.div>
-          ) : (
-            <div className="pd-empty-detail">
-              选择一个产品查看购买与活跃度证据。
-            </div>
-          )}
-        </aside>
-      </section>
-      <footer className="pd-product-footer">
-        <span>
-          {[data?.sourceWeek, dateText(data?.generatedAt)].filter(Boolean).join(" · ")}
-        </span>
-        <p>
-          {data?.methodology?.ordering ||
-            data?.methodology?.ranking ||
-            "保留来源编排顺序。"}
-        </p>
-      </footer>
-    </main>
   );
 }
 

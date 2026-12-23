@@ -28,7 +28,8 @@ def test_real_board_payloads_are_served_with_cached_asset_urls(client, monkeypat
 
     products = client.get("/api/products")
     assert products.status_code == 200
-    assert products.json()["sourceWeek"] == "2026-W50"
+    assert products.json()["sourceWeek"] == "2026-W51"
+    assert len(products.json()["products"]) == 21
     assert products.json()["products"][0]["imageSrc"].startswith("/api/assets/image?url=")
 
     hardware = client.get("/api/hardware")

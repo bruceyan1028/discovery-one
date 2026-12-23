@@ -64,8 +64,12 @@ def test_demo_scoring_uses_distinct_run_ids(tmp_path):
     assert len(run_ids_after) == 2, "second run should create a distinct run_id"
 
 
-def test_robots_cache_stays_bounded(settings):
+def test_robots_cache_stays_bounded(settings, monkeypatch):
     """The robots cache evicts old entries when it exceeds _CACHE_MAX."""
+    from types import SimpleNamespace
+
+    # Exercise the real LRU without making 1,124 network calls to .example.
+    monkeypatch.setattr("app.robots.safe_get", lambda *a, **kw: SimpleNamespace(status=200, text=""))
     _CACHE.clear()
     for i in range(_CACHE_MAX + 100):
         origin = f"https://site{i}.example"

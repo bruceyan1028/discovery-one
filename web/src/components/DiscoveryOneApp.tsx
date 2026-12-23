@@ -1,20 +1,19 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
-import type { InsightsPage } from "../content";
+import { INSIGHTS_PAGES, type InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
-import { registerArticles, registerViews } from "../library";
+import { refreshViews, registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
 import { isGitHubPages } from "../lib/hosting";
 import {
-  loadCatArticles,
+  completeFeeds,
   loadSnapshot,
   toArticles,
   toChannels,
   toGroups,
   toIntros,
   type Snapshot,
-  type SnapshotArticle,
 } from "../data/snapshot";
 import { CHANNEL_INTROS, SOURCE_GROUPS } from "../sources";
 import { ArticleList } from "./ArticleList";
@@ -36,6 +35,7 @@ const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default:
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
 export function DiscoveryOneApp() {
   const root = useRef<HTMLDivElement>(null);
+  const navigation = useRef<ReturnType<typeof createInteractive> | null>(null);
   // nothing is open until a real story is clicked: the reading column stays blank
   const [sel, setSel] = useState("");
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
@@ -84,54 +84,69 @@ export function DiscoveryOneApp() {
     };
   }, []);
 
+  // The collector runs independently of this tab. Keep the subscribed channel,
+  // source switches and current reader in place when a newer snapshot arrives.
   useEffect(() => {
     let alive = true;
-    void loadSnapshot().then((snap) => {
-      if (!alive || !snap) return;
-      const items = toArticles(snap);
-      registerArticles(items);
-      registerViews(snap.articles);
+    let busy = false;
+    let checked = 0;
+    let retry = 0;
+    const install = (snap: Snapshot) => {
+      const initial = !dataRef.current;
+      registerArticles(toArticles(snap));
+      if (initial) registerViews(snap.articles);
+      else refreshViews(snap.articles);
       dataRef.current = snap;
       setData(snap);
-      setGroups(toGroups(snap));
-      setIntros(toIntros(snap));
-      if (snap.channels[0]) setChannelId(snap.channels[0].id);
-    });
-    return () => {
-      alive = false;
+      if (initial) {
+        setGroups(toGroups(snap));
+        setIntros(toIntros(snap));
+        if (snap.channels[0]) setChannelId(snap.channels[0].id);
+      } else {
+        setIntros((old) => toIntros(snap).map((c) => ({
+          ...c, on: old.find((row) => row.id === c.id)?.on ?? c.on,
+        })));
+      }
     };
-  }, []);
-
-  // the static mirror ships only the board's stories in the snapshot; fetch each
-  // channel feed right after first paint and fold it into the board and library
-  const mergeArticles = useCallback((incoming: SnapshotArticle[]) => {
-    const cur = dataRef.current;
-    if (!cur) return;
-    const seen = new Set(cur.articles.map((a) => a.id));
-    const add = incoming.filter((a) => !seen.has(a.id));
-    if (!add.length) return;
-    const next: Snapshot = { ...cur, articles: [...cur.articles, ...add] };
-    dataRef.current = next;
-    registerArticles(toArticles(next));
-    setData(next);
-  }, []);
-
-  useEffect(() => {
-    if (!data?.partial) return;
-    let alive = true;
-    for (const cat of CATS) {
-      void loadCatArticles(cat.id)
-        .then((items) => {
-          if (alive && items.length) mergeArticles(items);
-        })
-        .catch(() => {
-          /* a missing feed leaves that board as far as the snapshot carried it */
+    const refresh = async () => {
+      if (busy || document.hidden || Date.now() - checked < 5_000) return;
+      busy = true;
+      window.clearTimeout(retry);
+      checked = Date.now();
+      try {
+        const snap = await loadSnapshot();
+        if (!alive || !snap) return;
+        const prev = dataRef.current;
+        if (prev && (Date.parse(snap.generated_at) < Date.parse(prev.generated_at) ||
+            (!prev.partial && snap.generated_at === prev.generated_at) ||
+            (!snap.articles.length && prev.articles.length))) return;
+        if (!prev && snap.partial) install(snap);
+        const full = await completeFeeds(snap, (partial) => {
+          const current = dataRef.current;
+          if (alive && current?.partial && partial.articles.length > current.articles.length) install(partial);
         });
-    }
+        if (alive && full) install(full);
+        if (alive && !full) retry = window.setTimeout(refresh, 20_000);
+      } finally {
+        busy = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 120_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("discovery-one-channel", refresh);
+    window.addEventListener("discovery-one-nav", refresh);
     return () => {
       alive = false;
+      window.clearTimeout(retry);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("discovery-one-channel", refresh);
+      window.removeEventListener("discovery-one-nav", refresh);
     };
-  }, [data?.partial, mergeArticles]);
+  }, []);
 
   const toggleSource = (cat: CatId, id: string) => {
     const item = groups.flatMap((g) => g.items).find((x) => x.id === id);
@@ -172,6 +187,7 @@ export function DiscoveryOneApp() {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const media = matchMedia("(max-width: 760px)");
     const e = createInteractive(root.current, { reduced, collapsed: media.matches });
+    navigation.current = e;
     const resize = () => {
       setCompact(media.matches);
       if (media.matches) window.dispatchEvent(new Event("discovery-one-collapse"));
@@ -180,6 +196,7 @@ export function DiscoveryOneApp() {
     media.addEventListener("change", resize);
     return () => {
       media.removeEventListener("change", resize);
+      navigation.current = null;
       e.dispose();
     };
   }, []);
@@ -190,6 +207,7 @@ export function DiscoveryOneApp() {
       const d = (e as CustomEvent<{ id: string }>).detail;
       if (!d?.id) return;
       setBoard(d.id);
+      if (compact && d.id !== "ch") window.dispatchEvent(new Event("discovery-one-collapse"));
       setReading(false);
       if (d.id === "ov") {
         setPlatformId(DEFAULT_PLATFORM);
@@ -197,12 +215,12 @@ export function DiscoveryOneApp() {
         setSel("");
       } else if (d.id === "ch") {
         setChannelId(chans[0]?.id ?? CHANNELS[0].id);
-        setSel(arts?.find((a) => chans[0]?.items.includes(a.id))?.id ?? "");
+        setSel("");
       }
     };
     addEventListener("discovery-one-nav", on);
     return () => removeEventListener("discovery-one-nav", on);
-  }, [arts, chans]);
+  }, [chans, compact]);
 
   // a channel picked in the sidebar opens 频道 on that channel
   useEffect(() => {
@@ -211,13 +229,14 @@ export function DiscoveryOneApp() {
       const c = chans.find((x) => x.id === d?.id);
       if (!c) return;
       setBoard("ch");
+      if (compact) window.dispatchEvent(new Event("discovery-one-collapse"));
       setReading(false);
       setChannelId(c.id);
-      setSel(arts?.find((a) => c.items.includes(a.id))?.id ?? "");
+      setSel("");
     };
     addEventListener("discovery-one-channel", on);
     return () => removeEventListener("discovery-one-channel", on);
-  }, [arts, chans]);
+  }, [chans, compact]);
 
   // a page picked under 数据看板 opens the board on that page
   useEffect(() => {
@@ -226,10 +245,11 @@ export function DiscoveryOneApp() {
       if (!d?.key) return;
       setInsightsPage(d.key);
       setBoard("insights");
+      if (compact) window.dispatchEvent(new Event("discovery-one-collapse"));
     };
     addEventListener("discovery-one-insights", on);
     return () => removeEventListener("discovery-one-insights", on);
-  }, []);
+  }, [compact]);
 
   // a platform picked under 平台聚合 opens that board on that platform
   useEffect(() => {
@@ -246,7 +266,7 @@ export function DiscoveryOneApp() {
   }, []);
 
   return (
-    <div className={s.app} ref={root} data-ins-page={insightsPage}>
+    <div className={s.app} ref={root} data-ins-page={insightsPage} data-board={board}>
       <Backdrop />
       <Sidebar
         channels={subChannels}
@@ -264,6 +284,24 @@ export function DiscoveryOneApp() {
             : null
         }
       />
+      {compact && board === "insights" && (
+        <>
+          <nav className={s.boardMenu} aria-label="数据看板页面">
+            <button type="button" aria-label="打开导航菜单"
+              onClick={() => window.dispatchEvent(new Event("discovery-one-expand"))}>
+              <svg viewBox="0 0 20 20" width="18" height="18" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                <path d="M2 4h16M2 10h16M2 16h16" />
+              </svg>
+            </button>
+            {INSIGHTS_PAGES.map(({ key, label }) => (
+              <button key={key} type="button" aria-current={insightsPage === key ? "page" : undefined}
+                onClick={() => navigation.current?.selectInsight(key)}>{label}</button>
+            ))}
+          </nav>
+          <button className={s.dismissMenu} type="button" aria-label="关闭导航菜单"
+            onClick={() => window.dispatchEvent(new Event("discovery-one-collapse"))} />
+        </>
+      )}
       <Suspense fallback={null}>
         {board === "daily" ? (
           <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />

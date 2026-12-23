@@ -37,6 +37,8 @@ export type Article = {
   image?: string | null;
   /** channel ids this source is dedicated to: hidden from platform and daily feeds */
   dedicated?: string[] | null;
+  /** Extra archive cards beyond the platform window. */
+  channelOnly?: boolean;
 };
 
 /** "10 min ago" under an hour, then "3h ago", then "2d ago" — never "0h ago" */

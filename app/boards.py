@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
 
+from .board_profiles import describe
 from .config import Settings
 
 log = logging.getLogger("boards")
@@ -300,6 +301,7 @@ def _decorate_dashboard(payload: dict[str, Any], settings: Settings) -> None:
         for item in section.get("items") or []:
             if not isinstance(item, dict):
                 continue
+            describe(section.get("key", "models"), item)
             org = str(item.get("owner") or "").lower()
             domain = item.get("logoDomain") or BENCHMARK_ORG_DOMAINS.get(org)
             avatar = item.get("avatarUrl") or TRENDING_AVATARS.get(org)
@@ -315,6 +317,7 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
         for repo in period.get("rows") or []:
             if not isinstance(repo, dict):
                 continue
+            describe("github", repo)
             if repo.get("avatarUrl"):
                 repo["avatarSrc"] = _asset_image(repo["avatarUrl"])
             else:
@@ -336,6 +339,7 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
             for item in period.get("items") or []:
                 if not isinstance(item, dict):
                     continue
+                describe(section.get("key", "models"), item)
                 org = str(item.get("owner") or item.get("repo", "").split("/")[0]).lower()
                 domain = item.get("logoDomain") or BENCHMARK_ORG_DOMAINS.get(org)
                 item["logoSrc"] = _asset_logo(domain or DEFAULT_BOARD_LOGO)
@@ -346,6 +350,7 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
     for item in (payload.get("funding") or {}).get("items") or []:
         if not isinstance(item, dict):
             continue
+        describe("funding", item)
         source = funding_logos.get(str(item.get("profileUrl") or "").rstrip("/")) or item.get(
             "logoUrl"
         )

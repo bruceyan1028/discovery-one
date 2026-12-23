@@ -197,7 +197,7 @@ export function ArticleList({
       ? feed.filter((a) => channel.items.includes(a.id))
       : []
     : cats.length
-      ? feed.filter((a) => a.cat === cat && !a.dedicated?.length)
+      ? feed.filter((a) => a.cat === cat && !a.dedicated?.length && !a.channelOnly)
       : [];
   const label = channelMode ? (channel?.label ?? "频道") : (cats.find((c) => c.id === cat)?.label ?? "平台聚合");
   // the time bar's rim takes the source's colour: blue for 文章, green for 公众号, the channel's own tone otherwise
@@ -210,7 +210,7 @@ export function ArticleList({
   const emptyText = channelMode
     ? channels.length === 0
       ? "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"
-      : "这里已经全部读完了"
+      : unreadOnly ? "这里已经全部读完了" : win ? "该时间段没有新文章" : "这个频道暂时没有文章"
     : cats.length === 0
       ? "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
       : "这里已经全部读完了";
@@ -221,11 +221,11 @@ export function ArticleList({
   const firstId = rows[0]?.id;
   const hasSelection = !!selected && pool.some((row) => row.id === selected);
   useEffect(() => {
-    if (!channelMode && firstId && !hasSelection) {
+    if (firstId && !hasSelection) {
       rowsBox.current?.scrollTo({ top: 0 });
       onOpen?.(firstId);
     }
-  }, [channelMode, firstId, hasSelection, onOpen]);
+  }, [firstId, hasSelection, onOpen]);
   const [hl, setHl] = useState<{ y: number; h: number } | null>(null);
   const [instant, setInstant] = useState(false);
   const prevCat = useRef<CatId>(cat);
@@ -269,8 +269,6 @@ export function ArticleList({
   };
 
   // switching a platform or a channel opens its first real story in the reader
-  const firstIn = (list: Article[], keep: (a: Article) => boolean) =>
-    list.filter((a) => keep(a) && inWin(a.age))[0];
   const switchCat = (id: CatId) => {
     if (onPlatformChange) onPlatformChange(id);
     else setLocalCat(id);
@@ -281,8 +279,7 @@ export function ArticleList({
     setChLocal(c.id);
     if (channelId !== undefined) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id: c.id } }));
     rowsBox.current?.scrollTo({ top: 0 });
-    const first = firstIn(articles ?? CHANNEL_ARTICLES, (a) => c.items.includes(a.id));
-    onOpen?.(first?.id ?? "");
+    onOpen?.("");
   };
 
   // U toggles unread-only, ⌘A marks the visible list as read — only while the keyboard is inside this column

@@ -591,6 +591,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   raf = requestAnimationFrame(loop);
 
   return {
+    selectInsight(key: string) {
+      const index = insRows().findIndex((row) => row.dataset.key === key);
+      if (index >= 0) pick("ins", index);
+    },
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();

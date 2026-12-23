@@ -64,7 +64,8 @@ def test_simultaneous_cold_reads_only_merge_one_snapshot(settings, seeded_db, mo
     entered, resume = Event(), Event()
     calls = []
 
-    def merge(base, *, static, settings):
+    def merge(base, *, static, settings, archive):
+        assert isinstance(archive, livefeed.ChannelArchive)
         calls.append(static)
         entered.set()
         assert resume.wait(5)

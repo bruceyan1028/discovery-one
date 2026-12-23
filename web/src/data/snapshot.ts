@@ -3,7 +3,8 @@
  * Resolution order: an inlined `window.__DISCOVERY_ONE_DATA__` (single-file build),
  * then `./data/discovery-one.json` (served next to the app), then the demo modules.
  */
-import type { Article, CatId } from "../articles";
+import { CATS, type Article, type CatId } from "../articles";
+import { isGitHubPages } from "../lib/hosting";
 import type { Channel } from "../channels";
 import type { MarketId } from "../daily";
 import type { TencentMarket } from "../lib/tencent";
@@ -35,6 +36,7 @@ export type SnapshotArticle = {
   view?: unknown;
   /** channel ids this source is dedicated to; those stories stay off the platform feeds */
   dedicated?: string[] | null;
+  channelOnly?: boolean;
 };
 
 export type SnapshotChannel = {
@@ -94,6 +96,7 @@ export type Snapshot = {
   /** the static mirror carries only the board's stories here; the channel
    * feeds arrive from data/articles/<cat>.json after first paint */
   partial?: boolean;
+  feedCounts?: Partial<Record<CatId, number>>;
 };
 
 declare global {
@@ -105,7 +108,11 @@ declare global {
 export const isSnapshot = (value: unknown): value is Snapshot =>
   !!value &&
   typeof value === "object" &&
-  (value as { schema?: string }).schema === "discovery-one.snapshot";
+  (value as { schema?: string }).schema === "discovery-one.snapshot" &&
+  Array.isArray((value as Snapshot).articles) && Array.isArray((value as Snapshot).channels) &&
+  Array.isArray((value as Snapshot).sources?.groups) && !!(value as Snapshot).daily;
+
+const paths = (name: string) => isGitHubPages() ? [`./data/${name}`] : [`./data/${name}`, `../data/${name}`];
 
 export async function loadSnapshot(): Promise<Snapshot | null> {
   if (typeof window !== "undefined" && isSnapshot(window.__DISCOVERY_ONE_DATA__)) {
@@ -114,9 +121,9 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
   const tried: string[] = [];
   try {
     // Try current dir first (for /app/index.html), then parent (for /index.html)
-    for (const path of ["./data/discovery-one.json", "../data/discovery-one.json"]) {
+    for (const path of paths("discovery-one.json")) {
       tried.push(path);
-      const res = await fetch(path, { cache: "no-store" });
+      const res = await fetch(path, { cache: "no-cache", signal: AbortSignal.timeout(45_000) });
       if (!res.ok) continue;
       const json: unknown = await res.json();
       if (isSnapshot(json)) return json;
@@ -144,6 +151,7 @@ export function toArticle(a: SnapshotArticle): Article {
     url: a.url,
     image: a.image ?? null,
     dedicated: a.dedicated ?? null,
+    channelOnly: a.channelOnly,
   };
 }
 
@@ -153,9 +161,9 @@ export function toArticles(s: Snapshot): Article[] {
 
 /** one channel feed from the static mirror; the full list is too large for first paint */
 export async function loadCatArticles(cat: CatId): Promise<SnapshotArticle[]> {
-  for (const path of [`./data/articles/${cat}.json`, `../data/articles/${cat}.json`]) {
+  for (const path of paths(`articles/${cat}.json`)) {
     try {
-      const res = await fetch(path, { cache: "no-store" });
+      const res = await fetch(path, { cache: "no-cache", signal: AbortSignal.timeout(45_000) });
       if (!res.ok) continue;
       const json: unknown = await res.json();
       if (Array.isArray(json)) return json as SnapshotArticle[];
@@ -164,6 +172,32 @@ export async function loadCatArticles(cat: CatId): Promise<SnapshotArticle[]> {
     }
   }
   return [];
+}
+
+/** Resolve the split Pages feed before replacing an already populated board.
+ * A partial CDN rollout must not turn a working channel into an empty list. */
+export async function completeFeeds(snapshot: Snapshot, onPartial?: (snapshot: Snapshot) => void): Promise<Snapshot | null> {
+  if (!snapshot.partial) return snapshot;
+  const cards = new Map(snapshot.articles.map((item) => [item.id, item]));
+  const feeds = await Promise.all(CATS.map((cat) => loadCatArticles(cat.id)));
+  let incomplete = false;
+  for (const [index, rows] of feeds.entries()) {
+    const cat = CATS[index].id;
+    const expected = snapshot.feedCounts?.[cat];
+    if (expected != null && (rows.length !== expected || rows.some((row) => row?.cat !== cat))) {
+      incomplete = true;
+      continue;
+    }
+    for (const row of rows) if (row?.id) cards.set(row.id, row);
+  }
+  if (incomplete || cards.size !== snapshot.counts.signals ||
+      snapshot.channels.some((channel) => channel.items.some((id) => !cards.has(id)))) {
+    // On the very first load, keep the valid sections available while another
+    // platform is offline. Never replace an existing complete archive with this.
+    if (cards.size > snapshot.articles.length) onPartial?.({ ...snapshot, articles: [...cards.values()] });
+    return null;
+  }
+  return { ...snapshot, partial: false, articles: [...cards.values()] };
 }
 
 export function toChannels(s: Snapshot): Channel[] {
