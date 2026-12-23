@@ -5,6 +5,7 @@ import {
 import { buildView, type View } from "../readerContent";
 import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
 import { essayReading } from "../lib/essayReading";
+import { isGitHubPages } from "../lib/hosting";
 import { mediaUrl, safeUrl } from "./reader/essayUrl";
 import { EssayView } from "./reader/EssayView";
 import { HnView } from "./reader/HnView";
@@ -43,8 +44,11 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const controller = new AbortController();
     const load = async () => {
       const key = encodeURIComponent(id);
-      const urls = [`/data/live-view/${key}`];
-      if (isArticle) urls.push(`/api/signals/${key}/view`);
+      const urls: string[] = [];
+      if (!isGitHubPages()) {
+        urls.push(`/data/live-view/${key}`);
+        if (isArticle) urls.push(`/api/signals/${key}/view`);
+      }
       urls.push(`./data/live-views/${key}.json`);
       let candidate: View | undefined;
       for (const url of urls) {

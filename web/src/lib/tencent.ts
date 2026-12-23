@@ -15,6 +15,8 @@ export type TencentQuote = {
   tone: string;
   points: number[];
   time?: string;
+  quote_snapshot_at?: string;
+  trend_snapshot_at?: string;
 };
 
 export type TencentMarket = { stocks: TencentQuote[]; source: string; updated_at: string; snapshot?: boolean };
@@ -75,6 +77,7 @@ function parseQuote(text: string, symbol: TencentSymbol): TencentQuote | null {
     pct,
     logo: symbol.logo ?? null,
     tone: symbol.tone,
+    time: fields[30],
     points: [],
   };
 }
@@ -151,6 +154,32 @@ export function normalizeMarket(market: MarketId, payload: TencentMarket): Tence
   return { ...payload, stocks };
 }
 
+/** Keep the last usable series by ticker when a static host gets prices only.
+ * Repeated partial responses must not make an older quote or chart look new. */
+export function mergeMarket(latest: TencentMarket, previous?: TencentMarket): TencentMarket {
+  if (!previous) return latest;
+  const rows = new Map(latest.stocks.map((row) => [row.code, row]));
+  for (const old of previous.stocks) {
+    const row = rows.get(old.code);
+    const stamp = old.time || previous.updated_at || "时间未知";
+    if (!row) {
+      rows.set(old.code, { ...old, quote_snapshot_at: old.quote_snapshot_at || stamp });
+    } else if (row.points.length < 3 && old.points.length >= 3) {
+      rows.set(row.code, { ...row, points: old.points, trend_snapshot_at: old.trend_snapshot_at || stamp });
+    }
+  }
+  return { ...latest, stocks: Array.from(rows.values()) };
+}
+
+export function snapshotLabel(row?: TencentQuote) {
+  const stamp = row?.quote_snapshot_at || row?.trend_snapshot_at;
+  if (!stamp) return;
+  const kind = row?.quote_snapshot_at ? "行情" : "走势";
+  const time = quoteTime(stamp);
+  const date = time.match(/^\d{4}-(\d{2}-\d{2})/)?.[1];
+  return { text: kind + (date ? " " + date : "快照"), title: kind + "快照 · " + time };
+}
+
 export function quoteTime(value: string) {
   return value.replaceAll("/", "-").replace(
     /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3 $4:$5:$6",
@@ -188,7 +217,7 @@ async function directMarket(market: MarketId): Promise<TencentMarket> {
   const rawTime = text.match(/~(\d{14}|\d{4}[-/]\d{2}[-/]\d{2}\s+\d{2}:\d{2}:\d{2})~/)?.[1] ?? "";
   const updatedAt = rawTime.replaceAll("/", "-") || "时间未知";
   return {
-    source: market === "us" ? "腾讯财经 · 东方财富分时" : "腾讯财经",
+    source: market === "us" && quotes.some((q) => q.points.length > 2) ? "腾讯财经 · 东方财富分时" : "腾讯财经",
     updated_at: updatedAt,
     stocks: quotes,
   };

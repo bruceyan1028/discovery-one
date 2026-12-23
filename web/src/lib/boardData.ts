@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isGitHubPages } from "./hosting";
 
 const paths = {
   dashboard: ["/api/boards/dashboard", "dashboard"],
@@ -25,11 +26,9 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 /** A static host can return its HTML entry point with status 200 for unknown routes. */
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
   const [api, name] = paths[kind];
-  const urls = [
-    "/data/live-boards/" + kind + ".json", api,
-    "./data/boards/" + name + ".json", "../data/boards/" + name + ".json",
-  ];
-  for (const [index, url] of urls.entries()) {
+  const file = `data/boards/${name}.json`;
+  const urls = isGitHubPages() ? [`./${file}`] : [`/data/live-boards/${kind}.json`, api, `./${file}`, `../${file}`];
+  for (const url of urls) {
     signal.throwIfAborted();
     try {
       const response = await fetch(url, {
@@ -39,7 +38,7 @@ export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<Boa
       const data = await response.json();
       if (!valid(kind, data)) continue;
       const source = response.headers.get("X-Board-Source");
-      const origin = index >= 2 || source === "snapshot" ? "snapshot" : source === "cached" ? "cached" : "collection";
+      const origin = url.startsWith(".") || source === "snapshot" ? "snapshot" : source === "cached" ? "cached" : "collection";
       return { data, origin };
     } catch (error) {
       if (signal.aborted) throw error;

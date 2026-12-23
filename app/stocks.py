@@ -266,10 +266,29 @@ def _quotes(market: str, symbols: list[dict[str, str]], with_series: bool) -> di
                 item["points"] = job.result()
     if not stocks and hit:
         return {**hit[1], "snapshot": True}
+    updated_at = next((row["time"] for row in stocks if row["time"]), "")
+    if hit:
+        # Quotes and trend lines come from separate providers. A timeout on
+        # either one must not clear data or advance its original timestamp.
+        old = {row["code"]: row for row in hit[1]["stocks"]}
+        current = {row["code"]: row for row in stocks}
+        for symbol in symbols:
+            code = symbol["code"]
+            previous = old.get(code)
+            if not previous:
+                continue
+            stamp = previous.get("time") or hit[1]["updated_at"] or "时间未知"
+            row = current.get(code)
+            if not row:
+                current[code] = {**previous, "quote_snapshot_at": previous.get("quote_snapshot_at") or stamp}
+            elif len(row["points"]) < 3 <= len(previous["points"]):
+                row["points"] = previous["points"]
+                row["trend_snapshot_at"] = previous.get("trend_snapshot_at") or stamp
+        stocks = [current[s["code"]] for s in symbols if s["code"] in current]
     payload = {
         "market": market,
         "source": "腾讯财经 · 新浪财经" if market == "us" else "腾讯财经",
-        "updated_at": next((row["time"] for row in stocks if row["time"]), ""),
+        "updated_at": updated_at,
         "stocks": stocks,
     }
     if stocks:

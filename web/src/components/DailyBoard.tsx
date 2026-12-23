@@ -15,7 +15,11 @@ import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle, liveView, registerArticle } from "../library";
 import { MARKETS, TOP, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
-import { fetchApiMarket, fetchDirectMarket, normalizeMarket, quoteTime, TENCENT_SYMBOLS, type TencentMarket } from "../lib/tencent";
+import { isGitHubPages } from "../lib/hosting";
+import {
+  fetchApiMarket, fetchDirectMarket, mergeMarket, normalizeMarket, quoteTime,
+  snapshotLabel, TENCENT_SYMBOLS, type TencentMarket,
+} from "../lib/tencent";
 import { buildView } from "../readerContent";
 import { DailyPicks, type Pick } from "./DailyPicks";
 import s from "./DailyBoard.module.css";
@@ -120,12 +124,12 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
       if (document.hidden || loading || signal.aborted) return;
       loading = true;
       try {
-        const data = await fetchApiMarket(market, signal).catch((error) => {
+        const data = isGitHubPages() ? await fetchDirectMarket(market) : await fetchApiMarket(market, signal).catch((error) => {
           if (signal.aborted) throw error;
           return fetchDirectMarket(market);
         });
         if (signal.aborted) return;
-        setLiveBoards((prev) => ({ ...prev, [market]: data }));
+        setLiveBoards((prev) => ({ ...prev, [market]: mergeMarket(data, prev[market]) }));
         setQuoteErrors((prev) => ({ ...prev, [market]: false }));
       } catch {
         if (!signal.aborted) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
@@ -340,7 +344,8 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
       return undefined;
     }
   }, [market, stocks]);
-  const quotes = liveBoards[market] ?? snapshot;
+  const latest = liveBoards[market];
+  const quotes = latest ? mergeMarket(latest, snapshot) : snapshot;
   const marketQuotes = new Map(quotes?.stocks.map((q) => [q.code, q]));
 
   // the lit number disc: one per sheet, gliding to the hovered row's rank
@@ -521,12 +526,15 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
           <div className={s.stocks}>
             {TENCENT_SYMBOLS[market].map((symbol) => {
               const q = marketQuotes.get(symbol.code);
+              const saved = snapshotLabel(q);
               return (
                 <div key={symbol.code} className={s.stock} data-stock={symbol.code}>
                   <div className={s.stTop}>
                     <div className={s.stName}>
                       <b>{symbol.name}</b>
-                      <span>{symbol.code.replace(/^(us|sh|sz|hk)/, "")}</span>
+                      <span title={saved?.title}>
+                        {symbol.code.replace(/^(us|sh|sz|hk)/, "")}{saved && " · " + saved.text}
+                      </span>
                     </div>
                     <i className={s.stLogo} style={{ "--tone": symbol.tone } as CSSProperties} aria-hidden>
                       <b className={s.stMark}>{symbol.name.slice(0, 1)}</b>
@@ -546,8 +554,10 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
                           {q.pct >= 0 ? "↗" : "↘"} {Math.abs(q.pct).toFixed(2)}%
                         </span>
                       </div>
-                      <div className={s.stChart}>
-                        {q.points.length > 2 && <Spark data={q.points} up={q.pct >= 0} />}
+                      <div className={s.stChart} title={saved?.title}>
+                        {q.points.length > 2
+                          ? <Spark data={q.points} up={q.trend_snapshot_at ? q.points[q.points.length - 1] >= q.points[0] : q.pct >= 0} />
+                          : <span className={s.noTrend}>暂无走势</span>}
                       </div>
                     </>
                   ) : (

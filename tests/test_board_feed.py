@@ -202,3 +202,37 @@ def test_markets_use_current_codes_and_local_marks(client, monkeypatch):
     assert roster["usANT"] == "Anthropic" and roster["sh688836"] == "宇树科技"
     assert "usAVGO" not in roster and "sh688111" not in roster
     assert client.get("/data/stocks?market=unknown").status_code == 422
+
+
+def test_partial_quote_and_trend_refresh_preserves_timestamps(monkeypatch):
+    monkeypatch.setattr(stocks, "_cache", {})
+    monkeypatch.setattr(stocks, "CACHE_TTL", 0)
+    batch = 0
+
+    def quotes(url):
+        rows = []
+        for index, code in enumerate(url.split("=")[-1].split(",")):
+            if batch in (1, 2) and index == 0:
+                continue
+            fields = [""] * 36
+            fields[3:5] = [str(100 + index + batch), "100"]
+            fields[30] = f"20261223145{batch}00"
+            rows.append(f'v_{code}="{"~".join(fields)}";')
+        return "\n".join(rows)
+
+    monkeypatch.setattr(stocks, "_get", quotes)
+    monkeypatch.setattr(stocks, "_series", lambda s: [] if batch in (1, 2) else [1, 2, 3 + batch])
+    first = stocks.market_quotes("us")
+    for batch in (1, 2):
+        update = stocks.market_quotes("us")
+        assert update["updated_at"] == f"20261223145{batch}00"
+        assert [q["code"] for q in update["stocks"]] == [q["code"] for q in first["stocks"]]
+        held, live = update["stocks"][:2]
+        assert held["price"] == 100 and held["quote_snapshot_at"] == "20261223145000"
+        assert live["price"] == 101 + batch and live["points"] == [1, 2, 3]
+        assert live["trend_snapshot_at"] == "20261223145000"
+    batch = 3
+    resumed = stocks.market_quotes("us")["stocks"]
+    assert resumed[0]["price"] == 103 and resumed[1]["points"] == [1, 2, 6]
+    assert all("quote_snapshot_at" not in row and "trend_snapshot_at" not in row for row in resumed)
+    assert "quote_snapshot_at" not in first["stocks"][0]

@@ -5,7 +5,7 @@ import { runnerImport } from "vite";
 
 const lib = (file) => runnerImport(fileURLToPath(new URL("../src/lib/" + file, import.meta.url)), { configFile: false });
 const { module: { loadBoard, nextBoard } } = await lib("boardData.ts");
-const { module: { normalizeMarket, quoteTime, TENCENT_SYMBOLS } } = await lib("tencent.ts");
+const { module: { mergeMarket, normalizeMarket, quoteTime, snapshotLabel, TENCENT_SYMBOLS } } = await lib("tencent.ts");
 
 test("the public workbench route loads independently of an account API", async (t) => {
   const data = { leaderboard: { models: [{ name: "Fresh" }] } };
@@ -33,6 +33,24 @@ test("an HTML fallback, 401 or missing static file never hides an available snap
   const result = await loadBoard("software", new AbortController().signal);
   assert.deepEqual(result, { data, origin: "snapshot" });
   assert.equal(calls.length, 4);
+});
+
+test("GitHub Pages reads the repository's board files without probing the account site", async (t) => {
+  const data = { products: [{ name: "Headset" }] };
+  const before = globalThis.location;
+  globalThis.location = new URL("https://example.github.io/project/");
+  t.after(() => {
+    if (before === undefined) delete globalThis.location;
+    else globalThis.location = before;
+  });
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return Response.json(data);
+  });
+  const result = await loadBoard("hardware", new AbortController().signal);
+  assert.deepEqual(calls, ["./data/boards/hardware.json"]);
+  assert.deepEqual(result, { data, origin: "snapshot" });
 });
 
 test("cancelled loads stop before reaching another endpoint", async (t) => {
@@ -70,4 +88,23 @@ test("logos and prices follow ticker symbols across old, unordered and incomplet
   assert.ok(all.every((s) => s.logo.startsWith("logos/")));
   assert.equal(quoteTime("20261223150000"), "2026-12-23 15:00");
   assert.equal(quoteTime("2026/12/22 16:00:00"), "2026-12-22 16:00");
+});
+
+test("a live price update without chart data preserves the right ticker and its real timestamp", () => {
+  const packet = (stocks, updated_at) => normalizeMarket("us", { stocks, updated_at });
+  const row = (code, price, points = []) => ({ code, price, points, pct: 1 });
+  const baked = packet([row("usANT", 70, [1, 4, 5]), row("usNVDA", 90, [2, 3, 6])], "20261222160000");
+  const live = packet([row("usANT", 79)], "20261223094000");
+  const next = mergeMarket(live, baked);
+  const ant = next.stocks.find((q) => q.code === "usANT");
+  assert.equal(ant.price, 79);
+  assert.deepEqual(ant.points, [1, 4, 5]);
+  assert.deepEqual(snapshotLabel(ant), { text: "走势 12-22", title: "走势快照 · 2026-12-22 16:00" });
+  assert.equal(snapshotLabel(next.stocks.find((q) => q.code === "usNVDA")).text, "行情 12-22");
+  assert.deepEqual(live.stocks[0].points, []);
+  const later = mergeMarket(packet([row("usANT", 80, [2])], "20261223095500"), next);
+  assert.equal(later.stocks[0].trend_snapshot_at, "20261222160000");
+  const fresh = mergeMarket(packet([row("usANT", 81, [8, 9, 10])], "20261223101000"), later);
+  assert.deepEqual(fresh.stocks[0].points, [8, 9, 10]);
+  assert.equal(snapshotLabel(fresh.stocks[0]), undefined);
 });

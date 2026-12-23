@@ -5,6 +5,8 @@
  * opened as a static build there is no /api, and every call rejects — the
  * boards keep their demo data and say so.
  */
+import { isGitHubPages } from "./hosting";
+
 const TOKEN_KEY = "discovery-one.adminToken";
 
 export const getAdminToken = () => localStorage.getItem(TOKEN_KEY) ?? "";
@@ -29,6 +31,7 @@ export const needsToken = (err: unknown) =>
   err instanceof ApiError && (err.status === 401 || err.status === 403);
 
 async function call<T>(path: string, init: RequestInit): Promise<T> {
+  if (isGitHubPages()) throw new ApiError("静态页面没有本地 API", 0);
   const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
   const token = getAdminToken();
   if (token) headers.Authorization = `Bearer ${token}`;
