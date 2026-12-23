@@ -32,6 +32,7 @@
   "github/cursor/plugins": {"description": "The Cursor plugin specification and official plugin collection.", "descriptionCn": "Cursor 官方插件规范与插件集合。"},
   "github/danieldaeschle/rusty-teams": {"description": "A native chat client for Microsoft Teams.", "descriptionCn": "轻量原生 Microsoft Teams 聊天客户端。"},
   "github/deepseek-ai/3FS": {"description": "A distributed file system built for data-intensive AI training and inference.", "descriptionCn": "为大规模 AI 训练和推理任务设计的高性能分布式文件系统。"},
+  "github/earendil-works/pi": {"description": "An AI agent toolkit with a unified LLM API, an agent loop, a terminal interface and a coding assistant CLI.", "descriptionCn": "用于构建 AI 智能体的工具包，提供统一的大模型接口、智能体运行循环、终端界面和命令行编程助手。"},
   "github/elementalsouls/Claude-BugHunter": {"description": "An agent skill collection for security researchers.", "descriptionCn": "为安全研究人员整理的智能体技能集。"},
   "github/fastrepl/anarlog": {"description": "A local-first AI meeting notepad that works without a meeting bot.", "descriptionCn": "在本地保存和整理会议笔记，无需另加会议机器人。"},
   "github/google-gemini/gemini-skills": {"description": "Developer skills for the Gemini API, SDK and agent interactions.", "descriptionCn": "面向 Gemini API、SDK 和模型交互的开发技能集。"},
