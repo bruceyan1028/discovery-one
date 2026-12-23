@@ -264,6 +264,11 @@ jobs:
               if isinstance(item, dict) and item.get("id"):
                   core.add(item["id"])
           by_cat = {}
+          # An empty platform still needs its own feed. Otherwise the reader
+          # retries the missing file at the GitHub account's site root.
+          for group in (snapshot.get("sources") or {}).get("groups", []):
+              if isinstance(group, dict) and isinstance(group.get("cat"), str):
+                  by_cat[group["cat"]] = []
           for article in snapshot.get("articles", []):
               if isinstance(article, dict) and article.get("id"):
                   cat = article.get("cat") or "article"
