@@ -118,7 +118,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import http.client, json, os, pathlib, re, time, urllib.parse, urllib.request
-          from scripts.pages_archive import current, has_body, preserve_readers, split_feeds, validate
+          from scripts.pages_archive import current, has_body, preserve_readers, reuse_archive, split_feeds, validate
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
@@ -127,6 +127,10 @@ jobs:
           path = site / "data" / "discovery-one.json"
           snapshot = json.loads(path.read_text(encoding="utf-8"))
           validate(snapshot)
+          use_cache = not offline and os.environ.get("GITHUB_REPOSITORY") == "bruceyan1028/discovery-one"
+          cache = pathlib.Path.home() / ".cache/discovery-one/pages/reader-views-v1.json"
+          if use_cache:
+              print(f"Reused {reuse_archive(snapshot, cache)} verified archive readers")
           out = site / "data" / "live-views"
           out.mkdir(parents=True, exist_ok=True)
 
@@ -165,13 +169,13 @@ jobs:
           def fetch(rid):
               if offline or (rid in stored and rid not in upgrades):
                   return 0
-              for attempt in range(3):
+              for attempt in range(5):
                   try:
                       with urllib.request.urlopen(f"{base}/data/live-view/{rid}", timeout=60) as src:
                           payload = json.loads(src.read())
                       break
                   except (OSError, http.client.HTTPException, ValueError) as exc:
-                      if attempt == 2 or getattr(exc, "code", 500) in (401, 403, 404):
+                      if attempt == 4 or getattr(exc, "code", 500) in (401, 403, 404):
                           return 0
                       time.sleep(2 ** attempt)
               if not isinstance(payload, dict) or payload.get("id") != rid:
@@ -186,10 +190,8 @@ jobs:
               )
               return 1
 
-          # The reader shares a workbench process with live users. Bound the
-          # number of simultaneous article parses during a full snapshot.
-          with ThreadPoolExecutor(max_workers=2) as pool:
-              fetched = {rid for rid, ok in zip(ids, pool.map(fetch, ids)) if ok}
+          # Keep only one source extraction in flight on the shared workbench.
+          fetched = {rid for rid in ids if fetch(rid)}
           upgraded = len(fetched & upgrades)
 
           # the enclosure usually rides in the record's 媒体资源 and the live view
@@ -235,10 +237,17 @@ jobs:
           with ThreadPoolExecutor(max_workers=6) as pool:
               probed = sum(pool.map(probe, ids))
 
-          if not offline and os.environ.get("GITHUB_REPOSITORY") == "bruceyan1028/discovery-one":
-              cache = pathlib.Path.home() / ".cache/discovery-one/pages/reader-views-v1.json"
+          if use_cache:
               restored = preserve_readers(snapshot, out, cache)
               print(f"Retained {restored} previously verified public readers")
+              # A rollout may have interrupted an individual request. Retry
+              # outstanding articles after the other sections have finished.
+              for a in snapshot["articles"]:
+                  if a["cat"] in ("article", "wechat") and not (out / (a["id"] + ".json")).is_file():
+                      if fetch(a["id"]):
+                          fetched.add(a["id"])
+                      else:
+                          print("::warning::One source did not provide a reader. Keeping the article card.")
           feed_count = split_feeds(snapshot, site / "data" / "articles")
           path.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
           print(

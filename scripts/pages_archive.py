@@ -8,6 +8,7 @@ import re
 import sys
 import tempfile
 import urllib.request
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,59 @@ def has_body(view: dict[str, Any]) -> bool:
             return True
     return False
 
+
+def _reader_key(card: dict[str, Any]) -> str:
+    if card.get("cat") not in ("article", "wechat") or not str(card.get("url")).startswith(("https://", "http://")):
+        return ""
+    identity = [card.get(k) for k in ("id", "cat", "url", "title", "published_at")]
+    if not all(isinstance(s, str) and s.strip() for s in identity):
+        return ""
+    return hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+
+
+def _saved_readers(cache: Path) -> dict[str, Any]:
+    try:
+        previous = json.loads(cache.read_bytes())
+    except (FileNotFoundError, ValueError):
+        return {}
+    return previous if isinstance(previous, dict) else {}
+
+
+def reuse_archive(snapshot: dict[str, Any], cache: Path) -> int:
+    """Reuse verified archival bodies. Always refresh recent and featured stories."""
+    previous = _saved_readers(cache)
+    top = {q["id"] for k in ("hot", "top") for q in snapshot["daily"].get(k, [])}
+    day = date.fromisoformat(snapshot["snapshot_date"]).toordinal()
+    count = 0
+    for card in snapshot["articles"]:
+        if card["id"] in top or float(card.get("age") or 0) <= 72:
+            continue
+        key = _reader_key(card)
+        # Stagger revalidation over the week so a busy morning does not
+        # require parsing the entire 30-day archive in the live service.
+        if not key or int(key[:8], 16) % 7 == day % 7:
+            continue
+        view = previous.get(key)
+        if not isinstance(view, dict) or view.get("readerSource") not in ("source", "stored"):
+            continue
+        if view.get("note") or not current(view) or not has_body(view):
+            continue
+        inline = card.get("view") or {}
+        if inline and (current(inline) or inline.get("note")):
+            continue
+        # Refresh readers with a duplicate resized image from an older extractor.
+        images = {b.get("src") for b in view["blocks"] if b.get("t") == "img" and isinstance(b.get("src"), str)}
+        if any(
+            "/wp-content/uploads/" in src
+            and (full := re.sub(r"-\d{2,5}x\d{2,5}(?=\.\w+(?:$|\?))", "", src)) != src and full in images
+            for src in images
+        ):
+            continue
+        card["view"] = view
+        count += 1
+    return count
+
+
 def preserve_readers(snapshot: dict[str, Any], views: Path, cache: Path) -> int:
     """Avoid replacing a published reader with a failed fetch or a summary.
 
@@ -86,21 +140,12 @@ def preserve_readers(snapshot: dict[str, Any], views: Path, cache: Path) -> int:
     ID, a changed headline or a changed publication date starts a new entry.
     """
     validate(snapshot)
-    try:
-        previous = json.loads(cache.read_bytes())
-    except (FileNotFoundError, ValueError):
-        previous = {}
-    if not isinstance(previous, dict):
-        previous = {}
+    previous = _saved_readers(cache)
     restored = 0
     retained = {}
     for card in snapshot["articles"]:
-        if card["cat"] not in ("article", "wechat") or not str(card.get("url")).startswith(("https://", "http://")):
+        if not (key := _reader_key(card)):
             continue
-        identity = [card.get(k) for k in ("id", "cat", "url", "title", "published_at")]
-        if not all(isinstance(s, str) and s.strip() for s in identity):
-            continue
-        key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         path = views / f"{card['id']}.json"
         fresh = json.loads(path.read_bytes()) if path.exists() else {}
         if fresh and fresh.get("id") != card["id"]:

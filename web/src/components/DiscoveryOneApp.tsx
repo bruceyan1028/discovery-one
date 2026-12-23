@@ -115,7 +115,13 @@ export function DiscoveryOneApp() {
       checked = Date.now();
       try {
         const snap = await loadSnapshot();
-        if (!alive || !snap) return;
+        if (!alive) return;
+        if (!snap) {
+          // A brief service restart can affect the index before any platform
+          // feed is fetched. Keep the active archive and retry as for a failed feed.
+          retry = window.setTimeout(refresh, 20_000);
+          return;
+        }
         const prev = dataRef.current;
         if (prev && (Date.parse(snap.generated_at) < Date.parse(prev.generated_at) ||
             (!prev.partial && snap.generated_at === prev.generated_at) ||

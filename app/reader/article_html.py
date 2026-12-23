@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from html import unescape
+from html.parser import HTMLParser
 from typing import Any
 
 from bs4 import Comment, NavigableString, Tag
@@ -150,6 +151,63 @@ _IMG_SKIP = re.compile(
     re.IGNORECASE,
 )
 _IMG_TEXT_SKIP = re.compile(r"(二维码|扫码|长按|关注公众号|关注我们|广告|推广|赞助|点击(查看|购买))")
+
+
+DISCARDED_ELEMENTS = ("script", "style", "noscript", "nav", "footer", "aside", "form", "button", "svg", "template")
+
+
+class _PageChrome(HTMLParser):
+    """Locate complete non-article subtrees before allocating a BeautifulSoup tree."""
+
+    def __init__(self, page: str):
+        super().__init__(convert_charrefs=False)
+        self.page = page
+        self.lines = [0, *(match.end() for match in re.finditer("\n", page))]
+        self.skip = ""
+        self.depth = self.start = self.kept = 0
+        self.parts: list[str] = []
+
+    def _position(self) -> int:
+        line, column = self.getpos()
+        return self.lines[line - 1] + column
+
+    def handle_starttag(self, tag, attrs):
+        if not self.skip and tag in DISCARDED_ELEMENTS:
+            self.skip = tag
+            self.start = self._position()
+        if self.skip == tag:
+            self.depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        # A self-closing element never opens a subtree.
+        pass
+
+    def handle_endtag(self, tag):
+        if self.skip != tag:
+            return
+        self.depth -= 1
+        if not self.depth:
+            end = self.page.find(">", self._position())
+            if end >= self.start:
+                self.parts.append(self.page[self.kept:self.start])
+                self.kept = end + 1
+            self.skip = ""
+
+
+def compact_page(page: str) -> str:
+    """Drop only closed elements the extractor already discards. Preserve raw markup elsewhere."""
+    if len(page) < 96_000:
+        return page
+    parser = _PageChrome(page)
+    try:
+        parser.feed(page)
+        parser.close()
+    except (AssertionError, IndexError, ValueError):
+        return page
+    if not parser.kept:
+        return page
+    parser.parts.append(page[parser.kept:])
+    return "".join(parser.parts)
 
 
 def _images(img: Tag) -> Iterator[str]:

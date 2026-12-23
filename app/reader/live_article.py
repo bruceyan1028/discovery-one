@@ -208,6 +208,15 @@ def _attachments(media: Block, body: list[Block], original: list[str]) -> list[B
     seen = {_media_key(b) for b in body if b["t"] in {"img", "video"}}
     inline = {b["src"]: b for b in body if b["t"] == "img"}
     resized = {parent: b for src, b in inline.items() if (parent := _wordpress_original(src))}
+    # Some pages place an author thumbnail at the top and the identical
+    # full-sized image in their byline. Preserve distinct captions and labels.
+    duplicates = {
+        thumb["src"] for parent, thumb in resized.items()
+        if parent in inline and thumb.get("alt") and thumb["alt"] == inline[parent].get("alt")
+        and not thumb.get("caption")
+    }
+    if duplicates:
+        body[:] = [b for b in body if b["t"] != "img" or b["src"] not in duplicates]
 
     def add(block: Block | None, position: int | None = None) -> None:
         if block and block["t"] == "img":

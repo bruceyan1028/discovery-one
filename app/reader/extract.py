@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import urllib.error
 import urllib.request
+from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
@@ -14,11 +15,12 @@ from ..config import Settings
 from ..covers import block_image, html_image, meta_cover
 from ..fetch import FetchError, safe_get
 from ..util import truncate
-from .article_html import article_blocks
+from .article_html import DISCARDED_ELEMENTS, article_blocks, compact_page
 from .article_html import clean as _clean
 
 # Guard against pathological pages without cutting normal long reads short.
 MAX_BLOCKS = 1500
+_PARSE_LOCK = Lock()
 
 # Bump when the extraction rules change enough that stored bodies must be
 # rebuilt (``ensure_view`` re-extracts rows below this revision).
@@ -202,12 +204,22 @@ def html_to_blocks(
     drop_selectors: tuple[str, ...] = (),
     page_titles: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    soup = BeautifulSoup(html, "html.parser")
+    # Reader downloads can overlap, but allocating multiple large DOM trees
+    # while also building the public card archive can exhaust the workbench.
+    with _PARSE_LOCK:
+        soup = BeautifulSoup(compact_page(html), "html.parser")
+        try:
+            return _parse_soup(soup, limit, base, root_selector, drop_selectors, page_titles)
+        finally:
+            soup.decompose()
+
+
+def _parse_soup(soup, limit, base, root_selector, drop_selectors, page_titles):
     # Capture identity before removing page furniture, including the entry header.
     if page_titles is not None:
         for node in soup.select('head title, meta[property="og:title"], h1')[:8]:
             page_titles.append(str(node.get("content") or node.get_text(" ", strip=True)))
-    for tag in soup(["script", "style", "noscript", "nav", "footer", "aside", "form", "button", "svg", "template"]):
+    for tag in soup(DISCARDED_ELEMENTS):
         tag.decompose()
     # Some single-post themes place the lead video in the entry header or
     # immediately above the article. Keep only explicitly marked feature media.
@@ -268,8 +280,6 @@ def html_to_blocks(
         blocks.append(block)
         if len(blocks) > limit:
             break
-    # Drop the linked parse tree immediately when exporting many live stories.
-    soup.decompose()
     if lead:
         lead.decompose()
     return _limit(blocks, limit)

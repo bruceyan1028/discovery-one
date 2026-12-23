@@ -328,3 +328,16 @@ def test_distinct_non_wordpress_figure_names_remain_separate():
     }
     body = livefeed._view(_item(), row)["blocks"]
     assert [b["src"] for b in body if b["t"] == "img"] == [url, other]
+
+
+def test_repeated_wordpress_byline_keeps_distinct_captioned_figures():
+    root = "https://example.com/wp-content/uploads/"
+    body = [
+        {"t": "img", "src": root + "author-100x100.jpg", "alt": "Author"},
+        {"t": "p", "text": "Story"},
+        {"t": "img", "src": root + "author.jpg", "alt": "Author"},
+        {"t": "img", "src": root + "chart-300x200.jpg", "alt": "Chart", "caption": "Inset"},
+        {"t": "img", "src": root + "chart.jpg", "alt": "Chart", "caption": "Results"},
+    ]
+    assert not live_article._attachments({}, body, [])
+    assert [b.get("src", "")[len(root):] for b in body] == ["", "author.jpg", "chart-300x200.jpg", "chart.jpg"]

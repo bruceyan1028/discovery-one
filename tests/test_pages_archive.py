@@ -9,6 +9,7 @@ from scripts.pages_archive import (
     can_deploy,
     preserve_readers,
     preserves_archive,
+    reuse_archive,
     split_feeds,
     validate,
 )
@@ -119,3 +120,30 @@ def test_reader_cache_keeps_only_verified_current_public_articles(snapshot, tmp_
         assert json.loads((out / f"{rid}.json").read_bytes())["view"] == full
     assert json.loads((out / "8.json").read_bytes())["view"]["blocks"][0]["text"] == "Updated"
     assert not json.loads((out / "5.json").read_bytes())["view"]["blocks"]
+
+
+def test_archival_reuse_skips_new_featured_changed_and_unverified_stories(snapshot, tmp_path):
+    views = tmp_path / "views"
+    views.mkdir()
+    cache = tmp_path / "readers.json"
+    for card in snapshot["articles"]:
+        card.update(title="Article", published_at="2026-12-08 08:00", age=120, url="https://example.org/article")
+        rid = card["id"]
+        view = {
+            "kind": "essay", "readerRev": 5, "readerSource": "text" if rid == "4" else "source",
+            "toc": [], "blocks": [{"t": "p", "text": "Article contents"}],
+        }
+        (views / f"{rid}.json").write_text(json.dumps({"id": rid, "view": view}))
+    preserve_readers(snapshot, views, cache)
+    snapshot["articles"][1]["age"] = 10
+    snapshot["articles"][2]["url"] += "?edition=2"
+    snapshot["articles"][3]["view"] = {"note": "访问受限"}
+    hits = []
+    for day in range(1, 8):
+        trial = deepcopy(snapshot)
+        trial["snapshot_date"] = f"2026-12-{day:02d}"
+        count = reuse_archive(trial, cache)
+        reused = [a["id"] for a in trial["articles"] if a.get("view", {}).get("readerSource")]
+        assert count == len(reused) and set(reused) <= set("0567")
+        hits.extend(reused)
+    assert [hits.count(rid) for rid in "0567"] == [6, 6, 6, 6]

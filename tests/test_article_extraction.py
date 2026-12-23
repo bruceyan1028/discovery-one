@@ -133,6 +133,36 @@ def test_inline_media_order_lazy_images_and_trailing_figure_kept():
     assert blocks[-1]["src"] == "https://example.org/last.jpg" and blocks[-1]["caption"] == "Closing"
 
 
+def test_large_page_discards_navigation_before_building_the_dom(monkeypatch):
+    html = (
+        '<html><head><title>Study</title><script>let stub = "<article>"</script></head>\n'
+        '<body><nav><nav>Nested</nav>' + '<a href="/intro">Link</a>' * 6000 + '</nav>\n'
+        '<main><article><p>First &amp; second</p><svg><title>Ignored</title></svg>'
+        '<figure><img src="/fig.png" alt="Result"/><figcaption>Experiment</figcaption></figure>'
+        '<table><tr><th>Item</th></tr><tr><td>42</td></tr></table><p>Conclusion</p></article></main>'
+        '<footer>End</footer></body></html>'
+    )
+    soup = extract_mod.BeautifulSoup
+    sizes = []
+
+    def capture(page, *args, **kwargs):
+        sizes.append(len(page))
+        return soup(page, *args, **kwargs)
+
+    monkeypatch.setattr(extract_mod, "BeautifulSoup", capture)
+    titles = []
+    blocks = html_to_blocks(html, base=BASE, page_titles=titles)
+    assert sizes[0] < 500 and "Study" in titles
+    assert [b["t"] for b in blocks] == ["p", "img", "table", "p"]
+    assert blocks[0]["text"] == "First & second" and blocks[1]["caption"] == "Experiment"
+    assert blocks[2]["rows"] == [["42"]]
+
+
+def test_unclosed_navigation_does_not_cut_the_rest_of_a_large_page():
+    markup = '<nav>' + 'x' * 100_000 + '<main><article><p>Still present</p></article></main>'
+    assert extract_mod.compact_page(markup) == markup
+
+
 def test_embedded_video_allowlist_and_bilibili_pages():
     html = (
         '<article><iframe src="about:blank" data-src="//www.youtube-nocookie.com/embed/7ZKQAJSgHsY?autoplay=1"></iframe>'
