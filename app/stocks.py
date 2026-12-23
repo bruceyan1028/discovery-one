@@ -17,6 +17,7 @@ import ssl
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, wait
+from functools import lru_cache
 from http import client as http_client
 from pathlib import Path
 from threading import Lock
@@ -57,6 +58,12 @@ _series_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="stock-serie
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
+@lru_cache(maxsize=1)
+def _tls_context() -> ssl.SSLContext:
+    # The threads verify different hosts with the same trusted CA bundle.
+    return ssl.create_default_context()
+
+
 def _get(url: str, timeout: float = 10.0, encoding: str = "gbk", referer: str = REFERER) -> str:
     """A keyless GET over IPv4.
 
@@ -79,7 +86,7 @@ def _get(url: str, timeout: float = 10.0, encoding: str = "gbk", referer: str = 
             last_error = exc
     if sock is None:
         raise last_error or OSError(f"no IPv4 address for {host}")
-    context = ssl.create_default_context()
+    context = _tls_context()
     conn = http_client.HTTPSConnection(host, port, timeout=timeout, context=context)
     conn.sock = context.wrap_socket(sock, server_hostname=host)
     try:

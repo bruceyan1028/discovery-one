@@ -22,6 +22,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -32,6 +33,17 @@ from .reader.extract import EXTRACT_REV
 from .reader.live_article import article_body, snapshot_body
 from .relevance import STRONG as _STRONG_TERMS
 from .util import truncate
+
+# The UTF-8 codec used by FastAPI avoids materialising the entire multilingual
+# snapshot as a four-byte-per-character Python string. Older CLI installs can
+# still read and write the same files using the standard library.
+try:
+    from pydantic_core import from_json, to_json
+except ImportError:
+    from_json = json.loads
+
+    def to_json(value: Any) -> bytes:
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
 
 log = logging.getLogger("livefeed")
 
@@ -337,7 +349,7 @@ def connect():
             user=os.environ.get("MYSQL_USER") or "",
             password=os.environ.get("MYSQL_PASSWORD") or "",
             database=os.environ.get("MYSQL_DATABASE") or "",
-            cursorclass=pymysql.cursors.DictCursor,
+            cursorclass=pymysql.cursors.SSDictCursor,
             connect_timeout=3,
             read_timeout=30,
         )
@@ -457,7 +469,12 @@ COLS = ", ".join(
         f"{_key('分类')} AS category",
         f"{TOPICS_EXPR} AS topics",
         f"{LINK_EXPR} AS url",
-        f"JSON_ARRAY({', '.join(_expr(p) for p in COVER_PATHS)}) AS covers",
+        # Only a URL can be a card cover. Never return the full media document
+        # (which may include all the parsed article blocks) for every card.
+        "JSON_ARRAY(" + ", ".join(
+            f"IF(JSON_TYPE({_raw(p)})='STRING', LEFT({_expr(p)},1500), NULL)"
+            for p in COVER_PATHS
+        ) + ") AS covers",
         f"{_key('来源类型')} AS stype",
         f"{_key('路由来源')} AS route",
         f"{_key('source_id')} AS sid",
@@ -510,6 +527,11 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _card_rows(cur):
+    # SSDictCursor.fetchall() explicitly buffers the entire result.
+    return cur.fetchall_unbuffered() if hasattr(cur, "fetchall_unbuffered") else cur.fetchall()
+
+
 def _fetch(cur, start: datetime, end: datetime) -> list[dict[str, Any]]:
     cur.execute(
         f"SELECT {COLS} FROM records WHERE table_key='条目表' "
@@ -517,7 +539,7 @@ def _fetch(cur, start: datetime, end: datetime) -> list[dict[str, Any]]:
         (start, end),
     )
     items = []
-    for row in cur.fetchall():
+    for row in _card_rows(cur):
         item = _row(row)
         if item:
             items.append(item)
@@ -532,7 +554,7 @@ def _fetch_ids(cur, ids: list[str]) -> list[dict[str, Any]]:
         tuple(ids),
     )
     items = []
-    for row in cur.fetchall():
+    for row in _card_rows(cur):
         item = _row(row)
         if item:
             items.append(item)
@@ -728,7 +750,7 @@ def _brief(cur, day: str) -> dict[str, Any] | None:
         "AND JSON_UNQUOTE(JSON_EXTRACT(CAST(fields AS JSON), '$.\"简报ID\"'))=%s LIMIT 1",
         (day,),
     )
-    row = cur.fetchone()
+    row = next(iter(cur.fetchall()), None)
     if not row:
         return None
     fields = _json(row.get("fields"), {})
@@ -831,7 +853,7 @@ def daily_board(
                 chosen = date.fromisoformat(day)
             else:
                 cur.execute("SELECT MAX(updated_at) AS m FROM records WHERE table_key='条目表'")
-                latest = (cur.fetchone() or {}).get("m")
+                latest = next(iter(cur.fetchall()), {}).get("m")
                 if latest is None:
                     return None
                 chosen = latest.date() if isinstance(latest, datetime) else date.fromisoformat(str(latest)[:10])
@@ -1195,15 +1217,18 @@ def _view(
     }
 
 
-@lru_cache(maxsize=2)
-def _snapshot_articles(path: Path, mtime_ns: int) -> dict[str, dict[str, Any]]:
+_snapshot_lock = Lock()
+
+
+@lru_cache(maxsize=1)
+def _snapshot_articles(path: Path, mtime_ns: int) -> dict[str, bytes]:
     """Only server-published, eligible cards are allowed to supply source URLs."""
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = from_json(path.read_bytes())
     cards = data.get("articles") if isinstance(data, dict) else None
     if not isinstance(cards, list):
         return {}
     return {
-        a["id"]: a for a in cards
+        a["id"]: to_json(a) for a in cards
         if isinstance(a, dict) and isinstance(a.get("id"), str)
         and a.get("cat") in ("article", "wechat") and _baked_card_ok(a)
     }
@@ -1237,8 +1262,25 @@ def _snapshot_view(card: dict[str, Any], settings: Settings) -> dict[str, Any]:
     return view
 
 
-_view_cache: dict[tuple, tuple[float, dict[str, Any]]] = {}
+_view_cache: dict[tuple, tuple[float, bytes]] = {}
+_view_lock = Lock()
+VIEW_CACHE_BYTES = 4 * 1024 * 1024
 VIEW_TTL = 600
+
+
+def _remember_view(key: tuple, view: dict[str, Any]) -> None:
+    # A Pages sync opens every story in sequence. Bound the retained memory
+    # by the actual encoded size, even for a few unusually long articles.
+    payload = to_json(view)
+    if len(payload) > VIEW_CACHE_BYTES:
+        return
+    with _view_lock:
+        _view_cache.pop(key, None)
+        used = sum(len(value) for _, value in _view_cache.values())
+        while _view_cache and (used + len(payload) > VIEW_CACHE_BYTES or len(_view_cache) >= 512):
+            _, oldest = _view_cache.pop(next(iter(_view_cache)))
+            used -= len(oldest)
+        _view_cache[key] = (time.time(), payload)
 
 
 def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, Any] | None:
@@ -1251,7 +1293,7 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
     key = (record_id, path, mtime, settings.reader_fetch_enabled if settings else False)
     hit = _view_cache.get(key)
     if hit and time.time() - hit[0] < VIEW_TTL:
-        return hit[1]
+        return from_json(hit[1])
     conn = connect()
     if conn is None:
         return None
@@ -1272,18 +1314,17 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
         view = _view(item, row, settings=settings)
     elif not row and settings and path and mtime is not None:
         try:
-            card = _snapshot_articles(path, mtime).get(record_id)
+            with _snapshot_lock:
+                card = _snapshot_articles(path, mtime).get(record_id)
         except (OSError, ValueError):
             return None
         if not card:
             return None
-        view = _snapshot_view(card, settings)
+        view = _snapshot_view(from_json(card), settings)
     else:
         return None
     # Never cache misses. A new record may arrive between the card and detail requests.
-    if len(_view_cache) >= 512:
-        _view_cache.pop(next(iter(_view_cache)), None)
-    _view_cache[key] = (time.time(), view)
+    _remember_view(key, view)
     return view
 
 
@@ -1318,21 +1359,6 @@ def _article_entry(item: dict[str, Any], now_ms: int, dedicated: list[str] | Non
         "ai_points": [item["read"]] if item["read"] else [],
         "dedicated": list(dedicated or []) or None,
     }
-
-
-def _fetch_views(cur, ids: list[str]) -> dict[str, dict[str, Any]]:
-    """The analysis/full-text rows behind a batch of article ids, keyed by id."""
-    rows: dict[str, dict[str, Any]] = {}
-    for offset in range(0, len(ids), 200):
-        chunk = ids[offset : offset + 200]
-        marks = ", ".join(["%s"] * len(chunk))
-        cur.execute(
-            f"SELECT {VIEW_COLS} FROM records WHERE table_key='条目表' AND record_id IN ({marks})",
-            tuple(chunk),
-        )
-        for row in cur.fetchall():
-            rows[str(row.get("record_id"))] = row
-    return rows
 
 
 def live_articles(
@@ -1528,11 +1554,10 @@ def merge_snapshot(
             missing = [item["id"] for item in board.get("top") or [] if item["id"] not in known]
             if missing:
                 with conn.cursor() as cur:
-                    extras = _fetch_views(cur, missing[:50])
+                    extras = {item["id"]: item for item in _fetch_ids(cur, missing[:50])}
                 now_ms = int(time.time() * 1000)
                 for record_id in missing:
-                    row = extras.get(record_id)
-                    item = _row(row) if row else None
+                    item = extras.get(record_id)
                     if not item:
                         continue
                     mounted = _dedicated_channels(item, dedicated, channel_rules)

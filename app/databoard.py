@@ -198,6 +198,7 @@ def parse_github_trending(html: str) -> list[dict[str, Any]]:
                 "avatarUrl": f"https://github.com/{owner}.png?size=64" if re.fullmatch(r"[\w-]+", owner) else "",
             }
         )
+    soup.decompose()
     return rows
 
 

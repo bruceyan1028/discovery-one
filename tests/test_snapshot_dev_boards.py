@@ -13,6 +13,7 @@ from scripts.snapshot_dev_boards import (
     mirror_asset,
     normalize_asset_ref,
     patch_bundled_board_assets,
+    restore_public_data,
     snapshot_boards,
 )
 
@@ -151,3 +152,31 @@ def test_public_boards_keep_local_media_on_a_static_subpath(tmp_path, monkeypatc
     for name in ("../x.png", "%2Fpath.svg", ".env", "a/b.jpg", "script.js"):
         with pytest.raises(SnapshotError):
             normalize_asset_ref("./data/boards/media/" + name)
+
+
+def test_manual_pages_run_only_restores_reviewed_json_and_packaged_media(tmp_path, monkeypatch):
+    monkeypatch.setattr("scripts.snapshot_dev_boards.PUBLIC_DATA_CACHE", tmp_path)
+    monkeypatch.setattr("scripts.snapshot_dev_boards.fetch_bytes", lambda *_: pytest.fail("network"))
+    site = tmp_path / "site"
+    mark = "./data/boards/media/anthropic.com.svg"
+    public = {name: {"items": [{"logoSrc": mark}]} for name in ("dashboard", "industry", "products", "hardware")}
+    cards = {"articles": [{"id": "entry", "title": "文章", "view": {"kind": "essay"}}]}
+
+    def stage(cards):
+        data = json.dumps({"discovery-one": cards, **public}).encode()
+        digest = hashlib.sha256(data).hexdigest()
+        (tmp_path / f"{digest}.json").write_bytes(data)
+        return digest
+
+    with pytest.raises(SnapshotError, match="digest"):
+        restore_public_data("../file", site)
+    with pytest.raises(SnapshotError, match="incomplete"):
+        restore_public_data(stage({**cards, "partial": True}), site)
+    digest = stage(cards)
+    restore_public_data(digest, site)
+    assert (site / mark).is_file()
+    assert json.loads((site / "data/discovery-one.json").read_bytes()) == cards
+    assert len(list((site / "data/boards").glob("*.json"))) == 4
+    (tmp_path / f"{digest}.json").write_text("{}")
+    with pytest.raises(SnapshotError, match="integrity"):
+        restore_public_data(digest, site)

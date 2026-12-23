@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+from threading import Lock
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -763,6 +764,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         raise HTTPException(status_code=404, detail=f"{name} not found")
 
     live_cache: dict[str, dict[str, Any]] = {}
+    snapshot_lock = Lock()
 
     @app.get("/data/discovery-one.json")
     @app.get("/app/data/discovery-one.json")
@@ -777,23 +779,29 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         """
         import time
 
-        from .livefeed import merge_snapshot
+        from .livefeed import from_json, merge_snapshot, to_json
 
         key = "static" if static else "live"
         entry = live_cache.setdefault(key, {"at": 0.0, "data": b""})
         ttl = 300 if static else 120
-        if time.time() - float(entry["at"]) > ttl or not entry["data"]:
-            entry["at"] = time.time()
-            baked = settings.site_dir / "app" / "data" / "discovery-one.json"
-            base = None
-            if baked.is_file():
-                try:
-                    base = json.loads(baked.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    base = None
-            merged = merge_snapshot(base, static=static, settings=settings)
-            if merged is not None:
-                entry["data"] = json.dumps(merged, ensure_ascii=False, separators=(",", ":")).encode()
+        # Only one export should hold the card window and parsed source file.
+        # Readers with cached cards can continue while a new export is built.
+        if (not entry["data"] or time.time() - entry["at"] > ttl) and snapshot_lock.acquire(
+            blocking=not entry["data"]
+        ):
+            try:
+                if not entry["data"] or time.time() - entry["at"] > ttl:
+                    baked = settings.site_dir / "app" / "data" / "discovery-one.json"
+                    try:
+                        base = from_json(baked.read_bytes())
+                    except (OSError, ValueError):
+                        base = None
+                    merged = merge_snapshot(base, static=static, settings=settings)
+                    if merged is not None:
+                        entry["data"] = to_json(merged)
+                    entry["at"] = time.time()
+            finally:
+                snapshot_lock.release()
         if entry["data"]:
             return Response(
                 content=entry["data"],

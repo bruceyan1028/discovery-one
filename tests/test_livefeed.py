@@ -431,6 +431,25 @@ def test_board_public_items_carry_the_source_logo():
     assert livefeed._public(item)["logo"] == "logos/sources/e27-co-index-wp-php-feed.ico"
 
 
+def test_card_queries_stream_without_loading_article_bodies():
+    class Stream(_Cursor):
+        def execute(self, sql, params=None):
+            assert livefeed.VIEW_COLS not in sql
+            assert "JSON_TYPE(" in sql
+            super().execute(sql, params)
+
+        def fetchall(self):
+            raise AssertionError("card queries must not buffer the window")
+
+        def fetchall_unbuffered(self):
+            return iter(self.rows)
+
+    now = datetime.datetime(2026, 12, 23, 13)
+    cur = Stream([_record("day", "Feed", "src", "New AI models", now)])
+    assert livefeed._fetch(cur, now - datetime.timedelta(days=3), now)[0]["id"] == "day"
+    assert livefeed._fetch_ids(cur, ["day"])[0]["id"] == "day"
+
+
 def test_live_window_follows_beijing_wall_time(monkeypatch):
     captured = {}
 

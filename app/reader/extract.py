@@ -268,6 +268,10 @@ def html_to_blocks(
         blocks.append(block)
         if len(blocks) > limit:
             break
+    # Drop the linked parse tree immediately when exporting many live stories.
+    soup.decompose()
+    if lead:
+        lead.decompose()
     return _limit(blocks, limit)
 
 

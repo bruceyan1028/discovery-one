@@ -217,12 +217,14 @@ def _asset_image(url: Any) -> str:
 
 
 @lru_cache(maxsize=8)
-def _read_cached(path: str, modified_ns: int) -> dict[str, Any]:
+def _read_cached(path: str, modified_ns: int, keys: tuple[str, ...] = ()) -> dict[str, Any]:
     del modified_ns
     with Path(path).open("r", encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, dict):
         raise BoardError(f"board snapshot is not an object: {path}")
+    if keys:
+        return {key: payload[key] for key in keys if key in payload}
     return payload
 
 
@@ -244,9 +246,7 @@ def _read_snapshot(kind: str, settings: Settings, *, keys: tuple[str, ...] = ())
             stat = path.stat()
         except OSError:
             continue
-        data = _read_cached(str(path), stat.st_mtime_ns)
-        if keys:
-            data = {key: data[key] for key in keys if key in data}
+        data = _read_cached(str(path), stat.st_mtime_ns, keys)
         return copy.deepcopy(data)
     raise BoardError(f"no snapshot for {kind}: {', '.join(tried)}")
 

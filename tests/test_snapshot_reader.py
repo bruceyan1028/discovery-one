@@ -1,7 +1,9 @@
 """The dev feed mixes newly collected records with old published cards."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from threading import Event
 
 import pytest
 from fastapi.testclient import TestClient
@@ -42,6 +44,44 @@ def collection(monkeypatch):
     monkeypatch.setattr(livefeed, "connect", lambda: _Connection(records))
     monkeypatch.setattr(livefeed, "_view_cache", {})
     return records
+
+
+def test_export_cache_bounds_big_stories_without_truncation(monkeypatch):
+    view = {"blocks": [{"t": "p", "text": "完整正文和图表" * 400}]}
+    size = len(livefeed.to_json(view))
+    cache = {}
+    monkeypatch.setattr(livefeed, "_view_cache", cache)
+    monkeypatch.setattr(livefeed, "VIEW_CACHE_BYTES", 2 * size)
+    for n in range(600):
+        livefeed._remember_view((n,), view)
+    livefeed._remember_view(("large",), {"text": "x" * size * 3})
+    assert list(cache) == [(598,), (599,)]
+    assert livefeed.from_json(cache[(599,)][1]) == view
+
+
+def test_simultaneous_cold_reads_only_merge_one_snapshot(settings, seeded_db, monkeypatch):
+    _publish(settings, CARD)
+    entered, resume = Event(), Event()
+    calls = []
+
+    def merge(base, *, static, settings):
+        calls.append(static)
+        entered.set()
+        assert resume.wait(5)
+        return {"articles": base["articles"], "static": static}
+
+    monkeypatch.setattr(livefeed, "merge_snapshot", merge)
+    client = TestClient(create_app(settings, database=seeded_db))
+    url = "/app/data/discovery-one.json"
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        first = pool.submit(client.get, url)
+        assert entered.wait(5)
+        others = [pool.submit(client.get, url) for _ in range(3)]
+        resume.set()
+        for result in [first, *others]:
+            assert result.result().json() == {"articles": [CARD], "static": False}
+    assert client.get(url + "?static=1").json() == {"articles": [CARD], "static": True}
+    assert calls == [False, True]
 
 
 @pytest.mark.parametrize("cat", ["article", "wechat"])

@@ -15,6 +15,11 @@ name: pages-dev-snapshot
 # snapshot serves that same brief; manual runs snapshot dev immediately.
 on:
   workflow_dispatch:
+    inputs:
+      cached_data_sha256:
+        description: "Optional SHA-256 of reviewed public JSON on this runner when dev is offline"
+        type: string
+        required: false
   schedule:
     # 03:17 UTC = 11:17 Asia/Shanghai, after the dev daily (10:00) and paper
     # (10:30) job slots. The wait step below still polls until today's brief
@@ -36,6 +41,8 @@ jobs:
     timeout-minutes: 180
     env:
       DEV_SITE: https://discovery-one-dev.modelbest.co
+      CACHED_DATA: ${{ inputs.cached_data_sha256 }}
+      PAGES_SITE: ${{ inputs.cached_data_sha256 && 'site/app' || 'site' }}
       WAIT_TIMEOUT_SECONDS: "7200"
       DEV_API_TOKEN: ${{ secrets.DEV_API_TOKEN }}
     steps:
@@ -47,6 +54,7 @@ jobs:
             --base "$DEV_SITE" \
             --timeout-seconds "$WAIT_TIMEOUT_SECONDS"
       - name: Download the dev workbench
+        if: env.CACHED_DATA == ''
         run: |
           set -euo pipefail
           rm -rf site manifest.json
@@ -82,8 +90,10 @@ jobs:
           print(f"mirrored {len(files)} files")
           PY
           test -s site/index.html
-      - name: Snapshot live boards and assets
-        run: python3 scripts/snapshot_dev_boards.py --base "$DEV_SITE" --site site
+      - name: Prepare public data and board images
+        run: |
+          python3 scripts/snapshot_dev_boards.py --base "$DEV_SITE" --site "$PAGES_SITE" \
+            --cached-data-sha256 "$CACHED_DATA"
       - name: Bake reader views per story
         run: |
           python3 - <<'PY'
@@ -91,7 +101,8 @@ jobs:
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
-          site = pathlib.Path("site")
+          site = pathlib.Path(os.environ["PAGES_SITE"])
+          offline = bool(os.environ.get("CACHED_DATA"))
           path = site / "data" / "discovery-one.json"
           snapshot = json.loads(path.read_text(encoding="utf-8"))
           out = site / "data" / "live-views"
@@ -170,7 +181,7 @@ jobs:
               )
 
           def fetch(rid):
-              if rid in stored and rid not in upgrades:
+              if offline or (rid in stored and rid not in upgrades):
                   return 0
               for attempt in range(3):
                   try:
@@ -212,6 +223,8 @@ jobs:
                   article_urls[article["id"]] = article["url"]
 
           def probe(rid):
+              if offline:
+                  return 0
               p = out / f"{rid}.json"
               if not p.exists():
                   return 0
@@ -279,7 +292,7 @@ jobs:
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: ${{ env.PAGES_SITE }}
 
   deploy:
     needs: mirror

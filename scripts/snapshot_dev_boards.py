@@ -42,6 +42,7 @@ MAX_ASSET_BYTES = 5 * 1024 * 1024
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LOCAL_LOGOS = REPO_ROOT / "app" / "board_logos"
 LOCAL_MEDIA = REPO_ROOT / "app" / "board_media"
+PUBLIC_DATA_CACHE = Path.home() / ".cache" / "discovery-one" / "pages"
 LOGO_SUFFIX_MEDIA = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
@@ -187,6 +188,8 @@ def mirror_asset(ref: str, base: str, site: Path, timeout: int) -> tuple[str, st
         local = LOCAL_MEDIA / f"{relative.stem}.img" if hashed else LOCAL_LOGOS / name
         if local.is_file() and not local.is_symlink():
             payload = local.read_bytes()
+        elif not base:
+            raise SnapshotError(f"missing packaged board image: {name}")
         else:
             payload, _ = fetch_bytes(f"{base}/app/{relative.as_posix()}", timeout)
         destination = site / relative
@@ -321,10 +324,52 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
     )
 
 
+def restore_public_data(digest: str, site: Path) -> None:
+    """Stage a previously reviewed dev export on an offline, manual Pages run.
+
+    The runner accepts a content digest only. The bundle is a JSON object with
+    the full card snapshot (including views) under discovery-one and four
+    public boards under their output names. No executable files or arbitrary
+    paths come from the bundle. The frontend and artwork come from checkout.
+    """
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise SnapshotError("invalid public data digest")
+    source = PUBLIC_DATA_CACHE / f"{digest}.json"
+    if source.is_symlink() or not source.is_file() or source.stat().st_size > 100 * 1024 * 1024:
+        raise SnapshotError("missing or invalid public data file")
+    raw = source.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise SnapshotError("public data failed integrity check")
+    bundle = json.loads(raw)
+    names = ["discovery-one", *(name for name, _ in BOARD_ENDPOINTS)]
+    if not isinstance(bundle, dict) or set(bundle) != set(names) or not all(
+        isinstance(bundle[name], dict) and bundle[name] for name in names
+    ):
+        raise SnapshotError("expected a full snapshot and four public boards")
+    cards = bundle["discovery-one"]
+    if cards.get("partial") or not isinstance(cards.get("articles"), list) or not cards["articles"]:
+        raise SnapshotError("incomplete card snapshot")
+    refs = collect_asset_refs([bundle[name] for name in names[1:]])
+    if not refs or any(not ref.startswith(PUBLIC_MEDIA) for ref in refs):
+        raise SnapshotError("expected public board image paths")
+    for ref in sorted(refs):
+        mirror_asset(ref, "", site, 0)
+    for name in names:
+        folder = site / "data"
+        if name != "discovery-one":
+            folder /= "boards"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{name}.json").write_text(
+            json.dumps(bundle[name], ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
+    print(f"restored {len(cards['articles'])} cards, four boards and {len(refs)} packaged images")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="dev site origin")
     parser.add_argument("--site", default="site", help="static site output directory")
+    parser.add_argument("--cached-data-sha256", default="", help="reviewed public JSON on the Pages runner")
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument(
@@ -334,6 +379,9 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
+        if args.cached_data_sha256:
+            restore_public_data(args.cached_data_sha256, Path(args.site))
+            return 0
         snapshot_boards(
             args.base.rstrip("/"),
             Path(args.site),
