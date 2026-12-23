@@ -287,6 +287,19 @@ def test_merge_keeps_channel_only_sources_off_the_public_surfaces(monkeypatch):
     # the daily board carries only the shared source
     assert [item["id"] for item in out["daily"]["top"]] == ["e1"]
     assert out["daily"]["today_count"] == 1
+    assert out["daily"]["source"] == "records"
+
+
+def test_public_daily_identifies_a_published_brief_without_copying_full_board(monkeypatch):
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection([]))
+    monkeypatch.setattr(livefeed, "live_articles", lambda **kw: [])
+    monkeypatch.setattr(livefeed, "market_stocks", lambda: {})
+    board = {"live": True, "date": "2026-12-23", "source": "brief", "intro": "private draft metadata"}
+    monkeypatch.setattr(livefeed, "daily_board", lambda **kw: board)
+    for static in (False, True):
+        snap = livefeed.merge_snapshot({"articles": []}, static=static)
+        assert snap["daily"]["source"] == "brief"
+        assert "intro" not in snap["daily"]
 
 
 def test_merge_marks_historical_country_source_cards_and_carries_them(monkeypatch):

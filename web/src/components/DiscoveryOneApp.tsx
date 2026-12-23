@@ -5,6 +5,7 @@ import type { InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
 import { registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
+import { isGitHubPages } from "../lib/hosting";
 import {
   loadCatArticles,
   loadSnapshot,
@@ -63,6 +64,7 @@ export function DiscoveryOneApp() {
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
   useEffect(() => {
+    if (isGitHubPages()) return;
     let alive = true;
     const tick = async () => {
       try {

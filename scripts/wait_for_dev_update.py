@@ -9,6 +9,7 @@ import http.client
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from typing import Any, Callable, Iterable
 
@@ -74,9 +75,25 @@ def check_dev_ready(
 ) -> tuple[bool, str]:
     """Return whether ``day``'s public brief and static snapshot are both current."""
     base = base.rstrip("/")
-    board = fetch(f"{base}/api/board", timeout)
+    reference = now or dt.datetime.now(CN_TZ)
+    public = False
+    try:
+        board = fetch(f"{base}/api/board", timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (401, 403, 404):
+            raise
+        # A separate API service may require login. The public workbench
+        # carries the same brief status and ordered, filtered story IDs.
+        live = fetch(f"{base}/app/data/discovery-one.json", timeout)
+        if not isinstance(live, dict) or live.get("snapshot_date") != day:
+            return False, "public workbench has not reached today's date"
+        age = _snapshot_age_seconds(live.get("generated_at"), reference)
+        if age is None or age > max_snapshot_age_seconds:
+            return False, "public workbench has no current snapshot"
+        board = live.get("daily")
+        public = True
     if not isinstance(board, dict):
-        return False, "dev /api/board returned an invalid payload"
+        return False, "dev board returned an invalid payload"
     if board.get("date") != day:
         return False, f"dev board is on {board.get('date') or 'unknown'}, waiting for {day}"
     if board.get("source") != "brief":
@@ -95,6 +112,8 @@ def check_dev_ready(
     if snapshot.get("snapshot_date") != day:
         return False, f"dev snapshot is on {snapshot.get('snapshot_date') or 'unknown'}, waiting for {day}"
     daily = snapshot.get("daily") if isinstance(snapshot.get("daily"), dict) else {}
+    if public and daily.get("source") != "brief":
+        return False, "dev static snapshot does not yet carry a published brief"
     if daily.get("date") != day:
         return False, f"dev snapshot daily is on {daily.get('date') or 'unknown'}, waiting for {day}"
     snapshot_top = _top_signature(daily.get("top"))
@@ -102,7 +121,9 @@ def check_dev_ready(
         return False, "dev snapshot has no ranked stories yet"
     if not _is_subsequence(snapshot_top, board_top):
         return False, "dev snapshot cache still holds an older brief"
-    age = _snapshot_age_seconds(snapshot.get("generated_at"), now or dt.datetime.now(CN_TZ))
+    age = _snapshot_age_seconds(snapshot.get("generated_at"), reference)
+    if public and age is None:
+        return False, "dev static snapshot has no valid timestamp"
     if age is not None and age > max_snapshot_age_seconds:
         return False, f"dev snapshot is {age}s old, waiting for the cache to refresh"
     return True, f"dev update ready for {day}: daily brief published and snapshot current"

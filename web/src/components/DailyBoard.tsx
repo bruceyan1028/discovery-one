@@ -556,7 +556,7 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
                       </div>
                       <div className={s.stChart} title={saved?.title}>
                         {q.points.length > 2
-                          ? <Spark data={q.points} up={q.trend_snapshot_at ? q.points[q.points.length - 1] >= q.points[0] : q.pct >= 0} />
+                          ? <Spark data={q.points} up={q.pct >= 0} />
                           : <span className={s.noTrend}>暂无走势</span>}
                       </div>
                     </>

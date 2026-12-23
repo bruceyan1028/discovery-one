@@ -1626,6 +1626,7 @@ def merge_snapshot(
             )
         snapshot["daily"] = {
             "date": board["date"],
+            "source": "brief" if board.get("source") == "brief" else "records",
             "demo": False,
             "hot": [item for item in board.get("hot") or [] if item.get("id") not in SUPPRESSED_ARTICLE_IDS],
             "keywords": board.get("keywords") or [],

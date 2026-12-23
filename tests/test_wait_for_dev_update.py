@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import urllib.error
 from typing import Any
 
 import pytest
@@ -64,6 +65,39 @@ def test_check_dev_ready_accepts_filtered_snapshot_with_matching_entries() -> No
     )
     assert ready is True
     assert "2026-12-17" in message
+
+
+@pytest.mark.parametrize("status", [401, 403, 404])
+def test_scheduled_sync_can_verify_a_public_brief_when_the_api_is_unavailable(status):
+    now = dt.datetime(2026, 12, 17, 12, 0, tzinfo=CN_TZ)
+    payloads = _payloads(generated_at=now.isoformat())
+    export = payloads["/app/data/discovery-one.json?static=1"]
+    live = {**export, "daily": payloads["/api/board"]}
+
+    def fetch(url, timeout):
+        if url.endswith("/api/board"):
+            raise urllib.error.HTTPError(url, status, "Unavailable", {}, None)
+        if url.endswith("/app/data/discovery-one.json"):
+            return live
+        return _fetcher(payloads)(url, timeout)
+
+    def ready():
+        return check_dev_ready("https://dev.example", "2026-12-17", fetch=fetch, now=now)[0]
+
+    assert not ready()
+    export["daily"]["source"] = "brief"
+    assert ready()
+    live["daily"]["source"] = "records"
+    assert not ready()
+    live["daily"]["source"] = "brief"
+    live["generated_at"] = "2026-12-17T11:30:00+08:00"
+    assert not ready()
+    live["generated_at"] = now.isoformat()
+    export["daily"]["top"].reverse()
+    assert not ready()
+    export["daily"]["top"].reverse()
+    export.pop("generated_at")
+    assert not ready()
 
 
 def test_check_dev_ready_requires_published_brief_and_current_cache() -> None:
