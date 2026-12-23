@@ -47,6 +47,8 @@ def test_sync_uses_only_manifest_and_packaged_logos_and_preserves_site_data(tmp_
         _write(build / rel, "preview")
     for _ in range(2):
         sync_assets(build, app, logos=logos)
+        assert (app / "logos/ubtech.png").read_bytes() == Path("web/public/logos/ubtech.png").read_bytes()
+        assert (app / "logos/unitree.png").is_file() and (app / "logos/anthropic.svg").is_file()
         assert all((app / rel).read_text() == "keep" for rel in keep)
         assert not any((app / rel).exists() for rel in excluded)
         assert not (app / "assets/Reader-old00000.js").exists()

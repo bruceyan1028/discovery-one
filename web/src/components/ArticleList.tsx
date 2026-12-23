@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { ARTICLES, CATS, relTime, zhTitle, type CatId } from "../articles";
+import { ARTICLES, CATS, DEFAULT_PLATFORM, relTime, zhTitle, type CatId } from "../articles";
 import { CHANNEL_ARTICLES, type Channel } from "../channels";
 import type { Article } from "../articles";
 import { eIO } from "../lib/math";
@@ -59,6 +59,7 @@ export function ArticleList({
   channelId,
   cats = CATS,
   platform,
+  onPlatformChange,
   articles,
 }: {
   onOpen?: (id: string, picked?: boolean) => void;
@@ -71,10 +72,12 @@ export function ArticleList({
   cats?: typeof CATS;
   /** the platform the sidebar's fold asked for: the column opens on it */
   platform?: CatId;
+  onPlatformChange?: (id: CatId) => void;
   /** stories from the live snapshot; the demo modules stay the fallback */
   articles?: Article[];
 }) {
-  const [cat, setCat] = useState<CatId>(platform ?? "article");
+  const [localCat, setLocalCat] = useState<CatId>(platform ?? DEFAULT_PLATFORM);
+  const cat = platform && onPlatformChange ? platform : localCat;
   const [chLocal, setChLocal] = useState(channels?.[0]?.id ?? "");
   const ch = channelId ?? chLocal;
   const [read, setRead] = useState<Record<string, boolean>>({});
@@ -215,6 +218,14 @@ export function ArticleList({
 
   // the selection highlight slides between rows like the sidebar's pill; it jumps when the source changes
   const rowsBox = useRef<HTMLDivElement>(null);
+  const firstId = rows[0]?.id;
+  const hasSelection = !!selected && pool.some((row) => row.id === selected);
+  useEffect(() => {
+    if (!channelMode && firstId && !hasSelection) {
+      rowsBox.current?.scrollTo({ top: 0 });
+      onOpen?.(firstId);
+    }
+  }, [channelMode, firstId, hasSelection, onOpen]);
   const [hl, setHl] = useState<{ y: number; h: number } | null>(null);
   const [instant, setInstant] = useState(false);
   const prevCat = useRef<CatId>(cat);
@@ -261,10 +272,10 @@ export function ArticleList({
   const firstIn = (list: Article[], keep: (a: Article) => boolean) =>
     list.filter((a) => keep(a) && inWin(a.age))[0];
   const switchCat = (id: CatId) => {
-    setCat(id);
+    if (onPlatformChange) onPlatformChange(id);
+    else setLocalCat(id);
     rowsBox.current?.scrollTo({ top: 0 });
-    const first = firstIn(articles ?? ARTICLES, (a) => a.cat === id && !a.dedicated?.length);
-    onOpen?.(first?.id ?? "");
+    onOpen?.("");
   };
   const switchChannel = (c: Channel) => {
     setChLocal(c.id);

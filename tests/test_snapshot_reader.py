@@ -66,6 +66,16 @@ def test_published_card_upgrades_without_writing_snapshot(settings, seeded_db, c
     assert calls == [CARD["url"]] and path.read_bytes() == before
 
 
+def test_upgrading_a_snapshot_keeps_cover_inline_and_trailing_figures():
+    paragraphs = [{"t": "p", "text": text} for text in ("First", "Second")]
+    images = [{"t": "img", "src": f"https://example.org/{i}.png"} for i in range(4)]
+    saved = [images[0], paragraphs[0], *images[1:3], paragraphs[1], images[3]]
+    fresh = [*paragraphs, {"t": "code", "text": "run()"}]
+    fresh.extend(live_article._attachments({"blocks": saved}, fresh, []))
+    assert [b["t"] for b in fresh] == ["img", "p", "img", "img", "p", "code", "img"]
+    assert [b["src"] for b in fresh if b["t"] == "img"] == [b["src"] for b in images]
+
+
 @pytest.mark.parametrize("meta", [
     f"<head><title>{TITLE} | Journal</title></head>",
     f'<meta property="og:title" content="{TITLE}">',

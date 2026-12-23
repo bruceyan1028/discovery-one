@@ -22,6 +22,7 @@ BOARD_ENDPOINTS: tuple[tuple[str, str], ...] = (
     ("hardware", "/api/hardware"),
 )
 FIXED_LOGO_DOMAINS = ("artificialanalysis.ai", "github.com", "huggingface.co")
+PUBLIC_MEDIA = "./data/boards/media/"
 DOMAIN_RE = re.compile(
     r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
     r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -77,6 +78,13 @@ def _query_value(ref: str, key: str) -> str:
 
 
 def normalize_asset_ref(value: str) -> str:
+    if value.startswith(PUBLIC_MEDIA):
+        name = value.removeprefix(PUBLIC_MEDIA)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,253}", name) or ".." in name:
+            raise SnapshotError("invalid public board media path")
+        if Path(name).suffix not in LOGO_SUFFIX_MEDIA:
+            raise SnapshotError("invalid public board media type")
+        return value
     if value.startswith("/api/assets/logo?"):
         domain = _query_value(value, "domain").strip().lower().rstrip(".")
         if not DOMAIN_RE.fullmatch(domain) or ".." in domain:
@@ -98,7 +106,7 @@ def collect_asset_refs(value: Any) -> set[str]:
     elif isinstance(value, list):
         for child in value:
             refs.update(collect_asset_refs(child))
-    elif isinstance(value, str) and value.startswith("/api/assets/"):
+    elif isinstance(value, str) and value.startswith(("/api/assets/", PUBLIC_MEDIA)):
         refs.add(normalize_asset_ref(value))
     return refs
 
@@ -108,7 +116,7 @@ def rewrite_assets(value: Any, paths: dict[str, str]) -> Any:
         return {key: rewrite_assets(child, paths) for key, child in value.items()}
     if isinstance(value, list):
         return [rewrite_assets(child, paths) for child in value]
-    if isinstance(value, str) and value.startswith("/api/assets/"):
+    if isinstance(value, str) and value.startswith(("/api/assets/", PUBLIC_MEDIA)):
         return paths[normalize_asset_ref(value)]
     return value
 
@@ -170,6 +178,21 @@ def _local_asset(ref: str) -> tuple[bytes, str] | None:
 
 
 def mirror_asset(ref: str, base: str, site: Path, timeout: int) -> tuple[str, str]:
+    if ref.startswith(PUBLIC_MEDIA):
+        # The public route serves just the files shipped with the workbench.
+        # Reuse this checkout's pack and only fetch marks added by a newer dev.
+        relative = Path(normalize_asset_ref(ref))
+        name = relative.name
+        hashed = bool(re.fullmatch(r"[a-f0-9]{64}", relative.stem))
+        local = LOCAL_MEDIA / f"{relative.stem}.img" if hashed else LOCAL_LOGOS / name
+        if local.is_file() and not local.is_symlink():
+            payload = local.read_bytes()
+        else:
+            payload, _ = fetch_bytes(f"{base}/app/{relative.as_posix()}", timeout)
+        destination = site / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        return relative.as_posix(), "image" if hashed else "logo"
     try:
         payload, media = fetch_bytes(base + ref, timeout)
     except SnapshotError:
@@ -240,6 +263,14 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
     payloads: dict[str, dict[str, Any]] = {}
     fallback_names: list[str] = []
     for name, path in BOARD_ENDPOINTS:
+        kind = "software" if name == "products" else name
+        try:
+            # The public workbench and the authenticated API can be different
+            # components. Never pass the account token to the public route.
+            payloads[name] = fetch_json(base, f"/data/live-boards/{kind}.json", timeout)
+            continue
+        except SnapshotError:
+            pass
         try:
             payloads[name] = fetch_json(base, path, timeout, token=token)
         except SnapshotError as exc:
@@ -270,7 +301,8 @@ def snapshot_boards(base: str, site: Path, *, workers: int = 12, timeout: int = 
             counts[kind] += 1
             total_bytes += (site / relative).stat().st_size
 
-    patched_files, patched_refs = patch_bundled_board_assets(site, paths)
+    legacy = {ref: path for ref, path in paths.items() if ref.startswith("/api/assets/")}
+    patched_files, patched_refs = patch_bundled_board_assets(site, legacy)
 
     board_dir = site / "data" / "boards"
     board_dir.mkdir(parents=True, exist_ok=True)

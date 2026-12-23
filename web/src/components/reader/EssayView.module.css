@@ -257,3 +257,16 @@
     flex-basis: 100%;
   }
 }
+
+.commentary {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.commentary summary {
+  color: var(--reader-soft);
+  cursor: pointer;
+  font: 500 13px/1.5 var(--sans);
+}
+.commentary summary:hover {
+  color: var(--accent);
+}

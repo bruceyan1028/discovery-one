@@ -14,6 +14,7 @@ import logging
 import os
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -47,9 +48,10 @@ class BoardError(RuntimeError):
 
 COLLECTION_KEYS = ("rows", "models", "items", "products")
 
-# The benchmark rows are Hugging Face models; map their org to a shipped brand
-# mark. Unknown orgs still get the Hugging Face source mark, never initials.
+# Prefer the brand to the platform mark, then the publisher's own avatar.
 BENCHMARK_ORG_DOMAINS = {
+    "baidu": "baidu.com",
+    "ifm": "ifm.ai",
     "zai-org": "z.ai",
     "qwen": "qwen.ai",
     "nvidia": "nvidia.com",
@@ -79,26 +81,52 @@ BENCHMARK_ORG_DOMAINS = {
     "google": "google.com",
 }
 DEFAULT_BOARD_LOGO = "huggingface.co"
-
-# Artificial Analysis v5.0.2 no longer ships a standalone coding index in the
-# leaderboard payload.  Its coding index is the mean of the two coding
-# evaluations inside the Intelligence Index: FrontierCode-AA 2.0 and
-# Terminal-Bench 4.1.  Values were read from the model pages on 2026-12-12;
-# models without a coding evaluation (GPT-6 Astra) stay empty and are filtered
-# out of the coding tab.
-CODING_INDEX = {
-    "https://artificialanalysis.ai/models/claude-fable-5-2": 55.2,
-    "https://artificialanalysis.ai/models/gpt-6-2-astra-xhigh": 55.0,
-    "https://artificialanalysis.ai/models/gemini-4-neon": 54.8,
-    "https://artificialanalysis.ai/models/claude-sonnet-5-5": 53.5,
-    "https://artificialanalysis.ai/models/gemini-4-carbon": 53.4,
-    "https://artificialanalysis.ai/models/claude-opus-5-5": 53.0,
-    "https://artificialanalysis.ai/models/gpt-6-2-sol": 52.2,
-    "https://artificialanalysis.ai/models/gpt-6-1-terra": 49.3,
-    "https://artificialanalysis.ai/models/gpt-6-1-sol": 48.6,
-    "https://artificialanalysis.ai/models/gemini-4-hydrogen": 47.0,
-    "https://artificialanalysis.ai/models/gemini-4-argon": 41.9,
+TRENDING_AVATARS = {
+    "atomicchat": "https://cdn-avatars.huggingface.co/v1/production/uploads/69cf8fa5b7bee3980535206f/_wFUtjc_L4WrMgAdpDwKn.png",
+    "commoncrawl": "https://cdn-avatars.huggingface.co/v1/production/uploads/656fbeae7734a829bbd16252/RANGDo_aKsWYL2nKwkISh.png",
+    "harness-hub": "https://cdn-avatars.huggingface.co/v1/production/uploads/62441d1d9fdefb55a0b7d12c/3hnC9tP4j8BlGQVXabNG4.png",
+    "ista-daslab": "https://cdn-avatars.huggingface.co/v1/production/uploads/628e0ce4e53bbd334577fcb0/TRPtgtSavYjDJOK3S1I8M.png",
+    "r3nzsec": "https://cdn-avatars.huggingface.co/v1/production/uploads/6a9170f7b8b3ac7c70f87035/lVJQixU6fhOC9OHJkWS27.png",
+    "unsloth": "https://cdn-avatars.huggingface.co/v1/production/uploads/62ecdc18b72a69615d6bd857/E4lkPz1TZNLzIFr_dR273.png",
+    "vyber07": "https://cdn-avatars.huggingface.co/v1/production/uploads/no-auth/T7Wf3qRNpzVRspcOZ7IiT.png"
 }
+CREATOR_DOMAINS = {
+    "Thinking Machines": "thinkingmachines.ai", "Institute of Foundation Models": "ifm.ai",
+    "Anthropic": "anthropic.com", "OpenAI": "openai.com", "Google": "google.com",
+    "Meta": "meta.com", "Kimi": "moonshot.cn", "MiniMax": "minimaxi.com", "Alibaba": "qwen.ai",
+}
+
+
+@lru_cache(maxsize=1)
+def _model_metrics() -> dict[str, Any]:
+    """Public Artificial Analysis model pages. Match exact variants, never a model family."""
+    with (PACKAGED_SNAPSHOTS / "model-metrics.json").open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+@lru_cache(maxsize=1)
+def _product_marks() -> dict[str, str]:
+    """Known Product Hunt profiles, including weekly cards delivered without thumbnails."""
+    with (PACKAGED_SNAPSHOTS / "product-marks.json").open(encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _fill_metrics(model: dict[str, Any]) -> None:
+    # The public leaderboard can omit performance and individual coding tests.
+    # Keep any collector-provided values, including a legitimate zero.
+    snapshot = _model_metrics()
+    record = snapshot["models"].get(model.get("id"))
+    if not record or record["url"] != model.get("url"):
+        return
+    metrics = {
+        "coding": round((record["frontiercode20"] + record["terminalBench41"]) / 2, 1),
+        "speed": record["speed"],
+        "latency": record["latency"],
+    }
+    for key, value in metrics.items():
+        if model.get(key) is None:
+            model[key] = value
+            model.setdefault("metricDates", {})[key] = snapshot["capturedAt"]
 
 
 @lru_cache(maxsize=1)
@@ -117,9 +145,19 @@ def _funding_logos() -> dict[str, str]:
     }
 
 
+def _older(old: dict[str, Any], incoming: dict[str, Any]) -> bool:
+    key = "generatedAt" if "products" in incoming or "generatedAt" in incoming else "updatedAt"
+    if not old.get(key) or not incoming.get(key):
+        return False
 
-def _collection(value: dict[str, Any]) -> bool:
-    return any(isinstance(value.get(key), list) and value[key] for key in COLLECTION_KEYS)
+    def stamp(value: str) -> datetime:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+    try:
+        return stamp(incoming[key]) < stamp(old[key])
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 def merge_board_snapshot(previous: Any, incoming: Any) -> Any:
@@ -132,7 +170,8 @@ def merge_board_snapshot(previous: Any, incoming: Any) -> Any:
             merged_items: list[Any] = []
             for item in incoming:
                 old_item = next(
-                    (candidate for candidate in old_items if candidate.get("key") == item.get("key")),
+                    (candidate for candidate in old_items if isinstance(candidate, dict)
+                     and candidate.get("key") == item.get("key")),
                     {},
                 )
                 merged_items.append(merge_board_snapshot(old_item, item))
@@ -147,18 +186,21 @@ def merge_board_snapshot(previous: Any, incoming: Any) -> Any:
     if not isinstance(incoming, dict):
         return copy.deepcopy(incoming)
     old = previous if isinstance(previous, dict) else {}
-    if (
-        isinstance(old.get("updatedAt"), str)
-        and isinstance(incoming.get("updatedAt"), str)
-        and old["updatedAt"] > incoming["updatedAt"]
-    ):
+    older = _older(old, incoming)
+    if older and ("generatedAt" not in incoming or "products" in incoming):
         return copy.deepcopy(old)
-    if incoming.get("error") and not _collection(incoming):
+    # Keep the timestamp of the actual rows when an update is empty or failed.
+    if incoming.get("error") or any(
+        old.get(key) and key in incoming and not incoming[key]
+        for key in (*COLLECTION_KEYS, "sections", "periods")
+    ):
         return copy.deepcopy(old or incoming)
     result = copy.deepcopy(old)
     for key, value in incoming.items():
-        if key == "error" and value and old.get("error") is None:
-            result.setdefault("error", value)
+        # A collector can publish a new section alongside an older overall stamp.
+        if key == "generatedAt" and older:
+            continue
+        if value is None and isinstance(old.get(key), (dict, list)):
             continue
         result[key] = merge_board_snapshot(old.get(key), value)
     return result
@@ -194,7 +236,7 @@ def _snapshot_candidates(kind: str, settings: Settings) -> list[Path]:
     return paths
 
 
-def _read_snapshot(kind: str, settings: Settings) -> dict[str, Any]:
+def _read_snapshot(kind: str, settings: Settings, *, keys: tuple[str, ...] = ()) -> dict[str, Any]:
     tried: list[str] = []
     for path in _snapshot_candidates(kind, settings):
         tried.append(str(path))
@@ -202,7 +244,10 @@ def _read_snapshot(kind: str, settings: Settings) -> dict[str, Any]:
             stat = path.stat()
         except OSError:
             continue
-        return copy.deepcopy(_read_cached(str(path), stat.st_mtime_ns))
+        data = _read_cached(str(path), stat.st_mtime_ns)
+        if keys:
+            data = {key: data[key] for key in keys if key in data}
+        return copy.deepcopy(data)
     raise BoardError(f"no snapshot for {kind}: {', '.join(tried)}")
 
 
@@ -242,20 +287,29 @@ def _decorate_dashboard(payload: dict[str, Any], settings: Settings) -> None:
         for model in group.get("models") or []:
             if not isinstance(model, dict):
                 continue
-            if model.get("logoDomain"):
-                model["logoSrc"] = _asset_logo(model["logoDomain"])
-            if model.get("coding") is None:
-                model["coding"] = CODING_INDEX.get(str(model.get("url") or ""))
+            creator = model.get("creator")
+            domain = model.get("logoDomain") or CREATOR_DOMAINS.get(creator) or BENCHMARK_ORG_DOMAINS.get(
+                str(creator or "").lower()
+            )
+            if domain:
+                model["logoSrc"] = _asset_logo(domain)
+            _fill_metrics(model)
 
     sections = (payload.get("hfTrending") or {}).get("sections") or []
     for section in sections:
         for item in section.get("items") or []:
             if not isinstance(item, dict):
                 continue
-            item["logoSrc"] = _asset_logo(item.get("logoDomain") or DEFAULT_BOARD_LOGO)
+            org = str(item.get("owner") or "").lower()
+            domain = item.get("logoDomain") or BENCHMARK_ORG_DOMAINS.get(org)
+            avatar = item.get("avatarUrl") or TRENDING_AVATARS.get(org)
+            if not domain and avatar:
+                item["avatarSrc"] = _asset_image(avatar)
+            item["logoSrc"] = _asset_logo(domain or DEFAULT_BOARD_LOGO)
 
 
 def _decorate_industry(payload: dict[str, Any]) -> None:
+    avatars = {key.lower(): url for key, url in (payload.get("hfAvatars") or {}).items()}
     github = payload.get("github") or {}
     for period in github.get("periods") or []:
         for repo in period.get("rows") or []:
@@ -274,19 +328,25 @@ def _decorate_industry(payload: dict[str, Any]) -> None:
             domain = BENCHMARK_ORG_DOMAINS.get(org)
             if domain:
                 row["logoSrc"] = _asset_logo(domain)
+            elif avatars.get(org):
+                row["avatarSrc"] = _asset_image(avatars[org])
 
     for section in (payload.get("hfNew") or {}).get("periods") or []:
         for period in section.get("periods") or []:
             for item in period.get("items") or []:
                 if not isinstance(item, dict):
                     continue
-                item["logoSrc"] = _asset_logo(item.get("logoDomain") or DEFAULT_BOARD_LOGO)
+                org = str(item.get("owner") or item.get("repo", "").split("/")[0]).lower()
+                domain = item.get("logoDomain") or BENCHMARK_ORG_DOMAINS.get(org)
+                item["logoSrc"] = _asset_logo(domain or DEFAULT_BOARD_LOGO)
+                if not domain and avatars.get(org):
+                    item["avatarSrc"] = _asset_image(avatars[org])
 
     funding_logos = _funding_logos()
     for item in (payload.get("funding") or {}).get("items") or []:
         if not isinstance(item, dict):
             continue
-        source = funding_logos.get(str(item.get("profileUrl") or "")) or item.get(
+        source = funding_logos.get(str(item.get("profileUrl") or "").rstrip("/")) or item.get(
             "logoUrl"
         )
         if source:
@@ -308,7 +368,8 @@ def decorate_board(kind: str, payload: dict[str, Any], settings: Settings) -> di
     elif kind == "software":
         for product in value.get("products") or []:
             if isinstance(product, dict):
-                source = product.get("logo") or (product.get("productHunt") or {}).get("logo")
+                source = (product.get("logo") or (product.get("productHunt") or {}).get("logo")
+                          or _product_marks().get(str(product.get("url") or "").rstrip("/")))
                 if source:
                     product["imageSrc"] = _asset_image(source)
     elif kind == "hardware":

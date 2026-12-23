@@ -28,7 +28,7 @@ LOGO_RE = re.compile(r'<img src="(/logo/e/[^"]+)" alt="[^"]*logo"')
 
 def curl(url: str, *, binary: bool = False, timeout: int = 30):
     result = subprocess.run(
-        ["curl", "-sSL", "--max-time", str(timeout), "-A", "Mozilla/5.0", url],
+        ["curl", "-fsSL", "--max-time", str(timeout), "-A", "Mozilla/5.0", url],
         capture_output=True,
     )
     if result.returncode != 0:
@@ -60,12 +60,17 @@ def cache_image(media: Path, url: str) -> bool:
         payload = curl(url, binary=True)
     except RuntimeError:
         return False
-    if not payload.startswith(b"\x89PNG") and not payload.startswith(b"RIFF"):
-        if not payload:
-            return False
+    if payload.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif payload.startswith(b"RIFF") and payload[8:12] == b"WEBP":
+        mime = "image/webp"
+    elif payload.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    else:
+        return False
     media.mkdir(parents=True, exist_ok=True)
     target.write_bytes(payload)
-    target.with_suffix(".type").write_text("image/webp", encoding="ascii")
+    target.with_suffix(".type").write_text(mime, encoding="ascii")
     return True
 
 
@@ -88,10 +93,22 @@ def main() -> int:
     )
     print(f"{len(items)} funding events, {len(profiles)} company profiles")
 
+    # Retain already verified marks, including manually sourced company icons,
+    # when a profile disappears or the remote site returns an error page.
+    logos = json.loads(args.mapping.read_text(encoding="utf-8"))["logos"] if args.mapping.is_file() else {}
+    missing = [
+        p
+        for p in profiles
+        if p not in logos
+        or not all(media_path(args.media, logos[p]).with_suffix(s).is_file() for s in (".type", ".img"))
+    ]
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        found = [row for row in pool.map(profile_logo, profiles) if row]
-    logos = dict(found)
-    print(f"resolved marks for {len(logos)}/{len(profiles)} profiles")
+        found = dict(row for row in pool.map(profile_logo, missing) if row)
+        urls = sorted(set(found.values()))
+        results = pool.map(lambda url: cache_image(args.media, url), urls)
+        cached = {url for url, ok in zip(urls, results, strict=True) if ok}
+    logos.update({p: url for p, url in found.items() if url in cached})
+    print(f"resolved marks for {sum(p in logos for p in profiles)}/{len(profiles)} profiles")
 
     args.mapping.parent.mkdir(parents=True, exist_ok=True)
     args.mapping.write_text(
@@ -108,11 +125,8 @@ def main() -> int:
         encoding="utf-8",
     )
 
-    urls = sorted(set(logos.values()))
-    with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        cached = list(pool.map(lambda url: cache_image(args.media, url), urls))
-    print(f"cached {sum(cached)}/{len(urls)} marks under {args.media}")
-    return 0 if cached else 1
+    print(f"cached {len(cached)} new marks under {args.media}")
+    return 0 if logos else 1
 
 
 if __name__ == "__main__":

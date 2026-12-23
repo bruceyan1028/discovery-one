@@ -1,17 +1,18 @@
 import {
-  useEffect,
   useMemo,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { motion } from "motion/react";
+import { useBoard } from "../lib/boardData";
 import type { InsightsPage } from "../content";
 import "./ProductionBoard.css";
 import s from "./InsightsBoard.module.css";
 
 type PageKey = InsightsPage;
 type Source = {
+  refreshLabel?: string;
   source?: string;
   sourceUrl?: string;
   updatedAt?: string;
@@ -29,6 +30,7 @@ type Model = {
   url: string;
   intelligence: number | null;
   coding?: number | null;
+  metricDates?: Record<string, string>;
   speed?: number | null;
   price?: number | null;
   latency?: number | null;
@@ -65,6 +67,7 @@ type BenchmarkRow = {
   rank?: number | string;
   name: string;
   modelId?: string;
+  avatarSrc?: string;
   value: number | string;
   paramsB?: number | null;
   url: string;
@@ -146,6 +149,7 @@ type Product = {
   availability?: string;
   verifiedAt?: string;
   image?: string;
+  logo?: string;
   imageSrc?: string;
   sources?: {
     name?: string;
@@ -177,62 +181,8 @@ const numText = (value: number | string | null | undefined, digits = 1) => {
 const money = (value: number | null | undefined) =>
   value == null ? "未披露" : `$${compact.format(value)}`;
 
-/** The four board payloads the API serves, and their baked files for a static host. */
-const STATIC_BOARDS: Record<string, string> = {
-  "/api/boards/dashboard": "dashboard",
-  "/api/boards/industry": "industry",
-  "/api/products": "products",
-  "/api/hardware": "hardware",
-};
-const BOARD_LOGOS = {
-  aa: "assets/board-logos/artificialanalysis.ai.png",
-  github: "assets/board-logos/github.com.svg",
-  huggingFace: "assets/board-logos/huggingface.co.svg",
-};
-
-async function loadBoard<T>(url: string, signal: AbortSignal): Promise<T> {
-  try {
-    const response = await fetch(url, { signal, cache: "no-store" });
-    if (response.ok) return (await response.json()) as T;
-  } catch (error) {
-    if (signal.aborted) throw error;
-  }
-  const name = STATIC_BOARDS[url];
-  if (name) {
-    for (const path of [
-      `./data/boards/${name}.json`,
-      `../data/boards/${name}.json`,
-    ]) {
-      const response = await fetch(path, { signal, cache: "no-store" });
-      if (response.ok) return (await response.json()) as T;
-    }
-  }
-  throw new Error("数据暂不可用");
-}
-
-function useApi<T>(url: string) {
-  const [state, setState] = useState<{
-    data: T | null;
-    loading: boolean;
-    error: string;
-  }>({ data: null, loading: true, error: "" });
-  useEffect(() => {
-    const controller = new AbortController();
-    loadBoard<T>(url, controller.signal)
-      .then((data) => setState({ data, loading: false, error: "" }))
-      .catch(
-        (error) =>
-          !controller.signal.aborted &&
-          setState({
-            data: null,
-            loading: false,
-            error: String(error?.message || error),
-          }),
-      );
-    return () => controller.abort();
-  }, [url]);
-  return state;
-}
+const updated = (date?: string, status?: string) =>
+  [status || "数据更新", date?.replace("T", " ").slice(0, 16)].filter(Boolean).join(" ");
 
 function Mark({
   src,
@@ -245,28 +195,21 @@ function Mark({
   className?: string;
   fallbackSrc?: string;
 }) {
-  const [current, setCurrent] = useState(src);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    setCurrent(src);
-    setFailed(false);
-  }, [src]);
-  const onError = () => {
-    if (fallbackSrc && current !== fallbackSrc) setCurrent(fallbackSrc);
-    else setFailed(true);
-  };
+  const [failed, setFailed] = useState<string[]>([]);
+  const current = [src, fallbackSrc].find((url) => url && !failed.includes(url));
   return (
     <span className={`industry-mini-logo ${className}`.trim()}>
-      {current && !failed ? (
+      {current ? (
         <img
           src={current}
           alt={`${label} Logo`}
           loading="lazy"
-          onError={onError}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed((list) => [...list.slice(-1), current])}
         />
       ) : (
         <span className="industry-logo-fallback">
-          {label.slice(0, 2).toUpperCase()}
+          {label?.slice(0, 2).toUpperCase()}
         </span>
       )}
     </span>
@@ -508,6 +451,7 @@ function ModelsPage({
     return list;
   }, [board, metric, scope]);
   const max = Math.max(...models.map((item) => Number(item[metric]) || 0), 1);
+  const supplement = models.find((item) => item.metricDates?.[metric])?.metricDates?.[metric];
   const benchmark =
     industry.benchmarks?.find((item) => item.key === benchmarkKey) ??
     industry.benchmarks?.[0];
@@ -531,11 +475,13 @@ function ModelsPage({
         <CardHead
           brand="AA"
           title="Artificial Analysis"
-          note={`模型能力与成本综合榜 · 数据更新 ${dateText(root?.updatedAt)}`}
+          note={supplement
+            ? `模型能力与成本综合榜 · ${metricLabel}补充数据 ${supplement}`
+            : `模型能力与成本综合榜 · ${updated(board?.updatedAt || root?.updatedAt, dashboard.refreshLabel)}`}
           href={root?.sourceUrl}
           logo={
             <HeadLogo
-              src={BOARD_LOGOS.aa}
+              src="./assets/board-logos/artificialanalysis.ai.png"
               label="AA"
             />
           }
@@ -618,10 +564,10 @@ function ModelsPage({
         <CardHead
           brand="HF"
           title="独立基准"
-          note={`SWE-bench 与 HLE 模型评测 · 数据更新 ${dateText(benchmark?.updatedAt)}`}
+          note={`SWE-bench 与 HLE 模型评测 · ${updated(benchmark?.updatedAt, industry.refreshLabel)}`}
           href={benchmark?.sourceUrl}
           logo={
-            <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
+            <HeadLogo src="./assets/board-logos/huggingface.co.svg" label="HF" />
           }
         />
         <div className="industry-control is-compact">
@@ -662,7 +608,7 @@ function ModelsPage({
                   key={`${row.name}-${index}`}
                   rank={index + 1}
                   href={row.url}
-                  logo={<Mark src={row.logoSrc} label={org} />}
+                  logo={<Mark src={row.logoSrc || row.avatarSrc} label={org} />}
                   title={row.name}
                   value={`${numText(row.value)}%`}
                   ratio={Number(row.value) / 100}
@@ -694,25 +640,25 @@ function EcosystemPage({
   const [period, setPeriod] = useState("daily");
   const [hfTab, setHfTab] = useState("models");
   const [hfPeriod, setHfPeriod] = useState("daily");
-  const github = industry.github?.periods.find((item) => item.key === period);
-  const weekly = dashboard.hfTrending?.sections ?? [];
-  const fresh = industry.hfNew?.periods ?? [];
-  const items =
-    hfPeriod === "weekly"
-      ? (weekly.find((section) => section.key === hfTab)?.items ?? [])
-      : (fresh
-          .find((section) => section.key === hfTab)
-          ?.periods.find((item) => item.key === hfPeriod)?.items ?? []);
+  const github = industry.github?.periods?.find((item) => item.key === period);
+  const weekly = dashboard.hfTrending?.sections?.find((section) => section.key === hfTab);
+  const fresh = industry.hfNew?.periods
+    ?.find((section) => section.key === hfTab)
+    ?.periods.find((item) => item.key === hfPeriod);
+  const hfUpdate = hfPeriod === "weekly"
+    ? updated(weekly?.updatedAt || dashboard.hfTrending?.updatedAt, dashboard.refreshLabel)
+    : updated(fresh?.updatedAt || industry.hfNew?.updatedAt, industry.refreshLabel);
+  const items = (hfPeriod === "weekly" ? weekly : fresh)?.items ?? [];
   return (
     <div className="industry-grid is-ecosystem">
       <section className="industry-card" data-brand="github">
         <CardHead
           brand="GH"
           title="GitHub Trending"
-          note={`开源仓库热度榜 · 数据更新 ${dateText(industry.github?.updatedAt)}`}
+          note={`开源仓库热度榜 · ${updated(github?.updatedAt || industry.github?.updatedAt, industry.refreshLabel)}`}
           href="https://github.com/trending"
           logo={
-            <HeadLogo src={BOARD_LOGOS.github} label="GH" />
+            <HeadLogo src="./assets/board-logos/github.com.svg" label="GH" />
           }
         />
         <div className="industry-control">
@@ -738,9 +684,10 @@ function EcosystemPage({
                   src={
                     repo.avatarSrc ||
                     repo.logoSrc ||
-                    BOARD_LOGOS.github
+                    repo.avatarUrl ||
+                    "./assets/board-logos/github.com.svg"
                   }
-                  fallbackSrc={BOARD_LOGOS.github}
+                  fallbackSrc="./assets/board-logos/github.com.svg"
                   label={repo.name.split("/")[0]}
                 />
                 <a href={repo.url} {...EXT}>
@@ -770,10 +717,10 @@ function EcosystemPage({
         <CardHead
           brand="HF"
           title="Hugging Face"
-          note={`模型、空间与数据集热榜 · 数据更新 ${dateText(industry.hfNew?.updatedAt)}`}
+          note={`模型、空间与数据集热榜 · ${hfUpdate}`}
           href="https://huggingface.co/"
           logo={
-            <HeadLogo src={BOARD_LOGOS.huggingFace} label="HF" />
+            <HeadLogo src="./assets/board-logos/huggingface.co.svg" label="HF" />
           }
         />
         <div className="industry-control">
@@ -807,11 +754,11 @@ function EcosystemPage({
               <div className="industry-platform-top">
                 <Mark
                   src={
-                    item.logoSrc ||
                     item.avatarSrc ||
-                    BOARD_LOGOS.huggingFace
+                    item.logoSrc ||
+                    "./assets/board-logos/huggingface.co.svg"
                   }
-                  fallbackSrc={BOARD_LOGOS.huggingFace}
+                  fallbackSrc="./assets/board-logos/huggingface.co.svg"
                   label={item.emoji || item.owner}
                 />
                 <a href={item.url} {...EXT}>
@@ -843,9 +790,9 @@ function CapitalPage({ industry }: { industry: Industry }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const allFunding = industry.funding?.items ?? [];
-  const referenceTime = new Date(
-    `${dateText(industry.funding?.updatedAt)}T23:59:59Z`,
-  ).getTime();
+  const stamp = industry.funding?.updatedAt || industry.generatedAt || allFunding[0]?.date;
+  const [openedAt] = useState(Date.now);
+  const referenceTime = stamp ? Date.parse(dateText(stamp) + "T23:59:59Z") : openedAt;
   const filtered = allFunding.filter((item) => {
     const age = (referenceTime - new Date(item.date).getTime()) / 86400000;
     const text =
@@ -867,7 +814,7 @@ function CapitalPage({ industry }: { industry: Industry }) {
         <CardHead
           brand="F"
           title="融资数据"
-          note={`AI 企业融资事件与公司档案 · 数据更新 ${dateText(industry.funding?.updatedAt)}`}
+          note={`AI 企业融资事件与公司档案 · ${updated(industry.funding?.updatedAt, industry.refreshLabel)}`}
           href={industry.funding?.sourceUrl}
           logo={<FundingIcon />}
         />
@@ -931,7 +878,7 @@ function CapitalPage({ industry }: { industry: Industry }) {
               key={`${item.company}-${item.date}`}
             >
               <div className="industry-funding-company">
-                <Mark src={item.logoSrc} label={item.company} />
+                <Mark src={item.logoSrc || item.logoUrl} label={item.company} />
                 <div>
                   <strong>{item.company}</strong>
                   <small>
@@ -974,13 +921,13 @@ function CapitalPage({ industry }: { industry: Industry }) {
 }
 
 function ProductsPage() {
-  const software = useApi<Products>("/api/products");
-  const hardware = useApi<Products>("/api/hardware");
   const [mode, setMode] = useState<"software" | "hardware">("software");
   const [category, setCategory] = useState("全部");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [sourceIndex, setSourceIndex] = useState(0);
+  const software = useBoard<Products>("software", mode === "software");
+  const hardware = useBoard<Products>("hardware", mode === "hardware");
   const resource = mode === "software" ? software : hardware;
   const data = resource.data;
   const all = data?.products ?? [];
@@ -997,15 +944,6 @@ function ProductsPage() {
   );
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
   const source = selected?.sources?.[sourceIndex] ?? selected?.sources?.[0];
-  if (!data && resource.error) {
-    return (
-      <main className="emerging-main pd-products-page">
-        <div className="pd-empty-detail">
-          产品榜单暂不可用：{resource.error}
-        </div>
-      </main>
-    );
-  }
   return (
     <main className="emerging-main pd-products-page">
       <section className="emerging-header pd-product-toolbar">
@@ -1035,7 +973,7 @@ function ProductsPage() {
             </>
           )}
           <span className="pd-update-note">
-            每周更新 · {dateText(data?.generatedAt)}
+            每周更新 · {updated(data?.generatedAt, resource.status || (resource.loading ? "加载中" : ""))}
           </span>
         </div>
         <input
@@ -1087,7 +1025,7 @@ function ProductsPage() {
                 setSourceIndex(0);
               }}
             >
-              <Mark src={item.imageSrc || item.image} label={item.name} />
+              <Mark src={item.imageSrc || item.image || item.logo} label={item.name} />
               <div>
                 <div className="pd-product-title">
                   <strong>{item.name}</strong>
@@ -1109,7 +1047,7 @@ function ProductsPage() {
             >
               <header className="pd-detail-head">
                 <Mark
-                  src={selected.imageSrc || selected.image}
+                  src={selected.imageSrc || selected.image || selected.logo}
                   label={selected.name}
                 />
                 <div>
@@ -1140,7 +1078,7 @@ function ProductsPage() {
                 </div>
                 <div className="pd-evidence-hero">
                   <Mark
-                    src={selected.imageSrc || selected.image}
+                    src={selected.imageSrc || selected.image || selected.logo}
                     label={selected.name}
                   />
                   <div>
@@ -1200,8 +1138,7 @@ function ProductsPage() {
       </section>
       <footer className="pd-product-footer">
         <span>
-          {data?.sourceWeek || ""} ·{" "}
-          {data?.sourceWeek || dateText(data?.generatedAt)}
+          {[data?.sourceWeek, dateText(data?.generatedAt)].filter(Boolean).join(" · ")}
         </span>
         <p>
           {data?.methodology?.ordering ||
@@ -1214,8 +1151,13 @@ function ProductsPage() {
 }
 
 export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
-  const dashboard = useApi<Dashboard>("/api/boards/dashboard");
-  const industry = useApi<Industry>("/api/boards/industry");
+  const needDashboard = page === "models" || page === "ecosystem";
+  const models = useBoard<Dashboard>("dashboard", needDashboard);
+  const industryFeed = useBoard<Industry>("industry", page !== "products");
+  const dashboard = { ...models.data, refreshLabel: models.loading ? "加载中" : models.status };
+  const industry = { ...industryFeed.data, refreshLabel: industryFeed.loading ? "加载中" : industryFeed.status };
+  const hasData = (needDashboard && models.data) || industryFeed.data;
+  const loading = (needDashboard && models.loading) || industryFeed.loading;
   return (
     <div className={`production-board ${s.shell}`}>
       <motion.div
@@ -1225,44 +1167,18 @@ export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       >
-        {page === "models" &&
-          (dashboard.data && industry.data ? (
-            <ModelsPage dashboard={dashboard.data} industry={industry.data} />
-          ) : (
-            <BoardStatus dashboard={dashboard} industry={industry} />
-          ))}
-        {page === "ecosystem" &&
-          (dashboard.data && industry.data ? (
-            <EcosystemPage
-              dashboard={dashboard.data}
-              industry={industry.data}
-            />
-          ) : (
-            <BoardStatus dashboard={dashboard} industry={industry} />
-          ))}
-        {page === "capital" &&
-          (dashboard.data && industry.data ? (
-            <CapitalPage industry={industry.data} />
-          ) : (
-            <BoardStatus dashboard={dashboard} industry={industry} />
-          ))}
-        {page === "products" && <ProductsPage />}
+        {page === "products" ? <ProductsPage /> : !hasData ? (
+          loading ? <BoardLoading /> : <div className="pd-empty-detail" role="status">看板暂不可用，稍后将自动重试</div>
+        ) : page === "models" ? (
+          <ModelsPage dashboard={dashboard} industry={industry} />
+        ) : page === "ecosystem" ? (
+          <EcosystemPage dashboard={dashboard} industry={industry} />
+        ) : (
+          <CapitalPage industry={industry} />
+        )}
       </motion.div>
     </div>
   );
-}
-function BoardStatus({
-  dashboard,
-  industry,
-}: {
-  dashboard: { loading: boolean; error: string };
-  industry: { loading: boolean; error: string };
-}) {
-  const error = dashboard.error || industry.error;
-  if (error && !dashboard.loading && !industry.loading) {
-    return <div className="pd-empty-detail">数据看板暂不可用：{error}</div>;
-  }
-  return <BoardLoading />;
 }
 function BoardLoading() {
   return (

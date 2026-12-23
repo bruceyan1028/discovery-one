@@ -162,28 +162,73 @@ def _translate_existing(body: list[Block], original: list[str], zh: list[str]) -
     return [s for i, s in enumerate(zh) if i not in used]
 
 
+def _image_position(body: list[Block], img: Block) -> int | None:
+    """The collector stores a paragraph prefix, sometimes with a fallback heading."""
+    for value, heading in (
+        (img.get("afterText") or img.get("after_text"), False),
+        (img.get("afterHeading") or img.get("after_heading"), True),
+    ):
+        if not isinstance(value, str) or not (anchor := _translation_key(value)):
+            continue
+        matches = []
+        for i, block in enumerate(body):
+            if heading and block["t"] != "h":
+                continue
+            if block["t"] == "list":
+                texts = block["items"]
+            elif block["t"] in ("p", "h", "quote"):
+                texts = [block.get("text") or block.get("title", "")]
+            else:
+                continue
+            if any(_translation_key(text).startswith(anchor) for text in texts):
+                matches.append(i)
+        if len(matches) == 1:
+            return matches[0]
+    return None
+
+
 def _attachments(media: Block, body: list[Block], original: list[str]) -> list[Block]:
-    """Old attachments have no positions. Keep them together after the text."""
+    """Insert anchored figures in place, returning only the unpositioned attachments."""
     attachments: list[Block] = []
+    placed: dict[int, list[Block]] = {}
     images = media.get("images")
     videos = media.get("videos")
     seen = {_media_key(b) for b in body if b["t"] in {"img", "video"}}
 
-    def add(block: Block | None) -> None:
+    def add(block: Block | None, position: int | None = None) -> None:
         if block and (key := _media_key(block)) not in seen:
             seen.add(key)
-            attachments.append(block)
+            if position is not None:
+                placed.setdefault(position, []).append(block)
+            else:
+                attachments.append(block)
 
-    if isinstance(media.get("blocks"), list):
-        candidates = [
-            b for b in media["blocks"][:MAX_BLOCKS] if isinstance(b, dict) and b.get("t") in ("img", "video")
-        ]
-        for block in _essay_blocks(candidates, "media"):
-            add(block)
-    if isinstance(images, list) and not any(k[0] == "img" for k in seen):
+    if isinstance(images, list):
+        has_inline = any(k[0] == "img" for k in seen)
         for img in images[:32]:
             if isinstance(img, dict) and (url := safe_url(img.get("url"))):
-                add({"t": "img", "src": url, "caption": img.get("caption"), "alt": img.get("alt")})
+                position = _image_position(body, img)
+                if position is not None or not has_inline or img.get("kind") == "article-figure":
+                    add({"t": "img", "src": url, "caption": img.get("caption"), "alt": img.get("alt")}, position)
+    if isinstance(media.get("blocks"), list):
+        saved = _essay_blocks(media["blocks"][:MAX_BLOCKS], "media")
+        anchors = [i for i, b in enumerate(saved) if b["t"] in ("p", "h", "quote")]
+        position = None
+        for i, block in enumerate(saved):
+            if block["t"] in ("p", "h", "quote"):
+                anchor = block.get("text") or block.get("title", "")
+                position = _image_position(body, {"afterText": anchor})
+            elif block["t"] in ("img", "video") and _media_key(block) not in seen:
+                # A saved cover or closing figure belongs at the edge, even
+                # when a refetch restores extra source blocks at that edge.
+                if anchors and i < anchors[0]:
+                    add(block, -1)
+                elif anchors and i < anchors[-1]:
+                    add(block, position)
+                else:
+                    add(block)
+    for index in sorted(placed, reverse=True):
+        body[index + 1:index + 1] = placed[index]
     for para in original:
         add(_video_line(para))
     if isinstance(videos, list):
@@ -215,6 +260,17 @@ def article_body(
                 b["text_zh"] = _HEADING.sub(r"\2", translation)
             remaining = []
     elif body and zh:
+        if via == "html":
+            # Embedded HTML is the original input, so its own paragraph order
+            # is authoritative. Figures and tables consume no translation slot.
+            body = _drop_title_heading(body, item["title"])
+            for block in body:
+                if block["t"] in ("p", "quote", "h"):
+                    prose.append(block["text"])
+                elif block["t"] == "list":
+                    prose.extend(block["items"])
+            if len(prose) != len(zh):
+                prose = [b["text"] for b in body if b["t"] in ("p", "quote")]
         remaining = _translate_existing(body, prose, zh)
 
     body = _drop_title_heading(body, item["title"])
@@ -236,6 +292,7 @@ def article_body(
         note = "当前为采集到的文字版，部分图文排版可能缺失。"
     if remaining and not body:
         note = "当前仅有中文译文，原文请到来源网站查看。"
+    attachments = _attachments(media, body, original if via != "text" else [])
     if body and (body[0]["t"] != "h" or row.get("analysis") or remaining):
         paired = any(b.get("text_zh") or b.get("title_zh") or any(b.get("items_zh", [])) for b in body)
         body.insert(0, {"t": "h", "text": "双语正文" if paired else "原文"})
@@ -243,7 +300,7 @@ def article_body(
         label = "未对齐的译文" if len(remaining) < len(zh) else "中文译文"
         body.append({"t": "h", "text": label})
         body.extend({"t": "p", "text": p} for p in remaining)
-    if attachments := _attachments(media, body, original if via != "text" else []):
+    if attachments:
         body.extend([{"t": "h", "text": "随文媒体"}, *attachments])
     if item["cover"] and not any(b["t"] == "img" for b in body):
         body.insert(0, {"t": "img", "src": item["cover"]})

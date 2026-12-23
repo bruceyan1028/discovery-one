@@ -1,48 +1,9 @@
-/** Market quotes for the daily board.
- *
- * The board asks the app's own `/api/stocks` first (US minute series from Sina;
- * Tencent's US minute endpoint returns a single point, which used to draw a
- * flat line). A static build ranks next with the quotes baked into its
- * snapshot, and only then reads Tencent's public endpoints in the browser —
- * both send `Access-Control-Allow-Origin: *`.
- */
-
+/** Delayed quotes from the workbench or, on static hosts, the public feeds. */
+import symbols from "../../../app/stock_symbols.json";
 import type { MarketId } from "../daily";
 
-export type TencentSymbol = { name: string; code: string; logo?: string; tone: string };
-
-export const TENCENT_SYMBOLS: Record<MarketId, TencentSymbol[]> = {
-  us: [
-    { name: "英伟达", code: "usNVDA", logo: "logos/nvidia.svg", tone: "#76b900" },
-    { name: "AMD", code: "usAMD", logo: "logos/amd.svg", tone: "#ed1c24" },
-    { name: "微软", code: "usMSFT", logo: "logos/microsoft.svg", tone: "#0078d4" },
-    { name: "谷歌", code: "usGOOGL", logo: "logos/google.svg", tone: "#4285f4" },
-    { name: "Meta", code: "usMETA", logo: "logos/meta.svg", tone: "#0866ff" },
-    { name: "特斯拉", code: "usTSLA", logo: "logos/tesla.svg", tone: "#e82127" },
-    { name: "苹果", code: "usAAPL", logo: "logos/apple.svg", tone: "#0f0f10" },
-    { name: "博通", code: "usAVGO", tone: "#cc0000" },
-  ],
-  cn: [
-    { name: "寒武纪", code: "sh688256", logo: "logos/cambricon.png", tone: "#c0392b" },
-    { name: "摩尔线程", code: "sh688795", logo: "logos/mthreads.png", tone: "#e4572e" },
-    { name: "中芯国际", code: "sh688981", logo: "logos/smic.png", tone: "#0f62fe" },
-    { name: "海光信息", code: "sh688041", logo: "logos/hygon.png", tone: "#2e8b8b" },
-    { name: "中际旭创", code: "sz300308", logo: "logos/innolight.png", tone: "#c23e1c" },
-    { name: "新易盛", code: "sz300502", logo: "logos/eoptolink.png", tone: "#7a5bd0" },
-    { name: "科大讯飞", code: "sz002230", tone: "#2f6fd0" },
-    { name: "金山办公", code: "sh688111", tone: "#e04b3a" },
-  ],
-  hk: [
-    { name: "腾讯控股", code: "hk00700", logo: "logos/tencent.svg", tone: "#1f9d55" },
-    { name: "阿里巴巴", code: "hk09988", logo: "logos/alibaba.svg", tone: "#ff6a00" },
-    { name: "百度集团", code: "hk09888", logo: "logos/baidu.svg", tone: "#2932e1" },
-    { name: "小米集团", code: "hk01810", logo: "logos/xiaomi.svg", tone: "#ff6900" },
-    { name: "快手", code: "hk01024", logo: "logos/kuaishou.svg", tone: "#ff5000" },
-    { name: "地平线机器人", code: "hk09660", logo: "logos/horizon.png", tone: "#6c5ce7" },
-    { name: "范式智能", code: "hk06682", tone: "#4a6cf7" },
-    { name: "优必选", code: "hk09880", tone: "#3d7a5a" },
-  ],
-};
+export type TencentSymbol = { name: string; code: string; logo: string; tone: string; secid?: string };
+export const TENCENT_SYMBOLS: Record<MarketId, TencentSymbol[]> = symbols;
 
 export type TencentQuote = {
   name: string;
@@ -53,9 +14,10 @@ export type TencentQuote = {
   logo: string | null;
   tone: string;
   points: number[];
+  time?: string;
 };
 
-export type TencentMarket = { stocks: TencentQuote[]; source: string; updated_at: string };
+export type TencentMarket = { stocks: TencentQuote[]; source: string; updated_at: string; snapshot?: boolean };
 
 const QUOTE_URL = "https://qt.gtimg.cn/q={codes}";
 const MINUTE_URL = "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}";
@@ -67,16 +29,7 @@ const CACHE_TTL = 45_000;
 // Tencent's quote endpoint is good for US securities, but its minute endpoint
 // returns only the latest row for these NASDAQ symbols. Eastmoney's public
 // minute kline completes the trend; prices themselves still come from Tencent.
-const US_SECIDS: Record<string, string> = {
-  usNVDA: "105.NVDA",
-  usAMD: "105.AMD",
-  usMSFT: "105.MSFT",
-  usGOOGL: "105.GOOGL",
-  usMETA: "105.META",
-  usTSLA: "105.TSLA",
-  usAAPL: "105.AAPL",
-  usAVGO: "105.AVGO",
-};
+const US_SECIDS = new Map(symbols.us.map((item) => [item.code, item.secid]));
 
 const cache = new Map<MarketId, { at: number; value: TencentMarket }>();
 const inflight = new Map<MarketId, Promise<TencentMarket>>();
@@ -97,7 +50,7 @@ function decodeQuote(buffer: ArrayBuffer): string {
 async function quotePayload(symbols: TencentSymbol[]): Promise<string> {
   const codes = symbols.map((symbol) => symbol.code).join(",");
   const response = await fetch(QUOTE_URL.replace("{codes}", codes), {
-    cache: "no-store",
+    cache: "no-store", signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) throw new Error(`Tencent quote HTTP ${response.status}`);
   return decodeQuote(await response.arrayBuffer());
@@ -128,7 +81,7 @@ function parseQuote(text: string, symbol: TencentSymbol): TencentQuote | null {
 
 async function tencentSeries(code: string): Promise<number[]> {
   try {
-    const response = await fetch(MINUTE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store" });
+    const response = await fetch(MINUTE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store", signal: AbortSignal.timeout(6_000) });
     if (response.ok) {
       const payload = (await response.json()) as {
         data?: Record<string, { data?: { data?: string[] } }>;
@@ -143,7 +96,7 @@ async function tencentSeries(code: string): Promise<number[]> {
     // The daily series is an equally valid fallback when the minute feed is down.
   }
   try {
-    const response = await fetch(KLINE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store" });
+    const response = await fetch(KLINE_URL.replace("{code}", encodeURIComponent(code)), { cache: "no-store", signal: AbortSignal.timeout(6_000) });
     if (!response.ok) return [];
     const payload = (await response.json()) as {
       data?: Record<string, { day?: unknown[][]; qfqday?: unknown[][] }>;
@@ -160,12 +113,12 @@ async function tencentSeries(code: string): Promise<number[]> {
 }
 
 async function series(code: string): Promise<number[]> {
-  const secid = US_SECIDS[code];
+  const secid = US_SECIDS.get(code);
   if (!secid) return tencentSeries(code);
 
   try {
     const response = await fetch(EASTMONEY_MINUTE_URL.replace("{secid}", encodeURIComponent(secid)), {
-      cache: "no-store",
+      cache: "no-store", signal: AbortSignal.timeout(8_000),
     });
     if (response.ok) {
       const payload = (await response.json()) as { data?: { klines?: string[] } };
@@ -182,46 +135,40 @@ async function series(code: string): Promise<number[]> {
   return tencentSeries(code);
 }
 
-async function apiMarket(market: MarketId): Promise<TencentMarket> {
-  const response = await fetch(`/api/stocks?market=${market}`, { cache: "no-store" });
-  if (!response.ok) throw new Error(`stocks API HTTP ${response.status}`);
-  const payload = (await response.json()) as {
-    source?: string;
-    updated_at?: string;
-    stocks?: {
-      name?: string;
-      code?: string;
-      price?: number;
-      prev?: number | null;
-      pct?: number;
-      logo?: string | null;
-      tone?: string;
-      points?: number[];
-      time?: string;
-    }[];
-  };
-  const rows = (payload.stocks ?? []).filter((row) => row.code && typeof row.price === "number" && row.price);
-  if (!rows.length) throw new Error("stocks API returned no quotes");
-  // the quote's own timestamp (US Eastern for a US board), not the server clock
-  const stamp = rows.find((row) => row.time)?.time ?? payload.updated_at ?? "";
-  return {
-    stocks: rows.map((row) => ({
-      name: row.name ?? row.code ?? "",
-      code: row.code as string,
-      price: row.price as number,
+/** Old snapshots may still list retired tickers or lack brand marks. Match by code, never by position. */
+export function normalizeMarket(market: MarketId, payload: TencentMarket): TencentMarket {
+  const rows = new Map((payload.stocks ?? []).map((row) => [row.code, row]));
+  const stocks = TENCENT_SYMBOLS[market].flatMap(({ name, code, logo, tone }) => {
+    const row = rows.get(code);
+    if (!row || !Number.isFinite(row.price) || row.price <= 0 || !Number.isFinite(row.pct)) return [];
+    return [{
+      ...row, code, name, logo, tone,
       prev: typeof row.prev === "number" ? row.prev : null,
-      pct: typeof row.pct === "number" ? row.pct : 0,
-      logo: row.logo ?? null,
-      tone: row.tone ?? "#c26b4f",
-      points: Array.isArray(row.points) ? row.points : [],
-    })),
-    source: payload.source ?? "腾讯财经",
-    updated_at: stamp,
-  };
+      points: Array.isArray(row.points) ? row.points.filter(Number.isFinite) : [],
+    }];
+  });
+  if (!stocks.length) throw new Error("No current symbols in quote payload");
+  return { ...payload, stocks };
 }
 
-export async function fetchApiMarket(market: MarketId): Promise<TencentMarket> {
-  return apiMarket(market);
+export function quoteTime(value: string) {
+  return value.replaceAll("/", "-").replace(
+    /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3 $4:$5:$6",
+  ).replace("T", " ").slice(0, 16);
+}
+
+export async function fetchApiMarket(market: MarketId, signal: AbortSignal): Promise<TencentMarket> {
+  // Dev's /api is a different service. Use the workbench's own read-only data route.
+  const response = await fetch(`/data/stocks?market=${market}`, {
+    cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  });
+  if (!response.ok) throw new Error(`stocks HTTP ${response.status}`);
+  const payload: TencentMarket = await response.json();
+  const stamp = payload.stocks?.find((row) => row.time)?.time;
+  return normalizeMarket(market, {
+    ...payload,
+    updated_at: stamp ?? payload.updated_at ?? "",
+  });
 }
 
 async function directMarket(market: MarketId): Promise<TencentMarket> {
@@ -238,8 +185,8 @@ async function directMarket(market: MarketId): Promise<TencentMarket> {
     if (result?.status === "fulfilled") quote.points = result.value;
   });
 
-  const rawTime = text.match(/~(\d{4}[-/]\d{2}[-/]\d{2}\s+\d{2}:\d{2}:\d{2})~/)?.[1] ?? "";
-  const updatedAt = rawTime.replaceAll("/", "-") || new Date().toISOString().slice(0, 19).replace("T", " ");
+  const rawTime = text.match(/~(\d{14}|\d{4}[-/]\d{2}[-/]\d{2}\s+\d{2}:\d{2}:\d{2})~/)?.[1] ?? "";
+  const updatedAt = rawTime.replaceAll("/", "-") || "时间未知";
   return {
     source: market === "us" ? "腾讯财经 · 东方财富分时" : "腾讯财经",
     updated_at: updatedAt,

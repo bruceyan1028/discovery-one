@@ -260,3 +260,39 @@ def test_plain_text_table_can_be_recovered_from_html(settings, monkeypatch):
     monkeypatch.setattr(live_article, "fetch_html", lambda *_: html)
     body = livefeed._view(_item(), {"rawbody": "Material Weight Paper 500g"}, settings=settings)["blocks"]
     assert body[-1]["rows"] == [["Paper", "500g"]]
+
+
+def test_collector_anchors_restore_figures_inside_translated_text():
+    row = {
+        "rawbody": "First paragraph. More text.\n\n## Results\n\nLast paragraph.",
+        "cnbody": "首段。\n\n## 结果\n\n末段。",
+        "media": {"images": [
+            {"url": "https://example.com/c.png", "afterHeading": "Results"},
+            {"url": "https://example.com/a.png", "afterText": "First paragraph."},
+            {"url": "https://example.com/b.png", "after_text": "First paragraph."},
+            {"url": "https://example.com/b.png", "afterHeading": "Results"},
+            {"url": "javascript:alert(1)", "afterText": "First"},
+        ]},
+    }
+    body = livefeed._view(_item(), row)["blocks"]
+    assert [b["t"] for b in body] == ["h", "p", "img", "img", "h", "img", "p"]
+    assert [b["src"].split("/")[-1] for b in body if b["t"] == "img"] == ["a.png", "b.png", "c.png"]
+    assert (body[1]["text_zh"], body[4]["title_zh"], body[-1]["text_zh"]) == ("首段。", "结果", "末段。")
+
+
+def test_embedded_html_retains_charts_between_translated_paragraphs():
+    html = """<article><h1>Title</h1><p>The first paragraph.</p>
+        <img src="/plot.png" alt="Plot"/><p>The second paragraph.</p>
+        <table><tr><th>Item</th></tr><tr><td>42</td></tr></table>
+        <p>The final paragraph.</p></article>"""
+    row = {
+        "rawbody": html, "cnbody": "第一段。\n\n第二段。\n\n最后一段。",
+        "media": {"images": [
+            {"url": "https://example.com/plot.png", "afterText": "The first"},
+            {"url": "https://example.com/detail.png", "afterText": "The final"},
+        ]},
+    }
+    body = livefeed._view(_item(), row)["blocks"]
+    assert [b["t"] for b in body] == ["h", "p", "img", "p", "table", "p", "img"]
+    assert [b["text_zh"] for b in body if b["t"] == "p"] == ["第一段。", "第二段。", "最后一段。"]
+    assert body[2]["alt"] == "Plot" and body[4]["rows"] == [["42"]]

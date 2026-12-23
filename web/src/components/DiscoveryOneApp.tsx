@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CATS, type Article, type CatId } from "../articles";
+import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
 import type { InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
@@ -42,7 +42,7 @@ export function DiscoveryOneApp() {
   const [board, setBoard] = useState("daily");
   const [insightsPage, setInsightsPage] = useState<InsightsPage>("models");
   const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
-  const [platformId, setPlatformId] = useState<CatId>("article");
+  const [platformId, setPlatformId] = useState<CatId>(DEFAULT_PLATFORM);
   // what the 订阅 board switches on lives here: the boards and the sidebar's folds all read it
   const [groups, setGroups] = useState(SOURCE_GROUPS);
   const [intros, setIntros] = useState(CHANNEL_INTROS);
@@ -163,7 +163,7 @@ export function DiscoveryOneApp() {
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
   const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
-  const platEff = CATS.some((c) => c.id === platformId) ? platformId : CATS[0].id;
+  const platEff = CATS.some((c) => c.id === platformId) ? platformId : DEFAULT_PLATFORM;
 
   useLayoutEffect(() => {
     if (!root.current) return;
@@ -189,19 +189,18 @@ export function DiscoveryOneApp() {
       if (!d?.id) return;
       setBoard(d.id);
       setReading(false);
-      if (d.id === "ov" || d.id === "ch") {
-        // opening a board lands on its first real story
-        const first =
-          d.id === "ch"
-            ? arts?.find((a) => chans[0]?.items.includes(a.id))
-            : arts?.find((a) => a.cat === platformId);
-        setSel(d.id === "ch" ? (chans[0] ? (first?.id ?? "") : "") : (first?.id ?? ""));
+      if (d.id === "ov") {
+        setPlatformId(DEFAULT_PLATFORM);
+        // Let the filtered, sorted list select its first visible story (also on late loads).
+        setSel("");
+      } else if (d.id === "ch") {
+        setChannelId(chans[0]?.id ?? CHANNELS[0].id);
+        setSel(arts?.find((a) => chans[0]?.items.includes(a.id))?.id ?? "");
       }
-      if (d.id === "ch") setChannelId(chans[0]?.id ?? CHANNELS[0].id);
     };
     addEventListener("discovery-one-nav", on);
     return () => removeEventListener("discovery-one-nav", on);
-  }, [arts, chans, platformId]);
+  }, [arts, chans]);
 
   // a channel picked in the sidebar opens 频道 on that channel
   useEffect(() => {
@@ -238,11 +237,11 @@ export function DiscoveryOneApp() {
       setBoard("ov");
       setReading(false);
       setPlatformId(d.id);
-      setSel(arts?.find((a) => a.cat === d.id)?.id ?? "");
+      setSel("");
     };
     addEventListener("discovery-one-platform", on);
     return () => removeEventListener("discovery-one-platform", on);
-  }, [arts]);
+  }, []);
 
   return (
     <div className={s.app} ref={root} data-ins-page={insightsPage}>
@@ -283,11 +282,12 @@ export function DiscoveryOneApp() {
         ) : board === "ov" || board === "ch" ? (
           <>
             <ArticleList
-              key={board === "ov" ? `ov-${platEff ?? "none"}` : board}
+              key={board}
               channels={board === "ch" ? subChannels : undefined}
               channelId={board === "ch" ? chEff : undefined}
               cats={board === "ov" ? CATS : undefined}
               platform={board === "ov" ? platEff : undefined}
+              onPlatformChange={setPlatformId}
               articles={arts ?? undefined}
               selected={sel}
               onOpen={(id, picked) => {

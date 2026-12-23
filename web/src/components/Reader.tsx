@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   currentEssay, essayBodyLength, findArticle, hasLiveArticle, liveView, needsViewCheck, originalHref, registerView,
 } from "../library";
 import { buildView, type View } from "../readerContent";
 import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
+import { essayReading } from "../lib/essayReading";
 import { mediaUrl, safeUrl } from "./reader/essayUrl";
 import { EssayView } from "./reader/EssayView";
 import { HnView } from "./reader/HnView";
@@ -104,7 +105,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
 }
 
 function ReaderBody({
-  v,
+  v: original,
   aid,
   back,
   href,
@@ -121,18 +122,14 @@ function ReaderBody({
   const scroll = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
+  const [lang, setLang] = useState<ReaderLang>(() => loadReaderLang(original.kind === "essay" ? "zh" : "both"));
+  const reading = useMemo(() => original.kind === "essay" ? essayReading(original, lang) : null, [original, lang]);
+  const v = reading?.view ?? original;
   const [active, setActive] = useState<string>(v.toc[0]?.id ?? "");
   const [tocOpen, setTocOpen] = useState(false);
   const jump = useRef<{ heading: HTMLElement; until: number } | null>(null);
-  const [lang, setLang] = useState<ReaderLang>(loadReaderLang);
-  const hasZh =
-    (v.kind === "essay" && Array.isArray(v.blocks) && v.blocks.some((b) =>
-      b && typeof b === "object" && (
-        ("text_zh" in b && b.text_zh && b.text_zh !== b.text) ||
-        (b.t === "h" && b.title_zh && b.title_zh !== b.title && typeof b.id === "string" &&
-          !b.id.startsWith("sec") && b.title !== "Full text") ||
-        (b.t === "list" && Array.isArray(b.items_zh) && b.items_zh.some(Boolean))
-      ))) ||
+  const langLabel = lang === "zh" && reading?.alternate ? reading.alternate : LANG_LABEL[lang];
+  const hasZh = reading?.alternate ||
     (v.kind === "paper" && Array.isArray(v.body) && v.body.some((b) => b && typeof b === "object" &&
       (("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh))));
   const anchor = useRef<{ block: Element; top: number } | null>(null);
@@ -349,11 +346,11 @@ function ReaderBody({
             <button
               type="button"
               className={s.size}
-              aria-label={`语言显示：${LANG_LABEL[lang]}（点击切换）`}
-              title="中英对照 / 仅译文 / 仅原文"
+              aria-label={`语言显示：${langLabel}（点击切换）`}
+              title={reading?.alternate === "AI 解读" ? "AI 解读 / 原文 / 对照" : "译文 / 原文 / 对照"}
               onClick={cycleLang}
             >
-              {LANG_LABEL[lang]}
+              {langLabel}
             </button>
           )}
           <button
@@ -382,7 +379,7 @@ function ReaderBody({
         <div className={s.paper}>
 
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
-            {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} />}
+            {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} commentary={reading?.commentary} />}
             {v.kind === "paper" && <PaperView v={v} lang={lang} />}
             {v.kind === "video" && <VideoView v={v} id={aid} />}
             {v.kind === "podcast" && <PodcastView v={v} id={aid} />}

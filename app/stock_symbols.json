@@ -1,0 +1,32 @@
+{
+  "us": [
+    {"name": "英伟达", "code": "usNVDA", "secid": "105.NVDA", "logo": "logos/nvidia.svg", "tone": "#76b900"},
+    {"name": "AMD", "code": "usAMD", "secid": "105.AMD", "logo": "logos/amd.svg", "tone": "#ed1c24"},
+    {"name": "微软", "code": "usMSFT", "secid": "105.MSFT", "logo": "logos/microsoft.svg", "tone": "#0078d4"},
+    {"name": "谷歌", "code": "usGOOGL", "secid": "105.GOOGL", "logo": "logos/google.svg", "tone": "#4285f4"},
+    {"name": "Meta", "code": "usMETA", "secid": "105.META", "logo": "logos/meta.svg", "tone": "#0866ff"},
+    {"name": "特斯拉", "code": "usTSLA", "secid": "105.TSLA", "logo": "logos/tesla.svg", "tone": "#e82127"},
+    {"name": "苹果", "code": "usAAPL", "secid": "105.AAPL", "logo": "logos/apple.svg", "tone": "#0f0f10"},
+    {"name": "Anthropic", "code": "usANT", "secid": "105.ANT", "logo": "logos/anthropic.svg", "tone": "#d97757"}
+  ],
+  "cn": [
+    {"name": "寒武纪", "code": "sh688256", "logo": "logos/cambricon.png", "tone": "#c0392b"},
+    {"name": "摩尔线程", "code": "sh688795", "logo": "logos/mthreads.png", "tone": "#e4572e"},
+    {"name": "中芯国际", "code": "sh688981", "logo": "logos/smic.png", "tone": "#0f62fe"},
+    {"name": "海光信息", "code": "sh688041", "logo": "logos/hygon.png", "tone": "#2e8b8b"},
+    {"name": "中际旭创", "code": "sz300308", "logo": "logos/innolight.png", "tone": "#c23e1c"},
+    {"name": "新易盛", "code": "sz300502", "logo": "logos/eoptolink.png", "tone": "#7a5bd0"},
+    {"name": "科大讯飞", "code": "sz002230", "logo": "logos/iflytek.png", "tone": "#2f6fd0"},
+    {"name": "宇树科技", "code": "sh688836", "logo": "logos/unitree.png", "tone": "#161616"}
+  ],
+  "hk": [
+    {"name": "腾讯控股", "code": "hk00700", "logo": "logos/tencent.svg", "tone": "#1f9d55"},
+    {"name": "阿里巴巴", "code": "hk09988", "logo": "logos/alibaba.svg", "tone": "#ff6a00"},
+    {"name": "百度集团", "code": "hk09888", "logo": "logos/baidu.svg", "tone": "#2932e1"},
+    {"name": "小米集团", "code": "hk01810", "logo": "logos/xiaomi.svg", "tone": "#ff6900"},
+    {"name": "快手", "code": "hk01024", "logo": "logos/kuaishou.svg", "tone": "#ff5000"},
+    {"name": "地平线机器人", "code": "hk09660", "logo": "logos/horizon.png", "tone": "#6c5ce7"},
+    {"name": "范式智能", "code": "hk06682", "logo": "logos/4paradigm.png", "tone": "#4a6cf7"},
+    {"name": "优必选", "code": "hk09880", "logo": "logos/ubtech.png", "tone": "#3d7a5a"}
+  ]
+}

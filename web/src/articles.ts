@@ -2,6 +2,8 @@
 
 export type CatId = "article" | "wechat" | "paper" | "video" | "podcast" | "x" | "hn" | "xhs";
 
+export const DEFAULT_PLATFORM: CatId = "wechat";
+
 /** the tab order: 网页, 公众号, 论文, 视频, 播客, X, Hacker News, 小红书 */
 export const CATS: { id: CatId; label: string; mark: string; color: string }[] = [
   { id: "article", label: "网页", mark: "读", color: "#3b7de0" },

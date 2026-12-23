@@ -11,7 +11,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 _BUNDLE = re.compile(r"(.+)-[A-Za-z0-9_-]{8}\.(js|css)")
-_LOGOS = Path(__file__).resolve().parents[1] / "app" / "board_logos"
+_ROOT = Path(__file__).resolve().parents[1]
+_LOGOS = _ROOT / "app" / "board_logos"
 # InsightsBoard's three fixed marks. Dynamic marks are served by the board API.
 _FIXED_MARKS = ("artificialanalysis.ai.png", "github.com.svg", "huggingface.co.svg")
 
@@ -30,15 +31,22 @@ def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
             files[rel] = build / rel
 
     # public/ also contains a fallback snapshot and may carry local overrides.
-    # Only the packaged logo source is authoritative outside Vite's manifest.
+    # Only the packaged marks and the stock roster are authoritative outside Vite's manifest.
     for name in _FIXED_MARKS:
         files[Path("assets/board-logos") / name] = logos / name
+    roster = json.loads((_ROOT / "app/stock_symbols.json").read_text(encoding="utf-8"))
+    for market in roster.values():
+        for symbol in market:
+            rel = Path(symbol["logo"])
+            if rel.parent != Path("logos") or rel.name.startswith("."):
+                raise ValueError(f"Unexpected stock logo: {rel}")
+            files[rel] = _ROOT / "web/public" / rel
     files[Path("index.html")] = build / "index.html"
     for source in files.values():
         if not source.is_file() or source.is_symlink():
             raise ValueError(f"Missing or invalid build file: {source}")
     assets = target / "assets"
-    if any(path.is_symlink() for path in (target, assets, assets / "board-logos")):
+    if any(path.is_symlink() for path in (target, assets, assets / "board-logos", target / "logos")):
         raise ValueError("Refusing to publish through a symlink")
 
     # Copy chunks first and switch the HTML entry point last. Replacing from

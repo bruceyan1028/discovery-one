@@ -45,7 +45,7 @@ TICKERS: tuple[tuple[str, str, str], ...] = (
     ("usEQIX", "美股", "equinix.com"),
     ("usNVDA", "美股", "nvidia.com"),
     ("usAMD", "美股", "amd.com"),
-    ("usAVGO", "美股", "broadcom.com"),
+    ("usANT", "美股", "anthropic.com"),
     ("usTSM", "美股", "tsmc.com"),
     ("usMU", "美股", "micron.com"),
     ("usARM", "美股", "arm.com"),
@@ -75,7 +75,6 @@ TICKERS: tuple[tuple[str, str, str], ...] = (
     ("sz000977", "A股", "inspur.com"),
     ("sh601138", "A股", "fii-foxconn.com"),
     ("sz002230", "A股", "iflytek.com"),
-    ("sh688111", "A股", "wps.cn"),
     ("sz300418", "A股", "kunlun.com"),
     ("sh601360", "A股", "360.cn"),
     ("hk02513", "港股", "z.ai"),
@@ -103,7 +102,10 @@ def _get(url: str, *, params: dict[str, Any] | None = None, headers: dict[str, s
         },
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read()
+        data = response.read(6 * 1024 * 1024 + 1)
+        if len(data) > 6 * 1024 * 1024:
+            raise ValueError("Board response too large")
+        return data
 
 
 def _get_json(url: str, **kwargs: Any) -> Any:
@@ -171,7 +173,7 @@ def fetch_benchmark_sizes(boards: list[dict[str, Any]]) -> None:
 def parse_github_trending(html: str) -> list[dict[str, Any]]:
     soup = BeautifulSoup(html, "html.parser")
     rows = []
-    for article in soup.select("article.Box-row")[:12]:
+    for article in soup.select("article.Box-row")[:15]:
         title = article.select_one("h2 a[href]")
         if not title:
             continue
@@ -182,7 +184,8 @@ def parse_github_trending(html: str) -> list[dict[str, Any]]:
         forks = article.select_one("a[href$='/forks']")
         today = article.select_one("span.d-inline-block.float-sm-right")
         language = article.select_one("[itemprop='programmingLanguage']")
-        avatar = article.select_one("img.avatar")
+        # The small avatars on Trending are contributors, not the project owner.
+        owner = href.strip("/").split("/")[0]
         rows.append(
             {
                 "name": name,
@@ -192,7 +195,7 @@ def parse_github_trending(html: str) -> list[dict[str, Any]]:
                 "stars": _digits(stars.get_text(strip=True) if stars else ""),
                 "forks": _digits(forks.get_text(strip=True) if forks else ""),
                 "periodStars": _digits(today.get_text(" ", strip=True) if today else ""),
-                "avatarUrl": avatar.get("src") or "",
+                "avatarUrl": f"https://github.com/{owner}.png?size=64" if re.fullmatch(r"[\w-]+", owner) else "",
             }
         )
     return rows
@@ -282,23 +285,28 @@ def fetch_hf_new() -> dict[str, Any]:
     return board
 
 
-def fetch_hf_trending(limit: int = 12) -> dict[str, Any]:
+def fetch_hf_trending(limit: int = 12, kind: str = "models") -> dict[str, Any]:
     """Community trending models — the board's model ranking when no AA key is set."""
     board: dict[str, Any] = {
-        "sourceUrl": "https://huggingface.co/models?sort=trending",
+        "sourceUrl": f"https://huggingface.co/{kind}?sort=trending",
         "metric": "社区热度",
         "updatedAt": "",
         "rows": [],
         "error": "",
     }
     try:
+        fields = ["author", "likes", "trendingScore", "createdAt"]
+        if kind != "spaces":
+            fields.append("downloads")
+        if kind == "models":
+            fields.append("pipeline_tag")
         data = _get_json(
-            "https://huggingface.co/api/models",
+            f"https://huggingface.co/api/{kind}",
             params={
                 "sort": "trendingScore",
                 "direction": "-1",
                 "limit": limit,
-                "expand[]": ["author", "likes", "downloads", "trendingScore", "pipeline_tag", "createdAt"],
+                "expand[]": fields,
             },
         )
         for item in data if isinstance(data, list) else []:
@@ -309,12 +317,14 @@ def fetch_hf_trending(limit: int = 12) -> dict[str, Any]:
                 {
                     "name": repo.split("/")[-1],
                     "modelId": repo,
+                    "repo": repo,
+                    "createdAt": str(item.get("createdAt") or "")[:10],
                     "owner": str(item.get("author") or repo.split("/")[0]),
                     "task": str(item.get("pipeline_tag") or ""),
                     "likes": item.get("likes"),
                     "downloads": item.get("downloads"),
                     "trending": item.get("trendingScore"),
-                    "url": f"https://huggingface.co/{repo}",
+                    "url": f"https://huggingface.co/{'' if kind == 'models' else kind + '/'}{repo}",
                 }
             )
         if board["rows"]:
@@ -324,6 +334,49 @@ def fetch_hf_trending(limit: int = 12) -> dict[str, Any]:
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
         board["error"] = str(exc)
     return board
+
+
+FUNDING_ROUNDUP = "https://recentfunding.com/blog/recently-funded-startups/"
+
+
+def parse_funding_roundup(html: str) -> list[dict[str, Any]]:
+    """Only sourced AI rounds in the publisher's public tables, deduplicated across lists."""
+    soup = BeautifulSoup(html, "html.parser")
+    events = {}
+    for tr in soup.select("table tr"):
+        fields = {cell["data-l"]: cell for cell in tr.select("td[data-l]")}
+        if not {"Industry", "Stage", "Amount", "Announced"}.issubset(fields):
+            continue
+        industry = fields["Industry"].get_text(strip=True).lower()
+        if industry not in FUNDING_INDUSTRIES:
+            continue
+        company = tr.select_one('a.co[href^="/companies/"]')
+        amount = fields["Amount"].select_one('a[href^="https://"]')
+        stamp = fields["Announced"].select_one("time[datetime]")
+        if not company or not amount or not stamp:
+            continue
+        day = stamp["datetime"][:10]
+        try:
+            datetime.fromisoformat(day)
+        except ValueError:
+            continue
+        stage = fields["Stage"].get_text(strip=True)
+        image = company.select_one('img[src^="https://recentfunding.com/logo/"]')
+        logo = image["src"] if image else ""
+        if placeholder := company.select_one(".clogo"):
+            placeholder.decompose()
+        profile = "https://recentfunding.com" + company["href"].rstrip("/")
+        events[profile, day] = {
+            "company": company.get_text(" ", strip=True),
+            "date": day,
+            "round": stage.replace("-", " ").title() if stage != "unknown" else "未披露",
+            "amountDisplay": amount.get_text(" ", strip=True),
+            "industry": FUNDING_INDUSTRIES[industry],
+            "profileUrl": profile,
+            "url": amount["href"],
+            "logoUrl": logo,
+        }
+    return sorted(events.values(), key=lambda item: item["date"], reverse=True)
 
 
 def fetch_funding(limit: int = 12) -> dict[str, Any]:
@@ -383,6 +436,11 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             )
             if len(rows) >= limit:
                 break
+        if not rows:
+            # The homepage can be an empty JS shell. The public roundup has
+            # explicit sector, date, amount and a source link on each row.
+            rows = parse_funding_roundup(_get(FUNDING_ROUNDUP).decode("utf-8", "replace"))[:limit]
+            board["sourceUrl"] = FUNDING_ROUNDUP
         board["items"] = rows
         board["updatedAt"] = now_iso() if rows else ""
         if not rows:

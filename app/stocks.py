@@ -16,7 +16,10 @@ import socket
 import ssl
 import time
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor, wait
 from http import client as http_client
+from pathlib import Path
+from threading import Lock
 from typing import Any
 
 log = logging.getLogger("stocks")
@@ -44,39 +47,12 @@ REFERER = "https://finance.qq.com"
 SINA_REFERER = "https://finance.sina.com.cn/"
 CACHE_TTL = 60
 
-# display name, vendor symbol, logo (under web/public/logos) and pill tone
-SYMBOLS: dict[str, list[dict[str, str]]] = {
-    "us": [
-        {"name": "英伟达", "code": "usNVDA", "secid": "105.NVDA", "logo": "logos/nvidia.svg", "tone": "#76b900"},
-        {"name": "AMD", "code": "usAMD", "secid": "105.AMD", "logo": "logos/amd.svg", "tone": "#ed1c24"},
-        {"name": "微软", "code": "usMSFT", "secid": "105.MSFT", "logo": "logos/microsoft.svg", "tone": "#0078d4"},
-        {"name": "谷歌", "code": "usGOOGL", "secid": "105.GOOGL", "logo": "logos/google.svg", "tone": "#4285f4"},
-        {"name": "Meta", "code": "usMETA", "secid": "105.META", "logo": "logos/meta.svg", "tone": "#0866ff"},
-        {"name": "特斯拉", "code": "usTSLA", "secid": "105.TSLA", "logo": "logos/tesla.svg", "tone": "#e82127"},
-        {"name": "苹果", "code": "usAAPL", "secid": "105.AAPL", "logo": "logos/apple.svg", "tone": "#0f0f10"},
-        {"name": "博通", "code": "usAVGO", "secid": "105.AVGO", "logo": "", "tone": "#cc0000"},
-    ],
-    "cn": [
-        {"name": "寒武纪", "code": "sh688256", "logo": "logos/cambricon.png", "tone": "#c0392b"},
-        {"name": "摩尔线程", "code": "sh688795", "logo": "logos/mthreads.png", "tone": "#e4572e"},
-        {"name": "中芯国际", "code": "sh688981", "logo": "logos/smic.png", "tone": "#0f62fe"},
-        {"name": "海光信息", "code": "sh688041", "logo": "logos/hygon.png", "tone": "#2e8b8b"},
-        {"name": "中际旭创", "code": "sz300308", "logo": "logos/innolight.png", "tone": "#c23e1c"},
-        {"name": "新易盛", "code": "sz300502", "logo": "logos/eoptolink.png", "tone": "#7a5bd0"},
-        {"name": "科大讯飞", "code": "sz002230", "logo": "", "tone": "#2f6fd0"},
-        {"name": "金山办公", "code": "sh688111", "logo": "", "tone": "#e04b3a"},
-    ],
-    "hk": [
-        {"name": "腾讯控股", "code": "hk00700", "logo": "logos/tencent.svg", "tone": "#1f9d55"},
-        {"name": "阿里巴巴", "code": "hk09988", "logo": "logos/alibaba.svg", "tone": "#ff6a00"},
-        {"name": "百度集团", "code": "hk09888", "logo": "logos/baidu.svg", "tone": "#2932e1"},
-        {"name": "小米集团", "code": "hk01810", "logo": "logos/xiaomi.svg", "tone": "#ff6900"},
-        {"name": "快手", "code": "hk01024", "logo": "logos/kuaishou.svg", "tone": "#ff5000"},
-        {"name": "地平线机器人", "code": "hk09660", "logo": "logos/horizon.png", "tone": "#6c5ce7"},
-        {"name": "范式智能", "code": "hk06682", "logo": "", "tone": "#4a6cf7"},
-        {"name": "优必选", "code": "hk09880", "logo": "", "tone": "#3d7a5a"},
-    ],
-}
+# The browser uses the very same roster for static and cached quotes.
+SYMBOLS: dict[str, list[dict[str, str]]] = json.loads(
+    Path(__file__).with_name("stock_symbols.json").read_text(encoding="utf-8")
+)
+_market_locks = {market: Lock() for market in SYMBOLS}
+_series_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="stock-series")
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
@@ -126,12 +102,7 @@ def _num(value: str) -> float | None:
         return None
 
 
-def _quote_line(code: str) -> dict[str, Any] | None:
-    try:
-        text = _get(QUOTE_URL.format(codes=code))
-    except Exception as exc:  # network, timeout, decode
-        log.warning("quote fetch failed for %s: %s", code, exc)
-        return None
+def _quote_line(text: str, code: str) -> dict[str, Any] | None:
     marker = f'v_{code}="'
     start = text.find(marker)
     if start < 0:
@@ -179,7 +150,8 @@ def _series_tencent(code: str) -> list[float]:
         pass
     try:
         text = _get(KLINE_URL.format(code=code))
-        data = json.loads(text).get("data", {}).get(code, {}).get("day") or []
+        node = json.loads(text).get("data", {}).get(code, {})
+        data = node.get("qfqday") or node.get("day") or []
         return [float(row[2]) for row in data if len(row) >= 3 and _num(row[2])][-30:]
     except Exception:
         return []
@@ -245,14 +217,25 @@ def market_quotes(market: str, *, with_series: bool = True) -> dict[str, Any]:
     symbols = SYMBOLS.get(market)
     if not symbols:
         raise ValueError(f"unknown market: {market}")
+    with _market_locks[market]:
+        return _quotes(market, symbols, with_series)
+
+
+def _quotes(market: str, symbols: list[dict[str, str]], with_series: bool) -> dict[str, Any]:
     key = f"{market}:{int(with_series)}"
     hit = _cache.get(key)
     now = time.time()
     if hit and now - hit[0] < CACHE_TTL:
         return hit[1]
+    try:
+        text = _get(QUOTE_URL.format(codes=",".join(s["code"] for s in symbols)))
+    except (OSError, http_client.HTTPException) as exc:
+        log.warning("quote fetch failed for %s: %s", market, type(exc).__name__)
+        text = ""
     stocks: list[dict[str, Any]] = []
+    pending = []
     for symbol in symbols:
-        quote = _quote_line(symbol["code"])
+        quote = _quote_line(text, symbol["code"])
         if not quote:
             continue
         item = {
@@ -261,15 +244,27 @@ def market_quotes(market: str, *, with_series: bool = True) -> dict[str, Any]:
             "logo": symbol["logo"] or None,
             "tone": symbol["tone"],
             **quote,
-            "points": _series(symbol) if with_series else [],
+            "points": [],
         }
         stocks.append(item)
+        if with_series:
+            pending.append((item, _series_pool.submit(_series, symbol)))
+    if pending:
+        # A slow secondary chart provider must not block the whole quote board.
+        done, remaining = wait([job for _, job in pending], timeout=6)
+        for job in remaining:
+            job.cancel()
+        for item, job in pending:
+            if job in done and not job.exception():
+                item["points"] = job.result()
+    if not stocks and hit:
+        return {**hit[1], "snapshot": True}
     payload = {
         "market": market,
         "source": "腾讯财经 · 新浪财经" if market == "us" else "腾讯财经",
-        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "updated_at": next((row["time"] for row in stocks if row["time"]), ""),
         "stocks": stocks,
     }
     if stocks:
-        _cache[key] = (now, payload)
+        _cache[key] = (time.time(), payload)
     return payload

@@ -53,7 +53,7 @@ jobs:
           mkdir -p site
           curl -fsS --retry 3 --retry-delay 5 "$DEV_SITE/site-manifest" -o manifest.json
           python3 - <<'PY'
-          import json, os, pathlib, urllib.request
+          import http.client, json, os, pathlib, time, urllib.request
 
           base = os.environ["DEV_SITE"]
           with open("manifest.json", encoding="utf-8") as fh:
@@ -69,8 +69,16 @@ jobs:
               # the static snapshot adds market series and out-of-window board
               # articles; reader bodies stay out and load per story below
               query = "?static=1" if rel == "data/discovery-one.json" else ""
-              with urllib.request.urlopen(f"{base}/app/{rel}{query}", timeout=180) as src:
-                  dest.write_bytes(src.read())
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(f"{base}/app/{rel}{query}", timeout=180) as src:
+                          data = src.read()
+                      break
+                  except (OSError, http.client.HTTPException) as exc:
+                      if attempt == 2 or getattr(exc, "code", 500) in (401, 403, 404):
+                          raise
+                      time.sleep(2 ** attempt)
+              dest.write_bytes(data)
           print(f"mirrored {len(files)} files")
           PY
           test -s site/index.html
@@ -79,7 +87,7 @@ jobs:
       - name: Bake reader views per story
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, re, urllib.parse, urllib.request
+          import http.client, json, os, pathlib, re, time, urllib.parse, urllib.request
           from concurrent.futures import ThreadPoolExecutor
 
           base = os.environ["DEV_SITE"]
@@ -164,11 +172,15 @@ jobs:
           def fetch(rid):
               if rid in stored and rid not in upgrades:
                   return 0
-              try:
-                  with urllib.request.urlopen(f"{base}/data/live-view/{rid}", timeout=60) as src:
-                      payload = json.loads(src.read())
-              except Exception:
-                  return 0
+              for attempt in range(3):
+                  try:
+                      with urllib.request.urlopen(f"{base}/data/live-view/{rid}", timeout=60) as src:
+                          payload = json.loads(src.read())
+                      break
+                  except (OSError, http.client.HTTPException, ValueError) as exc:
+                      if attempt == 2 or getattr(exc, "code", 500) in (401, 403, 404):
+                          return 0
+                      time.sleep(2 ** attempt)
               if not isinstance(payload, dict) or payload.get("id") != rid:
                   return 0
               view = payload.get("view")
@@ -181,7 +193,9 @@ jobs:
               )
               return 1
 
-          with ThreadPoolExecutor(max_workers=8) as pool:
+          # The reader shares a workbench process with live users. Bound the
+          # number of simultaneous article parses during a full snapshot.
+          with ThreadPoolExecutor(max_workers=2) as pool:
               fetched = {rid for rid, ok in zip(ids, pool.map(fetch, ids)) if ok}
           upgraded = len(fetched & upgrades)
 
@@ -249,8 +263,8 @@ jobs:
               # a few per platform keep an instant switch from looking empty
               core.update(a["id"] for a in items[:3])
               (feeds / f"{cat}.json").write_text(
-              json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-            )
+                  json.dumps(items, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+              )
           snapshot["articles"] = [a for a in snapshot.get("articles", []) if a.get("id") in core]
           snapshot["partial"] = True
 

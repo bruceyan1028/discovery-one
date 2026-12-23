@@ -122,7 +122,7 @@ function ArticleTable({ block }: { block: Extract<Block, { t: "table" }> }) {
 
 /** A single active player per article. Changing language leaves it mounted. */
 function EssayBody({ blocks, lang, href }: { blocks: Block[]; lang: ReaderLang; href?: string }) {
-  const [activeVideo, setActiveVideo] = useState<number | null>(null);
+  const [activeVideo, setActiveVideo] = useState<string | null>(null);
   const firstP = blocks.findIndex((b) => b?.t === "p" && !/^(作者|编辑|撰文|译者)\s*[｜|：:]/.test(plain(b.text)));
   const videos = blocks.flatMap((b, i) => b?.t === "video" ? [i] : []);
   return (
@@ -162,18 +162,20 @@ function EssayBody({ blocks, lang, href }: { blocks: Block[]; lang: ReaderLang; 
           case "eq":
             return typeof b.text === "string" && <MathBlock key={i} tex={b.text} />;
           case "img":
-            return <ArticleImage key={`${i}:${plain(b.src)}`} block={b} href={href} />;
-          case "video":
+            return <ArticleImage key={"image-" + plain(b.src)} block={b} href={href} />;
+          case "video": {
+            const videoKey = [b.provider, b.videoId || b.src, b.page].join("-");
             return (
               <ArticleVideo
-                key={`${i}:${plain(b.videoId) || plain(b.src)}`}
+                key={videoKey}
                 block={b}
                 position={videos.length > 1 ? `${videos.indexOf(i) + 1} / ${videos.length}` : ""}
                 href={href}
-                active={activeVideo === i}
-                activate={(on) => setActiveVideo(on ? i : null)}
+                active={activeVideo === videoKey}
+                activate={(on) => setActiveVideo(on ? videoKey : null)}
               />
             );
+          }
           case "sheet": {
             if (!Array.isArray(b.frames)) return null;
             const frames = b.frames.filter((f) =>
@@ -202,7 +204,9 @@ function EssayBody({ blocks, lang, href }: { blocks: Block[]; lang: ReaderLang; 
 }
 
 /** 文章 and 公众号 use the same title, byline, AI summary and structured body. */
-export function EssayView({ v, lang, href }: { v: Essay; lang: ReaderLang; href?: string | null }) {
+export function EssayView({ v, lang, href, commentary }: {
+  v: Essay; lang: ReaderLang; href?: string | null; commentary?: Block[];
+}) {
   const source = safeUrl(href);
   const logo = mediaUrl(v.logo);
   const title = plain(v.title);
@@ -251,6 +255,12 @@ export function EssayView({ v, lang, href }: { v: Essay; lang: ReaderLang; href?
       <div className={r.rule} />
 
       <AiSummary ai={{ points, foot: plain(v.ai?.foot) || undefined }} />
+      {!!commentary?.length && (
+        <details className={s.commentary}>
+          <summary>AI 解读</summary>
+          <EssayBody blocks={commentary} lang="zh" href={source} />
+        </details>
+      )}
       <EssayBody blocks={Array.isArray(v.blocks) ? v.blocks : []} lang={lang} href={source} />
 
       {filed.length > 0 && (

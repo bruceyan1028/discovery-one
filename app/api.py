@@ -8,12 +8,13 @@ import json
 import logging
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, model_settings
 from .assets import AssetError, get_image, get_logo
+from .board_feed import BoardFeed, media_files
 from .boards import BoardError, get_board
 from .channels import recompute_channels
 from .config import Settings, get_settings
@@ -544,6 +545,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=404, detail=f"no daily payload for {day}")
         return json.loads(row["payload"])
 
+    @app.get("/data/stocks")
     @app.get("/api/stocks")
     def stocks(market: str = Query(default="us", pattern="^(us|cn|hk)$")) -> dict[str, Any]:
         from .stocks import market_quotes
@@ -558,6 +560,23 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         from .audio import resolve
 
         return resolve(url, settings)
+
+    # On split-host installations /api belongs to the account service. The
+    # workbench serves its public board data beside the existing public feed.
+    boards = BoardFeed(settings)
+
+    @app.get("/data/live-boards/{kind}.json")
+    def live_board(kind: str, request: Request, background: BackgroundTasks) -> Response:
+        try:
+            data, etag, source = boards.read(kind)
+        except BoardError as exc:
+            raise HTTPException(status_code=404, detail="board unavailable") from exc
+        if boards.needs_refresh(kind):
+            background.add_task(boards.refresh, kind)
+        headers = {"Cache-Control": "no-cache", "ETag": etag, "X-Board-Source": source}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        return Response(data, media_type="application/json", headers=headers)
 
     @app.get("/api/boards/{kind}")
     def board_payload(kind: str) -> dict[str, Any]:
@@ -592,6 +611,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             },
         )
+
+    @app.get("/app/data/boards/media/{name}")
+    @app.get("/data/boards/media/{name}")
+    def board_media(name: str) -> Response:
+        asset = media_files().get(name)
+        if not asset:
+            raise HTTPException(status_code=404, detail="board asset unavailable")
+        path, media_type = asset
+        return cached_asset(path.read_bytes(), media_type)
 
     @app.get("/api/assets/logo")
     def logo_asset(domain: str = Query(min_length=3, max_length=253)) -> Response:

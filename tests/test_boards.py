@@ -18,7 +18,9 @@ def test_real_board_payloads_are_served_with_cached_asset_urls(client, monkeypat
     dashboard = client.get("/api/boards/dashboard")
     assert dashboard.status_code == 200
     payload = dashboard.json()
-    assert payload["leaderboard"]["models"][0]["name"] == "Claude Fable 5.2"
+    models = payload["leaderboard"]["models"]
+    assert len(models) == 12
+    assert models == sorted(models, key=lambda row: row["intelligence"], reverse=True)
     assert payload["leaderboard"]["models"][0]["logoSrc"].startswith("/api/assets/logo?domain=")
     assert payload["hfTrending"]["sections"][0]["items"][0]["logoSrc"].startswith(
         "/api/assets/logo?domain="
@@ -82,8 +84,24 @@ def test_dashboard_coding_tab_has_scores(settings, monkeypatch):
     }
     assert scores["Claude Fable 5.2"] == 55.2
     assert scores["Gemini 4 Carbon"] == 53.4
-    assert scores["GPT-6.3 Astra"] is None
-    assert scores["GPT-6 Astra"] is None
+    assert scores["GPT-6.3 Astra"] == 57.3
+    assert scores["Claude Opus 5.6"] == 62.1
+    models = payload["leaderboard"]["models"]
+    assert all(row["coding"] > 0 for row in models)
+    for metric in ("speed", "price", "latency"):
+        assert [row["name"] for row in models if row[metric] is None] == ["Muse Wonder Full"]
+    source = {**next(m for m in models if m["name"] == "Claude Fable 5.2"),
+              "coding": 0, "speed": 32, "latency": None}
+    source.pop("metricDates", None)
+    variant = {**source, "id": "different"}
+    legacy = {"id": "2f339a97-9a0d-499a-9cb5-e0db665bfa25",
+              "url": "https://artificialanalysis.ai/models/gpt-6-astra"}
+    rows = decorate_board("dashboard", {"leaderboard": {"models": [source, variant, legacy]}}, settings)
+    filled, unmatched, previous = rows["leaderboard"]["models"]
+    assert previous["coding"] == 50.7
+    assert filled["coding"] == 0 and filled["speed"] == 32 and filled["latency"] > 0
+    assert filled["metricDates"] == {"latency": "2026-12-23"}
+    assert unmatched["latency"] is None and "metricDates" not in unmatched
 
 
 def test_funding_events_carry_company_marks(settings, monkeypatch):

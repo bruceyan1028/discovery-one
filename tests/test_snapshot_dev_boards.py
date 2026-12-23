@@ -36,6 +36,8 @@ def test_snapshot_boards_rewrites_assets(tmp_path: Path, monkeypatch: pytest.Mon
     }
 
     def fake_fetch_json(base: str, path: str, timeout: int, *, token: str = "") -> dict[str, Any]:
+        if path.startswith("/data/live-boards/"):
+            raise SnapshotError("legacy deployment")
         name = path.rsplit("/", 1)[-1].removesuffix(".json")
         if path == "/api/products":
             name = "products"
@@ -119,3 +121,33 @@ def test_patch_bundled_board_assets_replaces_literal_marks(tmp_path: Path) -> No
 def test_normalize_asset_ref_rejects_unsafe_logo_domain() -> None:
     with pytest.raises(SnapshotError, match="invalid logo domain"):
         normalize_asset_ref("/api/assets/logo?domain=..%2Fevil")
+
+
+def test_public_boards_keep_local_media_on_a_static_subpath(tmp_path, monkeypatch):
+    media = tmp_path / "media"
+    media.mkdir()
+    digest = "a" * 64
+    (media / f"{digest}.img").write_bytes(b"cached")
+    monkeypatch.setattr("scripts.snapshot_dev_boards.LOCAL_MEDIA", media)
+    calls = []
+
+    def fake_fetch_json(base, path, timeout, *, token=""):
+        assert path.startswith("/data/live-boards/") and not token
+        calls.append(path)
+        return {"items": [{"logoSrc": "./data/boards/media/anthropic.com.svg",
+                           "imageSrc": f"./data/boards/media/{digest}.webp"}]}
+
+    def no_network(*_):
+        raise SnapshotError("offline")
+
+    monkeypatch.setattr("scripts.snapshot_dev_boards.fetch_json", fake_fetch_json)
+    monkeypatch.setattr("scripts.snapshot_dev_boards.fetch_bytes", no_network)
+    site = tmp_path / "site"
+    snapshot_boards("https://dev.example", site, token="private", workers=1)
+    assert len(calls) == 4 and "/data/live-boards/software.json" in calls
+    item = json.loads((site / "data/boards/products.json").read_text())["items"][0]
+    assert (site / item["logoSrc"]).is_file()
+    assert (site / item["imageSrc"]).read_bytes() == b"cached"
+    for name in ("../x.png", "%2Fpath.svg", ".env", "a/b.jpg", "script.js"):
+        with pytest.raises(SnapshotError):
+            normalize_asset_ref("./data/boards/media/" + name)

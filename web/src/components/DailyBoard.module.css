@@ -340,27 +340,6 @@
   }
 }
 .stocks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.stockState {
-  display: grid;
-  place-items: center;
-  min-height: 132px;
-  border-radius: 14px;
-  background: var(--reader);
-  box-shadow: inset 0 0 0 1px var(--rule-strong);
-  color: var(--reader-muted);
-  font: 400 12px/1.5 var(--sans);
-}
-
-.chartEmpty {
-  display: block;
-  width: 100%;
-  height: 46px;
-  border-radius: 10px;
-  box-shadow: inset 0 0 0 1px var(--rule-strong);
-  color: var(--reader-faint);
-  font: 400 10.5px/46px var(--sans);
-  text-align: center;
-}
 @container (max-width: 860px) {
   .stocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -430,6 +409,22 @@
   object-fit: contain;
   border-radius: 8px;
 }
+/* The SMIC and iFLYTEK files include horizontal wordmarks after their symbols. */
+.stock[data-stock="sh688981"] .stImg,
+.stock[data-stock="sz002230"] .stImg {
+  inset: 50% auto auto 3px;
+  width: 205%;
+  height: auto;
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  transform: translateY(-50%);
+}
+.stock[data-stock="sh688981"] .stLogo,
+.stock[data-stock="sz002230"] .stLogo { background: #fff; }
+.stock[data-stock="sz300308"] .stImg,
+.stock[data-stock="sz300502"] .stImg { padding: 2px; }
+.stock[data-stock="sz002230"] .stImg { width: 340%; }
 .stRow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .stPrice { font: 500 17px/1 var(--mono); color: var(--reader-ink); font-variant-numeric: tabular-nums; }
 /* the trend area: the line, its fill down to the dashed previous-close baseline, flush with the card's bottom */

@@ -4,14 +4,14 @@ export type ReaderLang = "both" | "zh" | "orig";
 
 const KEY = "discovery-one-reader-lang";
 
-export const loadReaderLang = (): ReaderLang => {
+export const loadReaderLang = (fallback: ReaderLang = "both"): ReaderLang => {
   try {
     const value = localStorage.getItem(KEY);
     if (value === "both" || value === "zh" || value === "orig") return value;
   } catch {
     /* storage blocked: keep the default */
   }
-  return "both";
+  return fallback;
 };
 
 export const saveReaderLang = (value: ReaderLang) => {

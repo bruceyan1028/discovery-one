@@ -15,7 +15,7 @@ import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle, liveView, registerArticle } from "../library";
 import { MARKETS, TOP, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
-import { fetchApiMarket, fetchDirectMarket, type TencentMarket, type TencentQuote } from "../lib/tencent";
+import { fetchApiMarket, fetchDirectMarket, normalizeMarket, quoteTime, TENCENT_SYMBOLS, type TencentMarket } from "../lib/tencent";
 import { buildView } from "../readerContent";
 import { DailyPicks, type Pick } from "./DailyPicks";
 import s from "./DailyBoard.module.css";
@@ -110,32 +110,40 @@ const TONES = ["#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a"]
 
 export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null; stocks?: Snapshot["stocks"] }) {
   const [market, setMarket] = useState<MarketId>("us");
-  // the app's /api/stocks serves the real minute series (US names come from
-  // Sina); the public Tencent endpoints remain the static-build fallback
   const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, TencentMarket>>>({});
   const [quoteErrors, setQuoteErrors] = useState<Partial<Record<MarketId, boolean>>>({});
   useEffect(() => {
-    let alive = true;
-    const load = () => {
-      fetchApiMarket(market)
-        .catch(() => stocks?.[market] ?? fetchDirectMarket(market))
-        .then((data) => {
-          if (!alive) return;
-          if (!data?.stocks?.length) throw new Error("empty quote payload");
-          setLiveBoards((prev) => ({ ...prev, [market]: data }));
-          setQuoteErrors((prev) => ({ ...prev, [market]: false }));
-        })
-        .catch(() => {
-          if (alive) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
+    const controller = new AbortController();
+    const { signal } = controller;
+    let loading = false;
+    const load = async () => {
+      if (document.hidden || loading || signal.aborted) return;
+      loading = true;
+      try {
+        const data = await fetchApiMarket(market, signal).catch((error) => {
+          if (signal.aborted) throw error;
+          return fetchDirectMarket(market);
         });
+        if (signal.aborted) return;
+        setLiveBoards((prev) => ({ ...prev, [market]: data }));
+        setQuoteErrors((prev) => ({ ...prev, [market]: false }));
+      } catch {
+        if (!signal.aborted) setQuoteErrors((prev) => ({ ...prev, [market]: true }));
+      } finally {
+        loading = false;
+      }
     };
-    load();
+    void load();
     const timer = window.setInterval(load, 60_000);
+    document.addEventListener("visibilitychange", load);
+    window.addEventListener("focus", load);
     return () => {
-      alive = false;
+      controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+      window.removeEventListener("focus", load);
     };
-  }, [market, stocks]);
+  }, [market]);
   const [openId, setOpenId] = useState<string | null>(null);
 
   // the date axis: today on the right, thirty days back on the left
@@ -323,7 +331,17 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
     }
     return top.map((t): ScoreRow => ({ id: t.id, title: zhTitle(t.id) ?? t.a.title, why: t.why, score: t.score, ai: t.ai, sources: t.sources }));
   }, [liveMode, board, top]);
-  const marketQuotes = liveBoards[market]?.stocks ?? [];
+  const snapshot = useMemo(() => {
+    const saved = stocks?.[market];
+    if (!saved) return;
+    try {
+      return normalizeMarket(market, { ...saved, snapshot: true });
+    } catch {
+      return undefined;
+    }
+  }, [market, stocks]);
+  const quotes = liveBoards[market] ?? snapshot;
+  const marketQuotes = new Map(quotes?.stocks.map((q) => [q.code, q]));
 
   // the lit number disc: one per sheet, gliding to the hovered row's rank
   const topSheet = useRef<HTMLOListElement>(null);
@@ -500,55 +518,48 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
               ))}
             </div>
           </div>
-          {marketQuotes.length ? (
-            <div className={s.stocks}>
-            {marketQuotes.map((q: TencentQuote) => {
-              const points = q.points.length > 2 ? q.points : q.prev != null ? [q.prev, q.price] : [q.price, q.price];
+          <div className={s.stocks}>
+            {TENCENT_SYMBOLS[market].map((symbol) => {
+              const q = marketQuotes.get(symbol.code);
               return (
-              <div key={q.code} className={s.stock}>
-                <div className={s.stTop}>
-                  <div className={s.stName}>
-                    <b>{q.name}</b>
-                    <span>{q.code.replace(/^(us|sh|sz|hk)/, "")}</span>
-                  </div>
-                  <i className={s.stLogo} style={{ "--tone": q.tone } as CSSProperties} aria-hidden>
-                    <b className={s.stMark}>{q.name.slice(0, 1)}</b>
-                    {q.logo && (
+                <div key={symbol.code} className={s.stock} data-stock={symbol.code}>
+                  <div className={s.stTop}>
+                    <div className={s.stName}>
+                      <b>{symbol.name}</b>
+                      <span>{symbol.code.replace(/^(us|sh|sz|hk)/, "")}</span>
+                    </div>
+                    <i className={s.stLogo} style={{ "--tone": symbol.tone } as CSSProperties} aria-hidden>
+                      <b className={s.stMark}>{symbol.name.slice(0, 1)}</b>
                       <img
                         className={s.stImg}
-                        src={q.logo}
+                        src={symbol.logo}
                         alt=""
-                        onError={(ev) => {
-                          (ev.currentTarget as HTMLImageElement).style.display = "none";
-                        }}
+                        onError={(ev) => { ev.currentTarget.style.display = "none"; }}
                       />
-                    )}
-                  </i>
+                    </i>
+                  </div>
+                  {q ? (
+                    <>
+                      <div className={s.stRow}>
+                        <span className={s.stPrice}>{m.cur}{q.price.toFixed(2)}</span>
+                        <span className={q.pct >= 0 ? s.up : s.down}>
+                          {q.pct >= 0 ? "↗" : "↘"} {Math.abs(q.pct).toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className={s.stChart}>
+                        {q.points.length > 2 && <Spark data={q.points} up={q.pct >= 0} />}
+                      </div>
+                    </>
+                  ) : (
+                    <span className={s.note}>{quotes || quoteErrors[market] ? "暂无报价" : "正在获取报价…"}</span>
+                  )}
                 </div>
-                <div className={s.stRow}>
-                  <span className={s.stPrice}>
-                    {m.cur}
-                    {q.price.toFixed(2)}
-                  </span>
-                  <span className={q.pct >= 0 ? s.up : s.down}>
-                    {q.pct >= 0 ? "↗" : "↘"} {Math.abs(q.pct).toFixed(2)}%
-                  </span>
-                </div>
-                <div className={s.stChart}>
-                  <Spark data={points} up={q.pct >= 0} />
-                </div>
-              </div>
               );
             })}
-            </div>
-          ) : (
-            <div className={s.stockState} role="status">
-              {quoteErrors[market] ? "腾讯财经行情暂不可用，请稍后重试" : "正在连接腾讯财经行情…"}
-            </div>
-          )}
+          </div>
           <p className={s.note}>
-            {liveBoards[market]
-              ? `实时行情 · ${liveBoards[market]!.source}（延迟） · 更新于 ${liveBoards[market]!.updated_at.slice(11, 16)} · 不构成投资建议`
+            {quotes
+              ? `${quotes.snapshot ? "快照" : quoteErrors[market] ? "上次行情" : "延迟行情"} · ${quotes.source} · ${quoteTime(quotes.updated_at)} · 不构成投资建议`
               : quoteErrors[market]
                 ? "行情加载失败 · 不构成投资建议"
                 : "正在获取行情 · 不构成投资建议"}
