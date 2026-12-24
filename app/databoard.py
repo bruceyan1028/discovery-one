@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 
 from .board_profiles import translate_public
 from .config import Settings
@@ -172,7 +172,7 @@ def fetch_benchmark_sizes(boards: list[dict[str, Any]]) -> None:
 
 
 def parse_github_trending(html: str) -> list[dict[str, Any]]:
-    soup = BeautifulSoup(html, "html.parser")
+    soup = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("article"))
     rows = []
     for article in soup.select("article.Box-row")[:15]:
         title = article.select_one("h2 a[href]")
@@ -369,7 +369,7 @@ FUNDING_ROUNDUP = "https://recentfunding.com/blog/recently-funded-startups/"
 
 def parse_funding_roundup(html: str) -> list[dict[str, Any]]:
     """Only sourced AI rounds in the publisher's public tables, deduplicated across lists."""
-    soup = BeautifulSoup(html, "html.parser")
+    soup = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("table"))
     events = {}
     for tr in soup.select("table tr"):
         fields = {cell["data-l"]: cell for cell in tr.select("td[data-l]")}
@@ -404,6 +404,7 @@ def parse_funding_roundup(html: str) -> list[dict[str, Any]]:
             "url": amount["href"],
             "logoUrl": logo,
         }
+    soup.decompose()
     return sorted(events.values(), key=lambda item: item["date"], reverse=True)
 
 
@@ -420,7 +421,8 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
         html = _get("https://recentfunding.com/", headers={"User-Agent": "Discovery-One/1.0"}).decode(
             "utf-8", errors="replace"
         )
-        soup = BeautifulSoup(html, "html.parser")
+        soup = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("ol"))
+        del html
         rows = []
         for item in soup.select("ol.ssr-rows li"):
             company = item.select_one("a.ssr-co[href]")
@@ -432,10 +434,11 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                 continue
             detail_url = "https://recentfunding.com" + company["href"]
             date, logo, description = "", "", ""
+            page = None
             try:
                 page = BeautifulSoup(
                     _get(detail_url, headers={"User-Agent": "Discovery-One/1.0"}).decode("utf-8", "replace"),
-                    "html.parser",
+                    "html.parser", parse_only=SoupStrainer(["time", "script"]),
                 )
                 date_tag = page.select_one("time[datetime]")
                 date = date_tag["datetime"][:10] if date_tag else ""
@@ -450,6 +453,9 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                         break
             except (urllib.error.URLError, TimeoutError, OSError, ValueError):
                 pass
+            finally:
+                if page is not None:
+                    page.decompose()
             stage = item.select_one(".ssr-st")
             source = item.select_one(".ssr-src")
             rows.append(
@@ -469,6 +475,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             )
             if len(rows) >= limit:
                 break
+        soup.decompose()
         if not rows:
             # The homepage can be an empty JS shell. The public roundup has
             # explicit sector, date, amount and a source link on each row.

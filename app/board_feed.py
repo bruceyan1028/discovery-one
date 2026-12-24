@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
 import time
 from collections.abc import Callable
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -27,6 +27,8 @@ from .boards import (
     merge_board_snapshot,
 )
 from .config import Settings
+from .hardware import CN, HardwareMarket, market_board
+from .json_codec import from_json, to_json
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
@@ -34,7 +36,7 @@ PUBLIC_KEYS = {
     "dashboard": ("leaderboard", "hfTrending"),
     "industry": ("benchmarks", "github", "hfNew", "funding"),
     "software": ("products", "sourceWeek", "primarySource", "methodology"),
-    "hardware": ("products", "sourceWeek", "primarySource", "methodology"),
+    "hardware": ("products", "sourceWeek", "primarySource", "methodology", "coverage"),
 }
 # The collector may return a timestamp or an error in place of a group of rows.
 # Only advance groups that actually contain displayable records.
@@ -56,14 +58,14 @@ FIELDS = frozenset(
     repo owner likes downloads trending task createdAt emoji metric modelId value paramsB
     description descriptionCn language stars forks periodStars company date round amountUsd
     amountDisplay investors sector industry category summary tags status priceLabel availability
-    verifiedAt sources typeLabel week ranking ordering
+    verifiedAt sources typeLabel week ranking ordering count
 """.split()
 )
 
 
 def _object(value: Any) -> dict[str, Any]:
     if isinstance(value, (bytes, str)) and len(value) <= MAX_UPSTREAM_BYTES * 2:
-        value = json.loads(value)
+        value = from_json(value)
     return value if isinstance(value, dict) else {}
 
 
@@ -216,6 +218,12 @@ def _product_detail(product: dict[str, Any], local: Callable[[str], str]) -> dic
         return [x.strip()[:180] for x in rows[:8] if isinstance(x, str) and x.strip()] if isinstance(rows, list) else []
 
     result = strings(product, ("publishedAt", "region", "releaseStatus"))
+    if product.get("marketEvent") is True:
+        result["marketEvent"] = True
+        if type(product.get("heatRank")) is int:
+            result["heatRank"] = product["heatRank"]
+        if isinstance(product.get("website"), str) and product["website"].startswith("https://"):
+            result["website"] = product["website"]
     edition = product_detail(product)
     if edition.get("useCase"):
         result["useCase"] = edition["useCase"]
@@ -232,10 +240,17 @@ def _product_detail(product: dict[str, Any], local: Callable[[str], str]) -> dic
             continue
         public = strings(source, (
             "name", "typeLabel", "note", "headline", "excerpt", "stock", "shipping",
-            "price", "verifiedAt", "verificationStatus", "version", "refreshedAt",
+            "price", "verifiedAt", "verificationStatus", "version", "refreshedAt", "publishedAt",
         ))
         if isinstance(source.get("url"), str) and source["url"].startswith(("https://", "http://")):
             public["url"] = source["url"]
+        if isinstance(source.get("metricsUrl"), str) and source["metricsUrl"].startswith(
+            ("https://hunted.space/dashboard/", "https://greenfunding.jp/")
+        ):
+            public["metricsUrl"] = source["metricsUrl"]
+        for key in ("votes", "backers", "pledgedJpy"):
+            if type(source.get(key)) is int and 0 <= source[key] < 10**13:
+                public[key] = source[key]
         if facts := texts(source.get("facts")):
             public["facts"] = facts
         for key, fields in (("specs", ("label", "value")), ("highlights", ("title", "body"))):
@@ -318,6 +333,7 @@ class BoardFeed:
         self.check_after: dict[str, float] = {}
         self.public_until: dict[str, float] = {}
         self.product_images: dict[str, str] = {}
+        self.hardware = HardwareMarket(settings.data_dir)
 
     def _base(self, kind: str) -> dict[str, Any]:
         if kind in self.last:
@@ -375,6 +391,14 @@ class BoardFeed:
         except Exception as exc:
             log.warning("Public board refresh failed for %s (%s)", kind, type(exc).__name__)
 
+    def _project(self, kind: str, value: dict[str, Any]) -> dict[str, Any]:
+        if kind == "hardware":
+            value = market_board(value, self.hardware.data, datetime.now(CN))
+        board = public_board(kind, value, self.settings)
+        if kind == "hardware":
+            self.hardware.media.localize(board, lambda name: f"./data/boards/media/{name}")
+        return board
+
     def read(self, kind: str) -> tuple[bytes, str, str]:
         if kind not in self.locks:
             raise BoardError("unknown board")
@@ -389,21 +413,23 @@ class BoardFeed:
             if incoming:
                 try:
                     merged = merge_board_snapshot(base, incoming)
-                    result = public_board(kind, merged, self.settings)
+                    result = self._project(kind, merged)
                 except (TypeError, ValueError, AttributeError, KeyError):
                     log.warning("Malformed board snapshot for %s", kind)
                 else:
                     self.last[kind] = merged
                     source = "collection"
             if source != "collection":
-                result = public_board(kind, base, self.settings)
+                result = self._project(kind, base)
                 if time.monotonic() < self.public_until.get(kind, 0):
                     source = "public"
+            if kind == "hardware" and self.hardware.live:
+                source = "public"
             if kind == "software":
                 for product in result.get("products", []):
                     if src := self.product_images.get(product.get("url", "")):
                         product.setdefault("imageSrc", src)
-            data = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
+            data = to_json(result)
             etag = '"' + hashlib.sha256(data).hexdigest() + '"'
             self.cache[kind] = (time.monotonic(), data, etag, source)
             return data, etag, source

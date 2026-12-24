@@ -102,6 +102,7 @@ def test_comparison_table_uses_best_effort_and_keeps_missing_metrics_missing(mon
     payload = json.dumps({"initialModels": [base, high, other, {**base, "deprecated": True}]})
     doc = "".join(f"self.__next_f.push({json.dumps([1, part])})" for part in (payload[:26], payload[26:]))
     first, second = board_refresh.parse_leaderboard(doc)
+    assert board_refresh.parse_leaderboard(("🚀" + doc).encode()) == [first, second]
     assert first["variant"] == "high" and first["intelligence"] == 60
     assert first["coding"] == 50 and first["price"] == 0
     assert second["coding"] is second["latency"] is second["speed"] is second["price"] is None

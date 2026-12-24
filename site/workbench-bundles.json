@@ -1,5 +1,22 @@
 {
   "current": [
+    "InsightsBoard-Dbdwc2fK.js",
+    "InsightsBoard-DsngnlSh.css",
+    "PushBoard-631CsUua.js",
+    "PushBoard-DATa2cBk.css",
+    "Reader-BOAQPqQD.js",
+    "Reader-D26_bNLp.css",
+    "SettingsBoard-BEM52vTK.js",
+    "SettingsBoard-BV_ij0zM.css",
+    "SourcesBoard-D5rP0MPt.js",
+    "SourcesBoard-DVeSY2Vl.css",
+    "drag-measure-CI3W3Dsu.js",
+    "index-cn-BRRDT.js",
+    "index-dMb2NGIR.css",
+    "layout-fetched-DLcvbuid.js",
+    "measure-DUBcDqEW.js"
+  ],
+  "previous": [
     "InsightsBoard-HioBnFcp.js",
     "InsightsBoard-Z5csvkg7.css",
     "PushBoard-BlgQ25HF.js",
@@ -15,22 +32,5 @@
     "index-dMb2NGIR.css",
     "layout-fetched-c_fZMGB_.js",
     "measure-66yfBtUp.js"
-  ],
-  "previous": [
-    "InsightsBoard-CDCUa1aE.js",
-    "InsightsBoard-Z5csvkg7.css",
-    "PushBoard-DATa2cBk.css",
-    "PushBoard-DmBE52Xf.js",
-    "Reader-D26_bNLp.css",
-    "Reader-IDm4Mnpl.js",
-    "SettingsBoard-BV_ij0zM.css",
-    "SettingsBoard-ClGVYAYQ.js",
-    "SourcesBoard-BhpHSfDP.js",
-    "SourcesBoard-DVeSY2Vl.css",
-    "drag-measure-CXotsHFY.js",
-    "index-BJW8R2jH.css",
-    "index-L7h4KipB.js",
-    "layout-fetched-BRHNMVno.js",
-    "measure-i5Jt0kCB.js"
   ]
 }

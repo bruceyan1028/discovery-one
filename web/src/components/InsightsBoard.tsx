@@ -7,6 +7,7 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import { useBoard } from "../lib/boardData";
+import { modelColors } from "../lib/modelColors";
 import { rankModels, type ModelMetric } from "../lib/modelRanking";
 import type { InsightsPage } from "../content";
 import { Mark, Tabs } from "./BoardControls";
@@ -202,7 +203,7 @@ function CardHead({
 }: {
   brand: string;
   title: string;
-  note: string;
+  note: ReactNode;
   href?: string;
   logo?: ReactNode;
   children?: ReactNode;
@@ -235,6 +236,7 @@ function CardHead({
 function RankRow({
   rank,
   href,
+  evidence,
   logo,
   title,
   value,
@@ -244,6 +246,7 @@ function RankRow({
 }: {
   rank: number | null;
   href: string;
+  evidence?: string;
   logo?: ReactNode;
   title: string;
   value: ReactNode;
@@ -252,86 +255,47 @@ function RankRow({
   meta?: string;
 }) {
   return (
-    <motion.a
+    <motion.div
       whileHover={{ x: 3 }}
       transition={{ type: "spring", stiffness: 380, damping: 30 }}
       className="industry-rank-row"
-      href={href}
-      title={meta}
-      {...EXT}
+      title={[title, meta].filter(Boolean).join(" · ")}
     >
       <span className="industry-rank-number">
         {rank === null ? "—" : String(rank).padStart(2, "0")}
       </span>
-      <span className="industry-rank-model">
+      <a className="industry-rank-model" href={href} {...EXT}>
         {logo}
         <span className="industry-rank-model-name">{title}</span>
-      </span>
+      </a>
       {rank === null ? (
         <span className="industry-rank-unavailable">暂无数据</span>
       ) : (
-        <span className="industry-rank-track">
-          <motion.span
-            className="industry-rank-fill"
-            initial={{ clipPath: "inset(0 100% 0 0)" }}
-            animate={{ clipPath: "inset(0 0 0 0)" }}
-            transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
-            style={
-              {
-                width: `${Math.max(2, Math.min(100, ratio * 100))}%`,
+        <>
+          <span className="industry-rank-track" aria-hidden="true">
+            <motion.span
+              className="industry-rank-fill"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ duration: 0.46, ease: [0.22, 1, 0.36, 1] }}
+              style={{
+                width: `${Math.max(0, Math.min(100, ratio * 100))}%`,
                 "--bar": color,
-              } as CSSProperties
-            }
-          >
-            {value}
-          </motion.span>
-        </span>
+              } as CSSProperties}
+            />
+          </span>
+          {evidence && evidence !== href ? (
+            <a className="industry-rank-value" href={evidence} title={title + " 评测来源"} {...EXT}>
+              {value}
+            </a>
+          ) : <span className="industry-rank-value">{value}</span>}
+        </>
       )}
-    </motion.a>
+    </motion.div>
   );
 }
-const BAR_COLORS: Record<string, string> = {
-  anthropic: "#cc785c",
-  openai: "#10a37f",
-  google: "#4285f4",
-  meta: "#0866ff",
-  "meta-models": "#0866ff",
-  facebook: "#0866ff",
-  nvidia: "#76b900",
-  microsoft: "#0f83c9",
-  deepseek: "#4d6bfe",
-  "deepseek-ai": "#4d6bfe",
-  qwen: "#615ced",
-  alibaba: "#ff6a00",
-  moonshotai: "#7c5cff",
-  minimaxai: "#e8553f",
-  "zai-org": "#1a6dff",
-  mistralai: "#fa520f",
-  tencent: "#0a84ff",
-  xiaomi: "#ff6900",
-  openbmb: "#0e7490",
-  internlm: "#0e7490",
-  allenai: "#0e7490",
-};
-const FALLBACK_BAR_COLORS = [
-  "#8b5cf6",
-  "#e5484d",
-  "#f59e0b",
-  "#0e93b8",
-  "#c026d3",
-  "#65a30d",
-  "#475569",
-  "#d97706",
-  "#0891b2",
-  "#be185d",
-];
-/** One stable hue per vendor: the same family keeps its color on every tab. */
-function barColor(entity?: string) {
-  const key = (entity || "").trim().toLowerCase();
-  if (BAR_COLORS[key]) return BAR_COLORS[key];
-  let hash = 5381;
-  for (const char of key) hash = ((hash << 5) + hash + char.charCodeAt(0)) >>> 0;
-  return FALLBACK_BAR_COLORS[hash % FALLBACK_BAR_COLORS.length];
+function benchmarkOwner(row: BenchmarkRow) {
+  return row.modelId?.split("/")[0] || row.name;
 }
 
 function ModelsPage({
@@ -346,6 +310,11 @@ function ModelsPage({
   const [benchmarkKey, setBenchmarkKey] = useState("swe");
   const [size, setSize] = useState("all");
   const root = dashboard.leaderboard;
+  const barColor = useMemo(() => modelColors([
+    ...[root, ...(root?.buckets ?? [])].flatMap((group) =>
+      (group?.models ?? []).map((model) => model.creator || model.name)),
+    ...(industry.benchmarks ?? []).flatMap((group) => group.rows.map(benchmarkOwner)),
+  ]), [root, industry.benchmarks]);
   const board =
     scope === "overall"
       ? root
@@ -436,7 +405,7 @@ function ModelsPage({
           <div className="industry-aa-plot-inner">
             {models.map(({ model, value, rank }) => (
               <RankRow
-                key={`${model.url}-${model.label || model.name}`}
+                key={model.id || `${model.url}-${model.label || model.name}`}
                 rank={rank}
                 href={model.url}
                 logo={<Mark src={model.logoSrc} label={model.creator || "M"} />}
@@ -515,18 +484,20 @@ function ModelsPage({
         <div className="industry-aa-plot">
           <div className="industry-aa-plot-inner">
             {benchRows.slice(0, 12).map((row, index) => {
-              const org = row.modelId?.split("/")[0] || row.name;
+              const org = benchmarkOwner(row);
               return (
                 <RankRow
                   key={`${row.name}-${index}`}
                   rank={index + 1}
-                  href={row.url}
+                  href={row.modelId && /^[\w.-]+\/[\w.-]+$/.test(row.modelId)
+                    ? "https://huggingface.co/" + row.modelId : row.url}
+                  evidence={row.url}
                   logo={<Mark src={row.logoSrc || row.avatarSrc} label={org} />}
                   title={row.name}
                   value={`${numText(row.value)}%`}
                   ratio={Number(row.value) / 100}
                   color={barColor(org)}
-                  meta={`${benchmark?.metric || ""} ${row.value}%`}
+                  meta={`${org} · ${benchmark?.metric || ""} ${row.value}%`}
                 />
               );
             })}
@@ -558,6 +529,11 @@ const ranges: [string, string][] = [
   ["monthly", "本月"],
 ];
 
+function UpdateNote({ label }: { label: string }) {
+  const stamp = label.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)?.[0];
+  return stamp ? <>{label.slice(0, -stamp.length)}<time>{stamp}</time></> : label;
+}
+
 function EcosystemPage({
   dashboard,
   industry,
@@ -583,7 +559,7 @@ function EcosystemPage({
         <CardHead
           brand="GH"
           title="GitHub Trending"
-          note={`开源仓库热度榜 · ${updated(github?.updatedAt || industry.github?.updatedAt, industry.refreshLabel)}`}
+          note={<UpdateNote label={updated(github?.updatedAt || industry.github?.updatedAt, industry.refreshLabel)} />}
           href="https://github.com/trending"
           logo={
             <HeadLogo src="./assets/board-logos/github.com.svg" label="GH" />
@@ -636,7 +612,7 @@ function EcosystemPage({
         <CardHead
           brand="HF"
           title="Hugging Face"
-          note={`模型、空间与数据集热榜 · ${hfUpdate}`}
+          note={<UpdateNote label={hfUpdate} />}
           href="https://huggingface.co/"
           logo={
             <HeadLogo src="./assets/board-logos/huggingface.co.svg" label="HF" />
@@ -649,10 +625,9 @@ function EcosystemPage({
             onChange={setHfPeriod}
             items={ranges}
           />
-        </CardHead>
-        <div className="industry-control">
           <Tabs
             label="HF 资源"
+            className="industry-tabs industry-resource-buttons"
             value={hfTab}
             onChange={setHfTab}
             items={[
@@ -661,7 +636,7 @@ function EcosystemPage({
               ["datasets", "Datasets"],
             ]}
           />
-        </div>
+        </CardHead>
         <div className="industry-platform-list">
           {items.map((item) => (
             <article className="industry-platform-row" key={item.repo}>

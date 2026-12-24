@@ -1,0 +1,100 @@
+{
+  "ph-1368080": {
+    "exclude": "原型机，尚未开放预订"
+  },
+  "ph-1356803": {
+    "summary": "把编程助手的工作状态放到桌面上。机器人用动作提示任务完成、需要确认或用量触顶，支持 Codex、Claude Code 和 Cursor。",
+    "event": "交付动态",
+    "website": "https://vibebuddy.sh/"
+  },
+  "ph-1351541": {
+    "summary": "充电盒能单独采集面对面交谈，耳机用于通话。Essential 应用会区分说话人，整理会议摘要和下一步任务。",
+    "company": "Nothing",
+    "website": "https://us.nothing.tech/products/ear-note"
+  },
+  "ph-1352678": {
+    "category": "交互终端",
+    "summary": "面向前台和门店的对话终端。深度摄像头配合定向麦克风识别当前说话人，屏幕中的数字人可以接待访客、回答问题和接单。",
+    "company": "Tavus",
+    "website": "https://www.tavus.io/kiosk"
+  },
+  "ph-1341143": {
+    "category": "随身助手",
+    "summary": "可独立联网的随身 AI 助手，用语音或拍照交代任务，再从触屏查看日程、商品清单和价格追踪结果。",
+    "company": "Meta",
+    "website": "https://www.meta.com/muse-charm/"
+  },
+  "ph-1364719": {
+    "summary": "带小屏幕的智能戒指，可用语音和手势调用常用操作，控制电脑、手机应用、智能家居以及 AI 助手。"
+  },
+  "ph-1364391": {
+    "category": "智能戒指",
+    "summary": "用戒指记录当面交谈，桌面端汇总线上会议。回看待办时可以找到对应的原话，再把任务和背景一起交给 Claude 或 Codex。",
+    "website": "https://vocci.ai/"
+  },
+  "ph-1338920": {
+    "summary": "耳罩内的传感器捕捉嘴唇、舌头和下颌动作，把无声口型转为文字、指令或 AI 提示词。首批产品开放预订。",
+    "website": "https://www.tacit.ai/"
+  },
+  "gf-9564": {
+    "summary": "可配近视镜片的日常 AR 眼镜，在视野内显示对话译文和路线提示，减少行走时查看手机的次数。"
+  },
+  "gf-9560": {
+    "summary": "桌面陪伴机器人将语言模型的回答与眼神、眨眼和口型配合起来。它通过声纹识别对话者，还能在应用里调整声音和个性。",
+    "company": "FIGUROBOT"
+  },
+  "gf-9034": {
+    "summary": "通过指尖操作记录交谈，自动转写、提炼摘要和待办事项，支持与外部 AI 应用联动。"
+  },
+  "gf-9540": {
+    "name": "E900 智能耳机",
+    "summary": "开放式耳机配备 800 万像素摄像头和 16 毫米动圈单元，可拍摄照片、记录视频、录音和调用 AI 翻译。"
+  },
+  "gf-9604": {
+    "summary": "双击戒指即可录音。配套应用将谈话整理成摘要和待办事项，支持查询过往记录，并用指环振动提醒重要日程。",
+    "company": "Mospace"
+  },
+  "gf-9565": {
+    "summary": "一键录下会议、课程或采访，由配套服务转写为文字，生成纪要和翻译。录音器提供四种佩戴方式。"
+  },
+  "gf-9599": {
+    "name": "旋转摄像头 AI 头戴耳机",
+    "summary": "转动耳罩上的镜头，可以拍下眼前景物或手边的操作，再用语音向 AI 提问。翻译和智能助手需要配合手机使用。"
+  },
+  "it-1043727": {
+    "name": "DJI Osmo Mobile 9",
+    "summary": "手机云台可以跟随舞台上移动的人物，在多人交错时持续锁定主角。支持 360° 水平旋转及原生相机跟拍。",
+    "company": "大疆",
+    "website": "https://store.dji.com/cn/product/osmo-mobile-9"
+  },
+  "it-1041098": {
+    "name": "FIMI X8T V2027",
+    "summary": "无人机用双目视觉避障，并结合相机和惯性传感器判断位置。在卫星定位信号不足时，仍能悬停和自主返航。",
+    "company": "飞米"
+  },
+  "it-1040182": {
+    "name": "Samsung Intelligent Eyewear",
+    "summary": "谷歌与三星合作的智能眼镜已在美国和韩国上市，结合 Gemini、摄像头与开放式扬声器提供翻译、导航和视觉问答。",
+    "company": "Samsung × Google"
+  },
+  "it-1038486": {
+    "name": "Lecoo FlowOpen",
+    "summary": "挂耳式 AI 耳机采用可拆卸磁吸麦克风，主打通话降噪，配合充电盒可提供最长 40 小时综合续航。",
+    "company": "联想来酷"
+  },
+  "it-1046807": {
+    "name": "GALAX XTR Station 395 系列与 ENT A1",
+    "company": "影驰",
+    "summary": "面向本地智能体的三款小型主机。XTR Station 395 提供 64 GB 和 128 GB 两种内存配置，另一款 ENT A1 将机身体积缩到 0.7 升，支持双盘扩展。"
+  },
+  "it-1044878": {
+    "name": "HONOR Life FlyClip 3",
+    "company": "荣耀",
+    "summary": "耳夹式蓝牙耳机，配合智慧空间应用可进行 AI 实时翻译。双麦克风结合降噪算法减少通话风噪，单只重约 5.3 克。"
+  },
+  "it-1044606": {
+    "name": "讯飞 AI 录音鼠标 AM60",
+    "company": "科大讯飞",
+    "summary": "把鼠标、激光演示器和 AI 录音笔装在同一台设备上。开会时可吸附在手机背面拾音，底部小屏显示录音状态，结束后通过 Wi-Fi 或数据线同步。"
+  }
+}

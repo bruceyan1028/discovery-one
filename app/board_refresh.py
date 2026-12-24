@@ -26,22 +26,34 @@ def _number(value: Any) -> bool:
     return type(value) in (float, int) and math.isfinite(value) and value >= 0
 
 
-def parse_leaderboard(page: str) -> list[Board]:
-    """Read the publisher's public comparison table, one best effort per release."""
-    parts = []
-    for match in re.finditer(r"self\.__next_f\.push\(", page):
+def _leaderboard_data(page: bytes) -> str:
+    # A single non-BMP character in the HTML can turn the whole page into a
+    # four-byte Python string. Only decode the data pushes, one script at a time.
+    decoder = json.JSONDecoder()
+    chunks = bytearray()
+    for match in re.finditer(rb"self\.__next_f\.push\(", page):
+        end = page.find(b"</script>", match.end())
         try:
-            chunk, _ = json.JSONDecoder().raw_decode(page, match.end())
+            part = page[match.end():end if end >= 0 else None]
+            chunk, _ = decoder.raw_decode(part.decode("utf-8"))
         except ValueError:
             continue
         if isinstance(chunk, list) and len(chunk) == 2 and chunk[0] == 1 and isinstance(chunk[1], str):
-            parts.append(chunk[1])
-    _, found, data = "".join(parts).partition('"initialModels":')
-    if not found:
+            chunks.extend(chunk[1].encode("utf-8"))
+    marker = b'"initialModels":'
+    start = chunks.find(marker)
+    if start < 0:
+        return ""
+    return chunks[start + len(marker):].decode("utf-8").lstrip()
+
+
+def parse_leaderboard(page: bytes | str) -> list[Board]:
+    """Read the publisher's public comparison table, one best effort per release."""
+    data = _leaderboard_data(page if isinstance(page, bytes) else page.encode("utf-8"))
+    if not data.startswith("["):
         return []
-    items, _ = json.JSONDecoder().raw_decode(data.lstrip())
-    if not isinstance(items, list):
-        return []
+    items, _ = json.JSONDecoder().raw_decode(data)
+    del data
     ranked = [
         item
         for item in items
@@ -79,7 +91,7 @@ def parse_leaderboard(page: str) -> list[Board]:
 def fetch_leaderboard() -> Board:
     try:
         raw = databoard._get(MODEL_SOURCE, timeout=10)
-        models = parse_leaderboard(raw.decode("utf-8"))
+        models = parse_leaderboard(raw)
     except (OSError, ValueError, TypeError, AttributeError):
         return {}
     # A partial response or a changed publisher schema should never erase a complete list.

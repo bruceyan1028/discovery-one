@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import hmac
 import json
 import logging
+import os
+from contextlib import asynccontextmanager
 from threading import Lock
 from typing import Any
 
@@ -120,7 +123,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         else:
             _ensure_memberships(db, settings)
 
+    boards = BoardFeed(settings)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        # The collector-backed workbench must discover devices even with no browser open.
+        with boards.hardware.running(settings.board_enabled and bool(os.getenv("MYSQL_HOST"))):
+            yield
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Discovery One API",
         version=__version__,
         description=(
@@ -593,8 +605,6 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     # On split-host installations /api belongs to the account service. The
     # workbench serves its public board data beside the existing public feed.
-    boards = BoardFeed(settings)
-
     @app.get("/data/live-boards/{kind}.json")
     def live_board(kind: str, request: Request, background: BackgroundTasks) -> Response:
         try:
@@ -645,7 +655,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.get("/app/data/boards/media/{name}")
     @app.get("/data/boards/media/{name}")
     def board_media(name: str) -> Response:
-        asset = media_files().get(name)
+        asset = media_files().get(name) or boards.hardware.media.files.get(name)
         if not asset:
             raise HTTPException(status_code=404, detail="board asset unavailable")
         path, media_type = asset
@@ -814,32 +824,47 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         from .livefeed import from_json, merge_snapshot, to_json
 
         key = "static" if static else "live"
-        entry = live_cache.setdefault(key, {"at": 0.0, "data": b""})
+        entry = live_cache.setdefault(key, {"at": 0.0, "payload": None})
         ttl = 300 if static else 120
         # Only one export should hold the card window and parsed source file.
         # Readers with cached cards can continue while a new export is built.
-        if (not entry["data"] or time.time() - entry["at"] > ttl) and snapshot_lock.acquire(
-            blocking=not entry["data"]
+        if (not entry["payload"] or time.time() - entry["at"] > ttl) and snapshot_lock.acquire(
+            blocking=not entry["payload"]
         ):
             try:
-                if not entry["data"] or time.time() - entry["at"] > ttl:
+                if not entry["payload"] or time.time() - entry["at"] > ttl:
                     baked = settings.site_dir / "app" / "data" / "discovery-one.json"
                     try:
                         base = from_json(baked.read_bytes())
                     except (OSError, ValueError):
                         base = None
                     merged = merge_snapshot(base, static=static, settings=settings, archive=channel_archive)
+                    del base
                     if merged is not None:
-                        entry["data"] = to_json(merged)
-                        entry["etag"] = '"' + hashlib.sha256(entry["data"]).hexdigest() + '"'
+                        data = to_json(merged)
+                        del merged
+                        # Both the static and the live card cache keep full historical
+                        # readers. Retain a single compressed copy, published atomically.
+                        encoded = gzip.compress(data, compresslevel=1, mtime=0)
+                        entry["payload"] = (encoded, hashlib.sha256(data).hexdigest())
+                        del data
                     entry["at"] = time.time()
             finally:
                 snapshot_lock.release()
-        if entry["data"]:
-            headers = {"Cache-Control": "public, no-cache", "ETag": entry["etag"]}
-            if request.headers.get("if-none-match") == entry["etag"]:
+        if payload := entry["payload"]:
+            encoded, digest = payload
+            accepts = request.headers.get("accept-encoding", "").lower().split(",")
+            # Internal consumers call this function with their own request
+            # and pass the body straight to a JSON decoder.
+            compressed = request.method == "GET" and any(part.strip() == "gzip" for part in accepts)
+            etag = f'"{digest}-gzip"' if compressed else f'"{digest}"'
+            headers = {"Cache-Control": "public, no-cache", "ETag": etag, "Vary": "Accept-Encoding"}
+            if request.method == "GET" and request.headers.get("if-none-match") == etag:
                 return Response(status_code=304, headers=headers)
-            return Response(content=entry["data"], media_type="application/json", headers=headers)
+            if compressed:
+                headers["Content-Encoding"] = "gzip"
+            content = encoded if compressed else gzip.decompress(encoded)
+            return Response(content=content, media_type="application/json", headers=headers)
         return serve_data("discovery-one")
 
     @app.get("/data/live-view/{record_id}")

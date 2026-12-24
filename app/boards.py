@@ -23,6 +23,7 @@ from urllib.parse import quote, urlparse
 
 from .board_profiles import describe, retain_translations
 from .config import Settings
+from .json_codec import from_json
 
 log = logging.getLogger("boards")
 
@@ -252,8 +253,7 @@ def _asset_image(url: Any) -> str:
 @lru_cache(maxsize=8)
 def _read_cached(path: str, modified_ns: int, keys: tuple[str, ...] = ()) -> dict[str, Any]:
     del modified_ns
-    with Path(path).open("r", encoding="utf-8") as handle:
-        payload = json.load(handle)
+    payload = from_json(Path(path).read_bytes())
     if not isinstance(payload, dict):
         raise BoardError(f"board snapshot is not an object: {path}")
     if keys:
@@ -304,7 +304,7 @@ def _read_upstream(kind: str) -> dict[str, Any] | None:
             payload = response.read(MAX_UPSTREAM_BYTES + 1)
             if len(payload) > MAX_UPSTREAM_BYTES:
                 raise BoardError(f"upstream board exceeds {MAX_UPSTREAM_BYTES} bytes")
-        value = json.loads(payload)
+        value = from_json(payload)
         if not isinstance(value, dict):
             raise BoardError("upstream board is not an object")
         return value
@@ -422,4 +422,8 @@ def get_board(kind: str, settings: Settings) -> dict[str, Any]:
     snapshot = _read_snapshot(kind, settings)
     upstream = _read_upstream(kind)
     payload = merge_board_snapshot(snapshot, upstream) if upstream is not None else snapshot
+    if kind == "hardware":
+        from .hardware import CN, FILENAME, load_market, market_board
+
+        payload = market_board(payload, load_market(settings.data_dir / FILENAME), datetime.now(CN))
     return decorate_board(kind, payload, settings)

@@ -99,7 +99,7 @@ jobs:
         run: |
           cd web
           npm ci
-          npm run build
+          D1_REFRESH_HARDWARE=1 PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" npm run build
       - name: Assemble site
         run: |
           rm -rf site/app

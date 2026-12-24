@@ -30,22 +30,12 @@ from urllib.parse import urlsplit
 from .audio import unwrap
 from .config import Settings
 from .covers import image_url
+from .json_codec import from_json, to_json
 from .reader.extract import EXTRACT_REV
 from .reader.live_article import article_body, snapshot_body
 from .reader.retention import lost_layout
 from .relevance import STRONG as _STRONG_TERMS
 from .util import truncate
-
-# The UTF-8 codec used by FastAPI avoids materialising the entire multilingual
-# snapshot as a four-byte-per-character Python string. Older CLI installs can
-# still read and write the same files using the standard library.
-try:
-    from pydantic_core import from_json, to_json
-except ImportError:
-    from_json = json.loads
-
-    def to_json(value: Any) -> bytes:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
 
 log = logging.getLogger("livefeed")
 

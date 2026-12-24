@@ -312,6 +312,10 @@ button.pd-close-image {
 button.pd-close-image:hover {
   border-color: var(--ink-sub);
 }
+.pd-products-page dialog {
+  margin: auto;
+  max-height: 92dvh;
+}
 .pd-gallery dialog {
   max-width: 96vw;
   width: max-content;
@@ -511,5 +515,182 @@ button.pd-close-image {
   }
   .pd-product-detail .pd-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Market discovery, launch chronology and the store catalog stay independent. */
+.pd-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+.pd-product-row[data-market="true"] .industry-mini-logo img {
+  object-fit: cover;
+}
+.pd-rank {
+  font-size: 11.5px;
+  font-weight: 660;
+  color: var(--reader-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .055em;
+}
+.pd-product-row[aria-pressed="true"] .pd-rank {
+  color: var(--accent);
+}
+.pd-edition-market,
+.pd-market-meta,
+.pd-hardware-views,
+.pd-method header,
+.pd-evidence header,
+.pd-evidence > div > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pd-edition-market > button,
+.pd-evidence a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.pd-edition-market > button:hover,
+.pd-evidence a:hover {
+  text-decoration: underline;
+}
+.pd-method {
+  width: min(428px, 94vw);
+  max-width: 94vw;
+  color: var(--ink);
+  background: var(--reader);
+  border-radius: 18px;
+  border: 1px solid var(--rule);
+  box-shadow: 0 18px 72px rgb(7 26 48 / 18%);
+  font-size: 13px;
+  text-align: left;
+  padding: 0;
+}
+.pd-method::backdrop {
+  background: rgb(12 23 44 / 35%);
+}
+.pd-method > div {
+  padding: 22px;
+}
+.pd-method header {
+  justify-content: space-between;
+  font-size: 17px;
+}
+.pd-method header button {
+  width: 32px;
+  font-size: 22px;
+  line-height: 32px;
+}
+.pd-method h4 {
+  margin: 22px 0 8px;
+}
+.pd-method p {
+  margin-top: 10px;
+  line-height: 1.75;
+  color: var(--ink-link);
+}
+.pd-method p:last-child {
+  font-size: 12px;
+  color: var(--reader-muted);
+}
+.pd-method-origin {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px auto;
+  gap: 9px;
+  align-items: baseline;
+  border-top: 1px solid var(--rule);
+  padding: 10px 0;
+  font-size: 12px;
+}
+.pd-method-origin time {
+  color: var(--reader-muted);
+}
+.pd-list-head:has(.pd-hardware-views) {
+  padding: 0 14px;
+  min-height: 46px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pd-hardware-views {
+  flex-wrap: nowrap;
+  gap: clamp(9px, 1.4cqw, 21px);
+}
+.pd-hardware-views button {
+  height: 45px;
+  padding: 0 1px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.pd-hardware-views .on {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.pd-market-meta {
+  font-size: 11.5px;
+  line-height: 1.4;
+  margin-top: 7px;
+  color: var(--reader-muted);
+  font-variant-numeric: tabular-nums;
+  gap: 3px 9px;
+}
+.pd-market-meta > span:first-child {
+  color: var(--accent);
+  font-weight: 550;
+}
+.pd-evidence {
+  margin-top: 20px;
+  padding: 0 18px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  font-size: 12px;
+  color: var(--reader-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pd-evidence > div {
+  padding-block: 14px;
+}
+.pd-evidence > div + div {
+  border-top: 1px solid var(--rule);
+}
+.pd-evidence header a {
+  color: var(--ink-link);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pd-evidence > div > div {
+  margin-top: 6px;
+  gap: 4px 13px;
+}
+.pd-evidence strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pd-evidence time {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+.pd-product-board:has(.pd-view-empty) {
+  grid-template-columns: 1fr;
+}
+.pd-products-page .pd-view-empty {
+  padding: 36px 10px;
+  text-align: center;
+  color: var(--reader-muted);
+}
+@container (max-width: 510px) {
+  .pd-edition-market {
+    justify-content: center;
+  }
+  .pd-evidence {
+    padding-inline: 13px;
+  }
+  .pd-evidence time {
+    margin-left: 0;
   }
 }

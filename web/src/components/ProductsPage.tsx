@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useBoard } from "../lib/boardData";
+import { hardwareList, hardwareViews, indicators, type HardwareView } from "../lib/hardware";
 import { Mark, Tabs } from "./BoardControls";
 import "./ProductsPage.css";
 
@@ -24,6 +25,12 @@ type ProductSource = {
   reviews?: number;
   points?: number;
   comments?: number;
+  votes?: number;
+  backers?: number;
+  pledgedJpy?: number;
+  metricsUrl?: string;
+  publishedAt?: string;
+  typeLabel?: string;
 };
 type Product = {
   id: string;
@@ -45,11 +52,17 @@ type Product = {
   imageSrc?: string;
   gallery?: string[];
   sources?: ProductSource[];
+  marketEvent?: boolean;
+  heatRank?: number;
+  releaseStatus?: string;
+  website?: string;
 };
 type Products = {
   sourceWeek?: string;
   generatedAt?: string;
   products?: Product[];
+  coverage?: { name: string; updatedAt?: string; count: number }[];
+  methodology?: { ranking?: string };
 };
 
 const external = { target: "_blank", rel: "noreferrer" };
@@ -171,23 +184,95 @@ function Sources({ item }: { item: Product }) {
   );
 }
 
+function checkedAt(value?: string) {
+  return value ? value.slice(5, 16).replace("T", " ") : "暂无数据";
+}
+
+function MarketInfo({ data, status }: { data: Products; status: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <div className="pd-edition pd-edition-market">
+      <span>{status || "采集"} {checkedAt(data.generatedAt)}</span>
+      <button type="button" onClick={() => dialog.current?.showModal()}>榜单说明</button>
+      <dialog ref={dialog} className="pd-method" aria-labelledby="pd-method-title"
+        onClick={e => { if (e.target === e.currentTarget) dialog.current?.close(); }}>
+        <div>
+          <header>
+            <h3 id="pd-method-title">硬件热榜</h3>
+            <button aria-label="关闭榜单说明" onClick={() => dialog.current?.close()}>×</button>
+          </header>
+          <p>{data.methodology?.ranking}</p>
+          <p>最新发布按平台上线、新品报道或众筹启动时间排列。原有产品与价格核验记录可在资料库查阅。</p>
+          <h4>来源与采集时间（北京时间）</h4>
+          {data.coverage?.map(group => (
+            <div key={group.name} className="pd-method-origin">
+              <strong>{group.name}</strong><span>{group.count} 条</span>
+              <time dateTime={group.updatedAt}>{checkedAt(group.updatedAt)}</time>
+            </div>
+          ))}
+          <p>仅反映采集到的公开互动，不能代表全市场销量。来源暂时不可用时保留上次成功的数据。</p>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
+function Evidence({ item }: { item: Product }) {
+  return (
+    <section aria-label="来源与热度" className="pd-evidence">
+      {item.sources?.map((source, i) => (
+        <div key={source.url || i}>
+          <header>
+            <a href={source.url} title={source.headline} {...external}>{source.name} ↗</a>
+            <span>{source.typeLabel} {date(source.publishedAt)}</span>
+          </header>
+          <div>
+            {indicators(source).map(metric => <strong key={metric}>{metric}</strong>)}
+            {source.pledgedJpy != null && <strong>已筹 {source.pledgedJpy.toLocaleString("zh-CN")} 日元</strong>}
+            {source.metricsUrl && <a href={source.metricsUrl} {...external}>
+              {source.backers != null ? "启动公告" : "查看统计"} ↗
+            </a>}
+            <time dateTime={source.verifiedAt}>截至 {checkedAt(source.verifiedAt)}</time>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function MarketRow({ item, latest }: { item: Product; latest: boolean }) {
+  const sources = item.sources ?? [];
+  const source = latest ? sources.find(row => row.publishedAt === item.publishedAt) : sources[0];
+  return (
+    <span className="pd-market-meta">
+      <span>{latest ? item.releaseStatus : source?.name}</span>
+      {!latest && source?.typeLabel === "新上架众筹" && <span>新上架</span>}
+      {(source ? indicators(source) : []).map(text => <span key={text}>{text}</span>)}
+      {sources.length > 1 && <span>+{sources.length - 1} 来源</span>}
+    </span>
+  );
+}
+
 function Detail({ item, mode, onBack }: { item: Product; mode: Mode; onBack: () => void }) {
   const software = mode === "software";
   const main = item.sources?.[0];
   const subtitle = item.tagline || (software && main?.headline);
   const summary = item.summary || main?.excerpt;
-  const link = item.url || main?.url;
+  const link = item.website || item.url || main?.url;
+  const primary = item.sources?.find(source => source.url === link) ?? main;
+  const action = software ? "查看发布页" : item.website || !item.marketEvent ? "访问官网"
+    : primary?.name === "IT之家" ? "阅读报道" : primary?.backers != null ? "查看众筹" : "查看发布页";
   const vendor = item.company && (software ? "发布者 " : "") + item.company;
   return (
     <article className="pd-product-detail" aria-label={item.name + " 详情"}>
       <button className="pd-back" onClick={onBack}>‹ 返回榜单</button>
       <header className="pd-detail-head">
-        <Mark src={logo(item)} label={item.name} />
+        <Mark src={logo(item)} label={item.name} fallbackSrc={item.gallery?.[0]} />
         <div>
           <h3>{item.name}</h3>
           <p>{[item.category, vendor].filter(Boolean).join(" · ")}</p>
         </div>
-        {link && <a href={link} {...external}>{software ? "查看发布页" : "访问官网"} ↗</a>}
+        {link && <a href={link} {...external}>{action} ↗</a>}
       </header>
       <div className="pd-detail-copy">
         {summary && <p>{summary}</p>}
@@ -196,7 +281,7 @@ function Detail({ item, mode, onBack }: { item: Product; mode: Mode; onBack: () 
       {!!item.tags?.length && (
         <div className="pd-detail-tags">{item.tags.map((tag) => <span key={tag}>{tag}</span>)}</div>
       )}
-      {!software && (
+      {item.marketEvent ? <Evidence item={item} /> : !software && (
         <Facts rows={[
           ["参考价", item.priceLabel || main?.price],
           ["销售状态", item.availability || main?.stock],
@@ -206,7 +291,7 @@ function Detail({ item, mode, onBack }: { item: Product; mode: Mode; onBack: () 
       )}
       <Gallery item={item} />
       {item.useCase && <section className="pd-scenario"><h4>使用示例</h4><p>{item.useCase}</p></section>}
-      {software && item.sources?.length === 1 && main?.url === item.url && !main?.highlights?.length &&
+      {item.marketEvent ? null : software && item.sources?.length === 1 && main?.url === item.url && !main?.highlights?.length &&
         !main?.specs?.length && main?.excerpt === summary && main?.headline === subtitle ? (
         <Facts rows={[["发布平台", main?.name], ["发布时间", date(item.publishedAt)], ["收录", main?.note]]} />
       ) : (
@@ -221,6 +306,7 @@ function Detail({ item, mode, onBack }: { item: Product; mode: Mode; onBack: () 
 
 export function ProductsPage() {
   const [mode, setMode] = useState<Mode>("software");
+  const [requestedView, setView] = useState<HardwareView>();
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState("");
   const [open, setOpen] = useState(false);
@@ -231,7 +317,11 @@ export function ProductsPage() {
   const data = resource.data;
   const all = data?.products ?? [];
   const term = query.trim().toLocaleLowerCase();
-  const items = all.filter((item) =>
+  const market = mode === "hardware" && !!data?.coverage?.length;
+  const browsing = market && !term;
+  const view = requestedView ?? (all.some(item => item.heatRank) ? "hot"
+    : hardwareList(all, "latest").length ? "latest" : "catalog");
+  const items = browsing ? hardwareList(all, view) : all.filter((item) =>
     [item.name, item.company, item.category, item.summary, item.tagline, item.useCase, ...(item.tags ?? [])]
       .join(" ").toLocaleLowerCase().includes(term),
   );
@@ -243,7 +333,7 @@ export function ProductsPage() {
     list.current?.scrollTo({ top: 0 });
   };
   const meta = [
-    mode === "software" ? "Product Hunt" : "硬件追踪",
+    mode === "software" ? "Product Hunt" : "硬件资料库",
     data?.sourceWeek?.replace(/^(\d{4})-W0?(\d+)$/, "$1 年第 $2 周"),
     [resource.status || "更新", date(data?.generatedAt)].filter(Boolean).join(" "),
   ];
@@ -252,7 +342,8 @@ export function ProductsPage() {
       <header className="pd-product-toolbar">
         <Tabs label="产品榜单" className="pd-mode-tabs" value={mode} items={modeOptions}
           onChange={(next) => { if (next !== mode) { setMode(next); reset(""); } }} />
-        <span className="pd-edition">{data ? meta.filter(Boolean).join(" · ") : ""}</span>
+        {market ? <MarketInfo data={data} status={resource.status} /> :
+          <span className="pd-edition">{data ? meta.filter(Boolean).join(" · ") : ""}</span>}
         <label className="pd-product-search">
           <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
             <circle cx="8.4" cy="8.4" r="5.9" /><path d="m13 13 4.4 4.4" strokeLinecap="round" />
@@ -261,17 +352,21 @@ export function ProductsPage() {
             onChange={(e) => reset(e.target.value)} />
         </label>
       </header>
-      {items.length ? (
+      {items.length || browsing ? (
         <div className="pd-product-board">
           <section className="pd-product-list" aria-label="产品列表" ref={list}>
             <div className="pd-list-head">
-              <span>{term ? "搜索结果" : mode === "software" ? "本期发布" : "近期活跃"}</span>
+              {browsing ? (
+                <Tabs className="pd-hardware-views" label="硬件排序" items={hardwareViews} value={view}
+                  onChange={next => { if (view !== next) { setView(next); reset(""); } }} />
+              ) : <span>{term ? "搜索结果" : mode === "software" ? "本期发布" : "资料库"}</span>}
               <span>{items.length} 款产品</span>
             </div>
+            {!selected && <p className="pd-view-empty" role="status">暂无符合条件的硬件</p>}
             {items.map((item) => {
               const id = identify(item);
               return (
-                <button key={id} aria-pressed={item === selected} className="pd-product-row"
+                <button key={id} aria-pressed={item === selected} className="pd-product-row" data-market={!!item.marketEvent}
                   onClick={() => {
                     setSelectedId(id);
                     setOpen(true);
@@ -280,24 +375,32 @@ export function ProductsPage() {
                       if (back?.offsetWidth) back.focus({ preventScroll: true });
                     });
                   }}>
-                  <Mark src={logo(item)} label={item.name} />
+                  <span className="pd-thumb">
+                    <Mark src={logo(item)} label={item.name} fallbackSrc={item.gallery?.[0]} />
+                    {browsing && view === "hot" && item.heatRank && (
+                      <span className="pd-rank">{String(item.heatRank).padStart(2, "0")}</span>
+                    )}
+                  </span>
                   <span className="pd-row-copy">
                     <span className="pd-product-title">
                       <strong>{item.name}</strong>
-                      {mode === "hardware"
+                      {mode === "hardware" && !item.marketEvent
                         ? item.priceLabel && <span>{item.priceLabel}</span>
-                        : item.publishedAt && <time dateTime={item.publishedAt}>{item.publishedAt.slice(5, 10)}</time>}
+                        : item.publishedAt && (
+                          <time title={item.releaseStatus} dateTime={item.publishedAt}>{item.publishedAt.slice(5, 10)}</time>
+                        )}
                     </span>
                     <span className="pd-row-desc">{item.summary || item.tagline || item.category}</span>
+                    {item.marketEvent && <MarketRow item={item} latest={browsing && view === "latest"} />}
                   </span>
                 </button>
               );
             })}
           </section>
-          <Detail key={identify(selected)} mode={mode} item={selected} onBack={() => {
+          {selected && <Detail key={identify(selected)} mode={mode} item={selected} onBack={() => {
             setOpen(false);
             requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus());
-          }} />
+          }} />}
         </div>
       ) : (
         <div className="pd-product-empty" role="status">

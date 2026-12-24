@@ -206,3 +206,35 @@ def test_published_marker_is_applied_without_fetching_on_list(settings, collecti
     monkeypatch.setattr(live_article, "fetch_html", lambda *_: pytest.fail("list must not fetch"))
     result = livefeed.merge_snapshot({"articles": [CARD]}, settings=settings)
     assert result["articles"][0]["readerOrigin"] == "snapshot" and "readerOrigin" not in CARD
+
+
+def test_compressed_export_and_plain_mirror_reuse_one_cache(settings, seeded_db, monkeypatch):
+    _publish(settings, CARD)
+    calls = []
+
+    def merge(base, **kwargs):
+        calls.append(kwargs["static"])
+        return {"articles": base["articles"], "body": "频道归档" * 1000}
+
+    monkeypatch.setattr(livefeed, "merge_snapshot", merge)
+    client = TestClient(create_app(settings, database=seeded_db))
+    url = "/app/data/discovery-one.json?static=1"
+    zipped = client.get(url, headers={"Accept-Encoding": "br, gzip"})
+    assert zipped.headers["content-encoding"] == "gzip" and zipped.headers["vary"] == "Accept-Encoding"
+    assert int(zipped.headers["content-length"]) < len(zipped.content)
+    plain = client.get(url, headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and zipped.json() == plain.json()
+    assert plain.json()["body"] == "频道归档" * 1000
+    assert plain.headers["etag"] != zipped.headers["etag"]
+    cached = client.get(url, headers={"Accept-Encoding": "gzip;q=0", "If-None-Match": plain.headers["etag"]})
+    assert cached.status_code == 304 and calls == [True]
+
+    # Server-side consumers pass their own HTTP request to the snapshot function.
+    from fastapi import Request
+
+    endpoint = next(route.endpoint for route in client.app.routes if getattr(route, "path", "") == url.split("?")[0])
+    request = Request({"type": "http", "method": "POST", "headers": [
+        (b"accept-encoding", b"gzip"), (b"if-none-match", plain.headers["etag"].encode()),
+    ]})
+    assert json.loads(endpoint(request, static=True).body) == plain.json()
+    assert calls == [True]

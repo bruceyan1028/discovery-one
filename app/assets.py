@@ -24,6 +24,8 @@ ALLOWED_IMAGE_HOSTS = frozenset(
         "huggingface.co",
         "cdn-avatars.huggingface.co",
         "ph-files.imgix.net",
+        "images.greenfunding.jp",
+        "img.ithome.com",
         "lookaside.fbsbx.com",
         "cdn.sanity.io",
         "cdn.shopify.com",
@@ -81,6 +83,18 @@ def _media_type(value: str | None) -> str:
     return media if media in MEDIA_SUFFIX else ""
 
 
+def _campaign_image_type(data: bytes) -> str:
+    # GREEN FUNDING's image store serves extensionless assets without Content-Type.
+    # Only recognize binary raster formats, never HTML or SVG.
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return ""
+
+
 def _download(url: str, *, timeout: int = 8) -> tuple[bytes, str]:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname:
@@ -100,12 +114,17 @@ def _download(url: str, *, timeout: int = 8) -> tuple[bytes, str]:
             if final.scheme != "https" or final.hostname not in ALLOWED_IMAGE_HOSTS:
                 raise AssetError("asset redirected to an unapproved host")
             media = _media_type(response.headers.get("content-type"))
-            if not media:
+            campaign = final.netloc == "images.greenfunding.jp" and final.path.startswith("/store/")
+            if not media and not campaign:
                 raise AssetError("remote resource is not a supported image")
             length = response.headers.get("content-length")
             if length and int(length) > MAX_ASSET_BYTES:
                 raise AssetError("remote image is too large")
             payload = response.read(MAX_ASSET_BYTES + 1)
+            if campaign:
+                media = _campaign_image_type(payload)
+                if not media:
+                    raise AssetError("unrecognized campaign image")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         raise AssetError(f"asset download failed: {exc}") from exc
     if not payload:
