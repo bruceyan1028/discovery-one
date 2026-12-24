@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import re
@@ -144,6 +145,16 @@ def refresh_market(previous: Row, now: datetime, get: Fetch = sources.fetch) -> 
                 if not _current(row, now) or _profiles().get(row["id"], {}).get("exclude"):
                     continue
                 saved = old.get(row["id"], {})
+                # Product Hunt's feed switches between a product and its
+                # launch URL for the same post ID. Keep the more precise link.
+                if (
+                    key == "ph" and saved and saved["name"] == row["name"]
+                    and "/launches/" in saved["url"] and "/launches/" not in row["url"]
+                    and saved["publishedAt"] == row["publishedAt"]
+                    and saved["url"].partition("/launches/")[0].rstrip("/")
+                    == row["url"].partition("/launches/")[0].rstrip("/")
+                ):
+                    row["url"] = saved["url"]
                 if saved.get("url") == row["url"] and saved.get("name") == row["name"]:
                     if saved.get("headline") == row.get("headline") and saved.get("summary") and not row.get("summary"):
                         row["summary"] = saved["summary"]
@@ -266,6 +277,7 @@ class HardwareMarket:
         self.path = data_dir / FILENAME
         self.data = load_market(self.path)
         self.live = False
+        self._read_only = False
         self.media = HardwareMedia(data_dir / "hardware-media")
         self._photos(self.data, online=False)
 
@@ -282,10 +294,12 @@ class HardwareMarket:
             self._photos(updated, online=True)
             self.data = updated
             self.live = True
-            try:
-                save_market(self.path, updated)
-            except OSError as exc:
-                log.warning("Could not persist hardware market (%s)", type(exc).__name__)
+            if not self._read_only:
+                try:
+                    save_market(self.path, updated)
+                except OSError as exc:
+                    self._read_only = exc.errno == errno.EROFS
+                    log.warning("Keeping hardware market in memory (storage errno %s)", exc.errno)
         return all(updated.get(k, {}).get("updatedAt") == now.isoformat(timespec="seconds") for k in PROVIDERS)
 
     @contextmanager

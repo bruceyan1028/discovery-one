@@ -32,7 +32,10 @@ def export(public: Path) -> None:
 
     def local(name: str) -> str:
         path, _ = media_files().get(name) or hardware.media.files[name]
-        shutil.copyfile(path, media / name)
+        if isinstance(path, bytes):
+            (media / name).write_bytes(path)
+        else:
+            shutil.copyfile(path, media / name)
         return f"./data/boards/media/{name}"
 
     for kind, filename in SNAPSHOT_FILES.items():

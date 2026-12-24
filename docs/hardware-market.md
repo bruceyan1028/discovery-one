@@ -23,7 +23,7 @@
 对接采集库的工作台在启用看板并配置 MYSQL_HOST 时，启动后自动采集。每轮结束后间隔 30 分钟，来源异常时 5 分钟后重试。浏览器无需一直打开。每个来源独立保留有效记录，失败时不推进采集时间。发布和报道保留 30 天，在筹状态按倒计时过期，最长沿用 24 小时。
 
 - `GET /data/live-boards/hardware.json` 返回工作台投影。检查 `coverage` 与详情来源的 `verifiedAt`。站点可成功读取，但某个独立的计数接口仍可能暂时不可用。
-- `DATA_DIR/hardware-market.json` 为按来源写入的缓存，使用同目录临时文件原子替换。新图优先镜像到 `DATA_DIR/hardware-media`，由工作台公开的板块图片路径提供。已打包图片无须重新下载。
+- `DATA_DIR/hardware-market.json` 为按来源写入的缓存，使用同目录临时文件原子替换。新图优先镜像到 `DATA_DIR/hardware-media`，由工作台公开的板块图片路径提供。已打包图片无须重新下载。只读环境下，新图使用总量上限为 6 MiB 的内存缓存，优先处理缩略图。缓存只接收采集器校验过的地址。重新部署后会从随版本提供的快照启动并再次采集。
 - `app/board_snapshots/hardware-market.json` 供首次启动使用。`hardware-profiles.json` 按发布 ID 补充中文说明、官网、设备名和误收排除项。该文件不提供候选记录、互动数或名次。
 - GitHub Pages 在成功同步后显示当次采集的静态结果。独立采集构建使用已有的 Python 环境，在构建时设置 `D1_REFRESH_HARDWARE=1`。普通本地构建继续使用缓存与打包数据。
 

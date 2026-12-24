@@ -657,6 +657,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if not asset:
             raise HTTPException(status_code=404, detail="board asset unavailable")
         path, media_type = asset
+        if isinstance(path, bytes):
+            return cached_asset(path, media_type)
         # Pages downloads multiple galleries concurrently. Stream from the
         # allowlisted path so large product photos never accumulate in RAM.
         try:

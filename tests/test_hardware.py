@@ -217,6 +217,18 @@ def test_partial_refresh_discovers_new_devices_without_changing_failed_feed_date
     assert market.market_board({}, updated, NOW + timedelta(days=31))["products"] == []
 
 
+def test_specific_post_link_survives_atom_switching_back_to_the_product(monkeypatch):
+    post = _event("ph", 88, votes=70, gallery=[PHOTO], summary="新设备")
+    launch = {**post, "url": post["url"] + "/launches/vision-3"}
+    newer = {**post, "votes": 80, "gallery": []}
+    monkeypatch.setattr(sources, "ithome", lambda *args: [])
+    monkeypatch.setattr(sources, "green_funding", lambda *args: [])
+    monkeypatch.setattr(sources, "product_hunt", lambda *args: [newer])
+    data = market.refresh_market({"ph": _block(launch)}, NOW)
+    item, = data["ph"]["items"]
+    assert item["votes"] == 80 and item["url"] == launch["url"] and item["gallery"] == [PHOTO]
+
+
 def test_market_cache_survives_restart_and_partial_corruption(tmp_path):
     path = tmp_path / market.FILENAME
     valid = _block(_event())
@@ -260,6 +272,47 @@ def test_new_photos_are_mirrored_on_dev_without_client_supplied_paths(settings, 
     assert client.get("/app/data/boards/media/" + digest).content == payload
     assert client.get("/app/data/boards/media/" + "0" * 64 + ".jpg").status_code == 404
     assert client.get("/data/live-boards/hardware.json", headers={"If-None-Match": result.headers["etag"]}).status_code == 304
+
+
+def test_read_only_gallery_uses_bounded_bytes_for_known_photos(settings, seeded_db, monkeypatch):
+    from app import hardware_media
+
+    photo = next(path for name, (path, _) in board_feed.media_files().items() if name.endswith(".jpg"))
+    content = photo.read_bytes()
+    calls = []
+
+    def download(url, **kwargs):
+        calls.append(url)
+        return content, "image/jpeg"
+
+    def read_only(*args):
+        raise PermissionError("read-only mount")
+
+    monkeypatch.setattr(assets, "_download", download)
+    monkeypatch.setattr(HardwareMedia, "_write", read_only)
+    monkeypatch.setattr(hardware_media, "MAX_MEMORY", len(content))
+    monkeypatch.setattr(livefeed, "connect", lambda: None)
+    mirror = HardwareMedia(settings.data_dir / "hardware-media")
+    stamp = datetime.now(market.CN).isoformat()
+    row = _event(index=172, image=PHOTO, publishedAt=stamp, gallery=[GF_PHOTO])
+    group = {"it": _block(row)}
+    mirror.warm(group)
+    name = hashlib.sha256(PHOTO.encode()).hexdigest() + ".jpg"
+    assert calls == [PHOTO, GF_PHOTO] and mirror.urls == {PHOTO: name}
+    assert len(mirror.files) == 1
+    row["gallery"] = [PHOTO]
+    mirror.warm(group)
+    assert calls == [PHOTO, GF_PHOTO]
+    monkeypatch.setattr(market, "load_market", lambda cache: group)
+    monkeypatch.setattr(market, "HardwareMedia", lambda folder: mirror)
+    client = TestClient(create_app(settings, database=seeded_db))
+    product = client.get("/data/live-boards/hardware.json").json()["products"][0]
+    assert product["gallery"] == [product["imageSrc"]] == ["./data/boards/media/" + name]
+    assert client.get("/app/data/boards/media/" + name).content == content
+    mirror.warm({})
+    assert not mirror.files and not mirror.urls
+    assert client.get("/data/boards/media/" + name).status_code == 404
+    assert calls == [PHOTO, GF_PHOTO]
 
 
 def test_campaign_files_require_approved_host_and_signature():
