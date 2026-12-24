@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   traceId,
   toolLabel,
@@ -12,6 +12,8 @@ import {
 import { responderNames, modeLabels } from "../lib/copilot";
 import { Glyph } from "./ResearchIcons";
 import s from "./ResearchPanel.module.css";
+
+const AgentAnswer = lazy(() => import("./AgentAnswer").then(({ AgentAnswer }) => ({ default: AgentAnswer })));
 
 export function ResearchPath({ flow, live }: { flow?: Workflow; live?: boolean }) {
   const path = workflowPath(flow);
@@ -54,7 +56,7 @@ export function Steps({ steps }: { steps: Step[] }) {
   );
 }
 
-function link(source?: Source) {
+function link(source?: Pick<Source, "url">) {
   return source && /^https?:\/\//i.test(source.url) ? source.url : undefined;
 }
 
@@ -113,8 +115,8 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
   }, [copied]);
   async function copy() {
     try {
-      const links = report?.sources
-        .filter((item) => item.cited && link(item))
+      const links = (turn.citations ?? report?.sources.filter((item) => item.cited) ?? [])
+        .filter((item) => /^https?:\/\//i.test(item.url))
         .map((item) => "[" + item.id + "] " + item.title + " " + link(item));
       await navigator.clipboard.writeText(turn.answer + (links?.length ? "\n\n" + links.join("\n") : ""));
       setCopied("已复制");
@@ -148,7 +150,7 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           <Steps steps={report.steps} />
         </details>
       )}
-      {!report && (workflowPath(turn.workflow) || !!turn.tools?.length) && (
+      {!report && turn.responder !== "claude" && turn.responder !== "codex" && (workflowPath(turn.workflow) || !!turn.tools?.length) && (
         <details className={s.details}>
           <summary>
             <Glyph name="down" size={15} />
@@ -191,7 +193,9 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           </div>
         </section>
       )}
-      <AnswerBody text={turn.answer} sources={report?.sources} />
+      {turn.responder === "codex" || turn.responder === "claude"
+        ? <Suspense fallback={<div className={s.answer}>{turn.answer}</div>}><AgentAnswer text={turn.answer} citations={turn.citations} /></Suspense>
+        : <AnswerBody text={turn.answer} sources={report?.sources} />}
       <div className={s.actions}>
         <button onClick={() => void copy()}>
           <Glyph name="copy" size={16} />

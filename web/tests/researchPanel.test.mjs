@@ -159,3 +159,32 @@ test("answer links use verified HTTP sources and diagnostics start collapsed", (
   ])
     assert.ok(html.includes(text), text);
 });
+
+test("CLI responses preserve source, render GFM and bounded charts without loading model HTML", async () => {
+  const { AgentAnswer } = await vite.ssrLoadModule("/src/components/AgentAnswer.tsx");
+  const text = [
+    "## 标题", "", "| a | b |", "|---|---|", "| 1 | 2 |", "",
+    "~~~chart", '{"title":"比较","bars":[["A",3],["B",5]]}', "~~~",
+    "~~~chart", '{"bars":false}', "~~~",
+    "<script>alert(1)</script>", "", "![tracking](https://example.org/x) [bad](javascript:alert(1))",
+  ].join("\n");
+  const html = renderToStaticMarkup(createElement(AgentAnswer, { text }));
+  assert.match(html, /<table>/);
+  assert.equal(html.match(/<meter/g).length, 2);
+  assert.match(html, /language-chart/);
+  assert.match(html, /查看回答原文/);
+  assert.doesNotMatch(html, /<script|<img|href="javascript:/);
+});
+
+test("agent references link only matching prose and preserve literal code", async () => {
+  const { AgentAnswer } = await vite.ssrLoadModule("/src/components/AgentAnswer.tsx");
+  const html = renderToStaticMarkup(createElement(AgentAnswer, {
+    text: "依据 [1][2] 和 `[1]`",
+    citations: [{id:1, title:"原文", source:"新闻", url:"https://example.org/a"},
+                {id:2, title:"无效", source:"不安全", url:"javascript:alert(1)"}],
+  }));
+  assert.equal(html.match(/href="https:\/\/example.org\/a"/g)?.length, 2);
+  assert.match(html, /新闻 1<\/a>\[2\]/);
+  assert.match(html, /<code>\[1\]<\/code>/);
+  assert.doesNotMatch(html, /javascript:/);
+});

@@ -28,7 +28,9 @@ export type Workflow = {
   durations_ms?: number[];
 };
 export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number; workflow?: Workflow };
+export type Citation = { id: number; title: string; source: string; url: string };
 export type Answer = {
+  citations?: Citation[];
   answer: string;
   research?: Report;
   workflow?: Workflow;
@@ -170,6 +172,7 @@ export async function ask(
   agent?: LocalAgent,
   pairing = "",
 ) {
+  if (agent && (publicWorkbench() || hostedWorkbench())) throw new Error("请使用本机助手连接");
   const remote = publicWorkbench();
   if (remote && !pairing) throw new Error("请先连接 Dev");
   const hosted = hostedWorkbench();
@@ -196,4 +199,80 @@ export async function ask(
     throw new Error("需要连接 Discovery One API 才能提问");
   }
   return readAnswer(res.body, progress);
+}
+
+const bridgeRoot = "http://127.0.0.1:18743/";
+const localPost = {
+  method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+  headers: { "Content-Type": "application/json" },
+} as const;
+
+export class BridgeOffline extends Error {}
+
+export async function connectAgent(agent: LocalAgent, signal: AbortSignal) {
+  const response = await fetch(bridgeRoot + agent + "/connect", {
+    ...localPost, signal: AbortSignal.any([signal, AbortSignal.timeout(75000)]),
+  }).catch(() => {
+    throw new BridgeOffline("未检测到 Discovery One 助手，请打开本机助手并允许浏览器访问本地网络。");
+  });
+  if (response.status === 403) throw new Error("未获得本机授权");
+  if (response.status === 404) throw new Error("请先安装并登录对应的本机客户端");
+  if (response.status === 409) throw new Error("请先完成当前授权");
+  if (!response.ok) throw new Error("本机授权失败");
+  const { token } = await response.json();
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("本机授权无效");
+  try {
+    await bridgeAnswer(agent, token, signal);
+    return token;
+  } catch (error) {
+    disconnectAgent(agent, token);
+    throw error;
+  }
+}
+
+export function disconnectAgent(agent: LocalAgent, token: string) {
+  void fetch(bridgeRoot + agent + "/disconnect", {
+    ...localPost, headers: { ...localPost.headers, Authorization: "Bearer " + token },
+    body: JSON.stringify({ agent, question: "断开" }), keepalive: true,
+  }).catch(() => {});
+}
+
+export async function bridgeAnswer(
+  agent: LocalAgent,
+  code: string,
+  signal: AbortSignal,
+  turn?: { prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
+): Promise<Answer> {
+  if (!hostedWorkbench() || !code) throw new Error("请先验证本机助手");
+  const request = turn
+    ? agentRequest(agent, turn.prompt, turn.turns)
+    : { agent, question: "只回复 OK", mentions: [] };
+  const citations: Citation[] = [];
+  const signals = request.mentions.map((id, index) => {
+    const article = turn?.articles.find((item) => item.id === id);
+    if (!article) throw new Error("所选资料已失效，请重新选择");
+    if (article.url && /^https?:\/\//i.test(article.url))
+      citations.push({ id: index + 1, title: article.title, source: article.source, url: article.url });
+    return {
+      title: article.title.slice(0, 300),
+      source: article.source.slice(0, 300),
+      summary: article.summary.slice(0, 2000),
+    };
+  });
+  const response = await fetch(bridgeRoot + agent + (turn ? "/ask" : "/verify"), {
+    ...localPost,
+    headers: { Authorization: "Bearer " + code, "Content-Type": "application/json" },
+    signal: AbortSignal.any([signal, AbortSignal.timeout(130000)]),
+    body: JSON.stringify({ ...request, mentions: [], signals }),
+  }).catch(() => {
+    throw new Error("无法连接本机助手，请检查本机助手和浏览器的本地网络权限");
+  });
+  if (response.status === 401) throw new Error("本机授权已过期，请重新连接");
+  if (response.status === 403) throw new Error("请重新授权所选助手");
+  if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("text/event-stream"))
+    throw new Error("本机助手未能处理请求");
+  const result = await readAnswer(response.body, () => {});
+  if (!result.answer?.trim() || (!turn && result.answer.trim() !== "OK"))
+    throw new Error("本机助手未返回预期回答，请重新验证");
+  return { ...result, citations };
 }

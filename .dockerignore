@@ -11,3 +11,7 @@ tmp
 web/node_modules
 web/dist
 web/.DS_Store
+
+# Local macOS launcher and build output
+output/
+*.app/

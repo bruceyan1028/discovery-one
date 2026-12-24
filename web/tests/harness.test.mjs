@@ -283,3 +283,77 @@ test("Dev uses login cookies and Pages requires explicit pairing without cookies
     assert.deepEqual(calls.pop(), [host + "/workbench/ai/ask-stream", "omit", "Bearer test-pair", "error"]);
   }
 });
+
+test("Dev CLI requests never reach the workspace or mix agent history", async (t) => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const saved = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = saved;
+    if (prior) Object.defineProperty(globalThis, "location", prior);
+    else delete globalThis.location;
+  });
+  Object.defineProperty(globalThis, "location", {
+    configurable: true, value: new URL("https://discovery-one-dev.modelbest.co/app/"),
+  });
+  const signal = new AbortController().signal;
+  const prompt = { mode: "chat", question: "问", quote: "", mentions: ["id"] };
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options.credentials, JSON.parse(options.body)]);
+    return new Response(stream({ type: "done", answer: "OK" }), { headers: { "Content-Type": "text/event-stream" } });
+  };
+  await assert.rejects(harness.ask(prompt, [], signal, () => {}, "claude"), /本机助手/);
+  await harness.bridgeAnswer("codex", "test", signal);
+  await harness.bridgeAnswer("codex", "test", signal, {
+    prompt, turns: [{ responder: "claude", question: "private", answer: "secret" }],
+    articles: [{ id: "id", title: "a", source: "b", summary: "c", extra: "private" }],
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0][0], "http://127.0.0.1:18743/codex/verify");
+  assert.equal(calls[1][0], "http://127.0.0.1:18743/codex/ask");
+  assert.equal(calls[1][1], "omit");
+  assert.deepEqual(calls[1][2].signals, [{ title: "a", source: "b", summary: "c" }]);
+  assert.doesNotMatch(JSON.stringify(calls), /private|secret/);
+});
+
+function useDevOrigin(t) {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true, value: new URL("https://discovery-one-dev.modelbest.co/app/"),
+  });
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, "location", prior);
+    else delete globalThis.location;
+  });
+}
+
+test("agent connection verifies the granted session and revokes failed verification", async (t) => {
+  useDevOrigin(t);
+  const calls = [];
+  const token = "a".repeat(43);
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push(url.split("/").at(-1));
+    assert.equal(options.credentials, "omit");
+    if (url.endsWith("/connect")) return Response.json({ token });
+    assert.equal(options.headers.Authorization, "Bearer " + token);
+    return new Response(stream({type: "done", answer: "wrong"}), {headers: {"Content-Type": "text/event-stream"}});
+  });
+  await assert.rejects(harness.connectAgent("claude", new AbortController().signal), /预期回答/);
+  assert.deepEqual(calls, ["connect", "verify", "disconnect"]);
+});
+
+test("citations preserve attachment order without disclosing URLs to the agent", async (t) => {
+  useDevOrigin(t);
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    assert.doesNotMatch(options.body, /example.com|javascript:/);
+    return new Response(stream({type:"done", answer:"资料 [2]"}), {headers: {"Content-Type":"text/event-stream"}});
+  });
+  const result = await harness.bridgeAnswer("codex", "token", new AbortController().signal, {
+    prompt: {question:"问", mentions:["bad","good"]}, turns: [],
+    articles: [
+      {id:"good", title:"A", source:"B", summary:"C", url:"https://example.com/"},
+      {id:"bad", title:"D", source:"E", summary:"F", url:"javascript:alert(1)"},
+    ],
+  });
+  assert.deepEqual(result.citations, [{id:2, title:"A", source:"B", url:"https://example.com/"}]);
+});

@@ -1,5 +1,23 @@
 {
   "current": [
+    "AgentAnswer-B3PF34p1.js",
+    "InsightsBoard-B-k8iI_j.css",
+    "InsightsBoard-DXbpN0M4.js",
+    "PushBoard-DATa2cBk.css",
+    "PushBoard-cEb51ibE.js",
+    "Reader-D26_bNLp.css",
+    "Reader-FwqxDT-t.js",
+    "SettingsBoard-BSPtWyNK.js",
+    "SettingsBoard-BV_ij0zM.css",
+    "SourcesBoard-DJ8LG_fx.js",
+    "SourcesBoard-DVeSY2Vl.css",
+    "drag-measure-D9aCDbey.js",
+    "index-CL4f1959.js",
+    "index-D3OBxwRU.css",
+    "layout-fetched-CPyAhVCK.js",
+    "measure-B8NJmguF.js"
+  ],
+  "previous": [
     "InsightsBoard-B-k8iI_j.css",
     "InsightsBoard-CyDLXYhR.js",
     "PushBoard-BfIJuO9o.js",
@@ -16,7 +34,7 @@
     "layout-fetched-B_rIDtC0.js",
     "measure-DhPt-3Oh.js"
   ],
-  "previous": [
+  "twoBack": [
     "InsightsBoard-Dbdwc2fK.js",
     "InsightsBoard-DsngnlSh.css",
     "Reader-BOAQPqQD.js",
@@ -24,6 +42,5 @@
     "index-cn-BRRDT.js",
     "layout-fetched-DLcvbuid.js",
     "measure-DUBcDqEW.js"
-  ],
-  "twoBack": []
+  ]
 }

@@ -21,6 +21,10 @@ import { WorkbenchAccess } from "./WorkbenchAccess";
 import { hostedWorkbench, isGitHubPages, publicWorkbench } from "../lib/hosting";
 import {
   ask,
+  bridgeAnswer,
+  BridgeOffline,
+  connectAgent,
+  disconnectAgent,
   emptyDraft,
   focusDraft,
   toolLabel,
@@ -92,11 +96,26 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const [store] = useState(createThreadStore);
   const [health, setHealth] = useState<Health | null>(isGitHubPages() ? {} : null);
   const [pairing, setPairing] = useState("");
+
+  const [offline, setOffline] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verified, setVerified] = useState("");
   const options = responders(health ?? undefined);
+  if (hostedWorkbench() && health?.workbench)
+    options.push("codex", "claude");
   const [chosen, setChosen] = useState<Responder>();
   const responder = chosen ?? options[0];
   const available = health === null ? null : responder !== "local";
   const agent = responder === "codex" || responder === "claude" ? responder : undefined;
+  const bridge = agent && hostedWorkbench() ? agent : undefined;
+  useEffect(() => {
+    if (!bridge || !verified) return;
+    const timer = window.setTimeout(() => setVerified(""), 30 * 60 * 1000);
+    return () => {
+      window.clearTimeout(timer);
+      disconnectAgent(bridge, verified);
+    };
+  }, [bridge, verified]);
   const scope = historyScope(responder, health);
   const simulated = scope === "simulation";
   const [threads, setThreads] = useState<Thread[]>(() => (isGitHubPages() ? store.load("local") : []));
@@ -152,13 +171,19 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setThreads(store.load(historyScope(responders(info)[0], info)));
     }
     if (hostedWorkbench()) {
+      let initialized = false;
       const refresh = () => {
         void fetch("/workbench/ai/health", { cache: "no-store", redirect: "error" })
           .then((response) => response.json())
           .then((info: Health) => {
             if (alive && info.workbench) {
               setHealth(info);
-              if (!active.current) setThreads(store.load("workspace"));
+              if (!initialized) setThreads(store.load(historyScope(responders(info)[0], info)));
+              initialized = true;
+              if (info.login_required) {
+                setVerified("");
+                setOffline(false);
+              }
             }
           })
           .catch(() => {
@@ -290,6 +315,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     drafts.current.set(scope, { id, text, mentions, choice, draftMode, quote, detached });
     const nextScope = historyScope(next, health);
     const draft = drafts.current.get(nextScope);
+    setOffline(false);
+    setVerified("");
     setChosen(next);
     setThreads(store.load(nextScope));
     setId(draft?.id ?? "");
@@ -360,12 +387,43 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     input.current?.focus();
   }
 
+  async function verifyBridge(launch = false) {
+    if (!bridge || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(true);
+    setVerifying(true);
+    setOffline(false);
+    setNotice("正在连接 " + responderNames[bridge] + "，请在本机确认授权…");
+    try {
+      if (launch) {
+        window.location.href = "discovery-agent://open";
+        await new Promise((resolve) => window.setTimeout(resolve, 1800));
+        if (controller.signal.aborted) return;
+      }
+      const token = await connectAgent(bridge, controller.signal);
+      if (!controller.signal.aborted) {
+        setVerified(token);
+        setOffline(false);
+        setNotice("");
+      }
+    } catch (err) {
+      setOffline(!controller.signal.aborted && err instanceof BridgeOffline);
+      setNotice(controller.signal.aborted ? "已停止验证" : err instanceof Error ? err.message : "验证失败");
+    } finally {
+      active.current = null;
+      setBusy(false);
+      setVerifying(false);
+    }
+  }
+
   async function send() {
     if (available === null || active.current || emptyDraft(text)) return;
     if (health?.login_required) {
       setNotice("请先通过下方的飞书入口登录，登录后再发送。");
       return;
     }
+    if (bridge && !verified) return setNotice("请先验证本机助手");
     if (keyword !== undefined) {
       setNotice("请先选择资料，或删除末尾的 @");
       return;
@@ -389,7 +447,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setNotice("");
     setBusy(true);
     try {
-      const result = available
+      const result = bridge
+        ? await bridgeAnswer(bridge, verified, controller.signal, { prompt, turns, articles })
+        : available
         ? await ask(
             prompt,
             turns,
@@ -429,6 +489,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setQuote("");
       setMentions([]);
     } catch (err) {
+      if (bridge && !controller.signal.aborted) setVerified("");
       if (needsToken(err) && publicWorkbench()) {
         setPairing("");
         setNotice("连接码已过期，请重新连接 Dev。");
@@ -482,7 +543,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         ),
       ),
   );
-  const empty = !turns.length && !busy;
+  const empty = !turns.length && (!busy || verifying);
   const choosing = keyword !== undefined && !busy;
   const canAdd =
     !!current && !attached.some((item) => item.signal_id === current.signal_id) && attached.length < 3;
@@ -641,7 +702,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           readOnly={busy}
           rows={empty && !docked ? 3 : 2}
           placeholder={
-            busy ? "回答生成中…" : (empty ? "输入问题" : "继续追问") + " · @ 添加资料 · / 快捷指令"
+            verifying ? "正在连接本机助手…" : busy ? "回答生成中…" : (empty ? "输入问题" : "继续追问") + " · @ 添加资料 · / 快捷指令"
           }
           onChange={(e) => {
             setCursor(0);
@@ -744,7 +805,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               className={s.send}
               aria-label="发送"
               title="发送 (Enter)"
-              disabled={available === null || emptyDraft(text) || choosing || slash}
+              disabled={(!!bridge && !verified) || available === null || emptyDraft(text) || choosing || slash}
               onClick={() => void send()}
             >
               <Glyph name="send" size={21} />
@@ -781,7 +842,26 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 ))}
         </div>
       )}
-      {health && <WorkbenchAccess health={health} busy={busy} connected={!!pairing} onConnect={connectPages} />}
+      {bridge && !health?.login_required && (
+        <div className={s.access}>
+          {verified ? (
+            <>
+              <span className={s.online}>已连接 {responderNames[bridge]}</span>
+              <button disabled={busy} onClick={() => setVerified("")}>断开</button>
+            </>
+          ) : (
+            <>
+              <button className={s.connect} disabled={busy} onClick={() => void verifyBridge()}>
+                {verifying ? "连接中…" : "连接 " + responderNames[bridge]}
+              </button>
+              {offline
+                ? <button disabled={busy} onClick={() => void verifyBridge(true)}>打开本机助手并重试 ↗</button>
+                : <span>本机授权 30 分钟 · 验证会发送一次 OK 测试</span>}
+            </>
+          )}
+        </div>
+      )}
+      {health && (!bridge || health.login_required) && <WorkbenchAccess health={health} busy={busy} connected={!!pairing} onConnect={connectPages} />}
       {available && !health?.login_required && (
         <small className={s.disclosure}>
           {agent ? (
@@ -801,6 +881,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       ref={panel}
       className={s.shell}
       onClickCapture={() => window.dispatchEvent(new Event("discovery-one-collapse"))}
+      data-agent={agent}
       data-dock={docked || undefined}
       aria-label={docked ? "Copilot" : "AI 对话"}
     >
@@ -942,7 +1023,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               ) : (
                 <button
                   key={key}
-                  disabled={busy}
+                  disabled={busy || (health.login_required && (key === "codex" || key === "claude"))}
                   aria-pressed={key === responder}
                   onClick={() => switchTo(key)}
                 >
@@ -957,7 +1038,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           <div className={s.stage}>
             <div className={s.intro}>
               <div className={s.hero}>
-                {!docked && (
+                {!docked && !agent && (
                   <Icon
                     glyph="ai"
                     width={46}
@@ -967,7 +1048,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                     aria-hidden
                   />
                 )}
-                <h1>{heading}</h1>
+                {agent && !docked && <span className={s.brand}>{agent === "claude" ? "✳ Claude" : "❯_ Codex"}</span>}
+                <h1>{agent && !quote && !reading ? (agent === "codex" ? "今天想做什么？" : "有什么可以帮你？") : heading}</h1>
               </div>
               {composer}
               {docked ? (
@@ -1020,7 +1102,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                   onFocusSource={!busy && i === turns.length - 1 ? focusSource : undefined}
                 />
               ))}
-              {busy && (
+              {busy && !verifying && (
                 <article className={s.turn} aria-busy>
                   <h2 className={s.question}>{text}</h2>
                   <div className={s.author} role="status">

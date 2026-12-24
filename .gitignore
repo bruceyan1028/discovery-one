@@ -35,3 +35,7 @@ onboarding-reports/
 
 # Local LangGraph Studio checkpoints
 .langgraph_api/
+
+# Local macOS launcher and build output
+output/
+*.app/
