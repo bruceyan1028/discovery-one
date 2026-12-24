@@ -256,6 +256,7 @@ function RankRow({
       transition={{ type: "spring", stiffness: 380, damping: 30 }}
       className="industry-rank-row"
       href={href}
+      title={meta}
       {...EXT}
     >
       <span className="industry-rank-number">
@@ -277,7 +278,6 @@ function RankRow({
               "--bar": color,
             } as CSSProperties
           }
-          title={meta}
         >
           {value}
         </motion.span>
@@ -365,7 +365,10 @@ function ModelsPage({
     return list;
   }, [board, metric, scope]);
   const max = Math.max(...models.map((item) => Number(item[metric]) || 0), 1);
-  const supplement = models.find((item) => item.metricDates?.[metric])?.metricDates?.[metric];
+  const supplements = models
+    .map((item) => item.metricDates?.[metric])
+    .filter((day): day is string => !!day)
+    .sort();
   const benchmark =
     industry.benchmarks?.find((item) => item.key === benchmarkKey) ??
     industry.benchmarks?.[0];
@@ -383,14 +386,17 @@ function ModelsPage({
       latency: "首响",
     } as const
   )[metric];
+  const sampleDates = supplements[0] === supplements.at(-1)
+    ? supplements[0]
+    : `最早 ${supplements[0]}`;
   return (
     <div className="industry-grid is-models">
       <section className="industry-card" data-brand="aa">
         <CardHead
           brand="AA"
           title="Artificial Analysis"
-          note={supplement
-            ? `模型能力与成本综合榜 · ${metricLabel}补充数据 ${supplement}`
+          note={supplements.length
+            ? `${metricLabel} · ${supplements.length} 项补充数据 · ${sampleDates}`
             : `模型能力与成本综合榜 · ${updated(board?.updatedAt || root?.updatedAt, dashboard.refreshLabel)}`}
           href={root?.sourceUrl}
           logo={
@@ -460,7 +466,8 @@ function ModelsPage({
                 }
                 ratio={(Number(model[metric]) || 0) / max}
                 color={barColor(model.creator || model.name)}
-                meta={`${model.creator || ""} · ${metricLabel}`}
+                meta={[model.creator, metricLabel, model.metricDates?.[metric] || board?.updatedAt?.slice(0, 10)]
+                  .filter(Boolean).join(" · ")}
               />
             ))}
             {!models.length && (

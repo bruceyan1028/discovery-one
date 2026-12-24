@@ -101,7 +101,8 @@ def test_dashboard_coding_tab_has_scores(settings, monkeypatch):
     filled, unmatched, previous = rows["leaderboard"]["models"]
     assert previous["coding"] == 50.7
     assert filled["coding"] == 0 and filled["speed"] == 32 and filled["latency"] > 0
-    assert filled["metricDates"] == {"latency": "2026-12-23"}
+    assert filled["metricDates"] == {"latency": "2026-12-24"}
+    assert previous["metricDates"]["latency"] == "2026-12-23"
     assert unmatched["latency"] is None and "metricDates" not in unmatched
 
 
@@ -158,3 +159,49 @@ def test_failed_upstream_section_keeps_last_good_snapshot_rows():
     merged = merge_board_snapshot(previous, incoming)
     assert merged["benchmarks"][0]["rows"] == [3]
     assert merged["benchmarks"][1]["rows"] == [2]
+
+
+def test_partial_leaderboard_preserves_only_matching_metrics_and_their_observation_dates():
+    identity = {"id": "v1", "name": "One", "url": "https://example.org/models/one"}
+    old = {
+        "updatedAt": "2026-12-21T06:00:00+08:00",
+        "models": [
+            {**identity, "speed": 22, "coding": 72.3, "latency": 0, "price": 2,
+             "metricDates": {"coding": "2026-12-19"}},
+            {"id": "out", "name": "Dropped", "url": "https://example.org/models/dropped"},
+        ],
+    }
+    new = {
+        "updatedAt": "2026-12-22T08:15:00+08:00",
+        "models": [
+            {**identity, "id": "v2", "coding": None},
+            {**identity, "url": "https://example.org/models/another", "coding": None},
+            {**identity, "intelligence": 80, "speed": 24, "price": 0, "coding": None},
+        ],
+    }
+    result = merge_board_snapshot(old, new)
+    variant, different, model = result["models"]
+    assert [variant, different] == new["models"][:2]
+    assert model == {
+        **identity, "intelligence": 80, "speed": 24, "price": 0, "coding": 72.3, "latency": 0,
+        "metricDates": {"coding": "2026-12-19", "latency": "2026-12-21"},
+    }
+    assert new["models"][-1]["coding"] is None and old["models"][0]["speed"] == 22
+    again = merge_board_snapshot(result, {**new, "updatedAt": "2026-12-23"})
+    assert again["models"] == result["models"]
+    recovered = {**identity, "coding": 74, "speed": 27, "latency": 0.2, "price": 2, "intelligence": 84}
+    assert merge_board_snapshot(again, {"updatedAt": "2026-12-24", "models": [recovered]})["models"] == [
+        recovered
+    ]
+
+
+def test_unverified_model_measurements_are_not_carried_over():
+    row = {"name": "One", "id": "r1", "url": "https://example.org/one"}
+    new = {"updatedAt": "2026-12-22", "models": [row]}
+    for old in [
+        {**row, "price": -1, "speed": float("nan"), "latency": False, "coding": "n/a"},
+        {**row, "id": "", "coding": 99},
+        {**row, "url": "", "coding": 99},
+    ]:
+        assert merge_board_snapshot({"updatedAt": "2026-12-21", "models": [old]}, new) == new
+    assert merge_board_snapshot({"models": [{**row, "coding": 99}]}, new) == new

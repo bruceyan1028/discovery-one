@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import math
 import os
 import urllib.error
 import urllib.request
@@ -124,10 +125,37 @@ def _fill_metrics(model: dict[str, Any]) -> None:
         "speed": record["speed"],
         "latency": record["latency"],
     }
+    captured = record.get("capturedAt", snapshot["capturedAt"])
     for key, value in metrics.items():
-        if model.get(key) is None:
+        previous_date = (model.get("metricDates") or {}).get(key)
+        if model.get(key) is None or (isinstance(previous_date, str) and previous_date < captured):
             model[key] = value
-            model.setdefault("metricDates", {})[key] = snapshot["capturedAt"]
+            model.setdefault("metricDates", {})[key] = captured
+
+
+def _retain_measurements(previous: dict[str, Any], models: list[Any]) -> None:
+    """A new ranking can include scores but no timings. Keep the original date per value."""
+    saved = {
+        row["id"]: row for row in previous.get("models") or []
+        if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] and row.get("url")
+    }
+    for model in models:
+        if not isinstance(model, dict) or not isinstance(model.get("id"), str):
+            continue
+        old = saved.get(model["id"])
+        if not old or old["url"] != model.get("url"):
+            continue
+        dates = old.get("metricDates") or {}
+        for key in ("intelligence", "coding", "price", "speed", "latency"):
+            value = old.get(key)
+            if model.get(key) is not None or type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                continue
+            try:
+                observed = datetime.fromisoformat(dates.get(key) or previous.get("updatedAt")).date()
+            except (TypeError, ValueError, AttributeError):
+                continue
+            model[key] = value
+            model.setdefault("metricDates", {})[key] = observed.isoformat()
 
 
 @lru_cache(maxsize=1)
@@ -204,6 +232,8 @@ def merge_board_snapshot(previous: Any, incoming: Any) -> Any:
         if value is None and isinstance(old.get(key), (dict, list)):
             continue
         result[key] = merge_board_snapshot(old.get(key), value)
+        if key == "models" and isinstance(value, list) and old.get("models"):
+            _retain_measurements(old, result[key])
     return result
 
 
