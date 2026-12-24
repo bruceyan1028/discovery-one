@@ -8,6 +8,7 @@ served as one JSON document (``/api/board``).
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import re
@@ -19,9 +20,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from bs4 import BeautifulSoup, SoupStrainer
+from bs4 import BeautifulSoup, SoupStrainer, Tag
 
 from .board_profiles import translate_public
+from .boards import merge_board_snapshot
 from .config import Settings
 from .util import load_json
 
@@ -32,7 +34,7 @@ HF_BENCHMARKS = (
     ("swe", "SWE-bench Verified", "SWE-bench/SWE-bench_Verified", "解决率 %"),
     ("hle", "Humanity's Last Exam", "cais/hle", "准确率 %"),
 )
-GITHUB_PERIODS = {"daily": "今日", "weekly": "本周", "monthly": "本月"}
+BOARD_PERIODS = {"daily": "今日", "weekly": "本周", "monthly": "本月"}
 FUNDING_INDUSTRIES = {"ai": "AI", "ai-agents": "AI 智能体"}
 
 # AI 产业链标的：算力芯片、云与大模型、光模块、AI 服务器、国产替代。
@@ -210,7 +212,7 @@ def _digits(text: str) -> int:
 
 def fetch_github() -> dict[str, Any]:
     board: dict[str, Any] = {"sourceUrl": "https://github.com/trending", "updatedAt": "", "periods": [], "error": ""}
-    for period, label in GITHUB_PERIODS.items():
+    for period, label in BOARD_PERIODS.items():
         section: dict[str, Any] = {"key": period, "name": label, "metric": f"{label}新增 Stars", "rows": [], "error": ""}
         try:
             html = _get(board["sourceUrl"], params={"since": period}, headers={"User-Agent": "Mozilla/5.0"})
@@ -240,14 +242,19 @@ def _hf_intro(kind: str, item: dict[str, Any]) -> dict[str, str]:
     if kind == "spaces":
         card = item.get("cardData")
         if isinstance(card, dict) and isinstance(card.get("short_description"), str):
-            return {"description": card["short_description"][:300]}
+            if summary := card["short_description"].strip():
+                return {"description": summary[:300]}
     if kind == "models" and item.get("pipeline_tag"):
         task = str(item["pipeline_tag"])[:100]
         return {"task": task, "description": f"A model for {task.replace('-', ' ')}."}
     if kind == "datasets":
-        tags = [tag for tag in item.get("tags") or [] if isinstance(tag, str)]
+        values = item.get("tags")
+        tags = [tag for tag in values if isinstance(tag, str)] if isinstance(values, list) else []
         types = [t.split(":", 1)[1] for t in tags if t.startswith("modality:")][:4]
         formats = [t.split(":", 1)[1] for t in tags if t.startswith("format:")][:3]
+        tasks = [t.split(":", 1)[1].replace("-", " ") for t in tags if t.startswith("task_categories:")][:2]
+        if tasks:
+            return {"task": ", ".join(tasks), "description": f"A dataset for {' and '.join(tasks)}."}
         if types or formats:
             label = ", ".join(types) or "Hugging Face"
             fmt = " in " + ", ".join(formats) + " format" if formats else ""
@@ -255,62 +262,99 @@ def _hf_intro(kind: str, item: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
+def _hf_candidates(kind: str, order: str) -> list[dict[str, Any]]:
+    data = _get_json(
+        f"https://huggingface.co/api/{kind}",
+        params={"sort": order, "direction": "-1", "limit": 1000, "expand[]": _hf_fields(kind)},
+    )
+    if not isinstance(data, list):
+        raise ValueError("HF API 未返回列表")
+    return [item for item in data if isinstance(item, dict)]
+
+
+def _hf_periods(kind: str, now: datetime) -> list[dict[str, Any]]:
+    # A busy Hub can create the entire newest page in minutes. A month cannot be
+    # reconstructed from that page alone. Keep each window's last good data if
+    # its source failed, even when a sibling window can advance.
+    candidates = {}
+    available = set()
+    prefix = "" if kind == "models" else f"/{kind}"
+    for order in ("trendingScore", "createdAt"):
+        try:
+            items = _hf_candidates(kind, order)
+        except (OSError, http.client.HTTPException, ValueError, TypeError):
+            continue
+        for item in items:
+            repo = item.get("id")
+            if not isinstance(repo, str) or not re.fullmatch(r"[\w.-]+(?:/[\w.-]+)?", repo):
+                continue
+            try:
+                created = datetime.fromisoformat(str(item.get("createdAt")).replace("Z", "+00:00"))
+                age = now - created
+            except (ValueError, TypeError):
+                continue
+            if not timedelta(0) <= age <= timedelta(days=30):
+                continue
+            intro = _hf_intro(kind, item)
+            if not intro:
+                continue  # Empty repositories have no public task or description yet.
+            available.add(order)
+            row = {
+                **intro,
+                "repo": repo,
+                "name": repo.split("/")[-1],
+                "owner": str(item.get("author") or repo.split("/")[0]),
+                "url": f"https://huggingface.co{prefix}/{repo}",
+                "createdAt": created.date().isoformat(),
+            }
+            for field, source in (("likes", "likes"), ("downloads", "downloads"), ("trending", "trendingScore")):
+                value = item.get(source)
+                row[field] = value if isinstance(value, (int, float)) and math.isfinite(value) else None
+            candidates[repo] = (created, row)
+    # Use task metadata to break ties between dataset uploads with identical engagement.
+    def rank(pair: tuple[datetime, dict[str, Any]]) -> tuple:
+        created, row = pair
+        return row["trending"] or 0, row["likes"] or 0, bool(row.get("task")), created
+
+    ranked = sorted(candidates.values(), key=rank, reverse=True)
+    periods = []
+    for days, key in ((1, "daily"), (7, "weekly"), (30, "monthly")):
+        if ("createdAt" if days == 1 else "trendingScore") not in available:
+            continue
+        rows = []
+        cutoff = now - timedelta(days=days)
+        for created, row in ranked:
+            if created >= cutoff:
+                rows.append(row.copy())
+            if len(rows) == 10:
+                break
+        if rows:
+            periods.append({"key": key, "name": BOARD_PERIODS[key], "items": rows})
+    return periods
+
+
 def fetch_hf_new() -> dict[str, Any]:
-    """New releases by creation window; a separate measure from community trending."""
+    """Rank releases in each creation window. Community trending is a separate feed."""
     board: dict[str, Any] = {
         "sourceUrl": "https://huggingface.co/models?sort=createdAt",
         "updatedAt": "",
         "periods": [],
         "error": "",
     }
-    kinds = (("models", "Models", "models"), ("spaces", "Spaces", "spaces"), ("datasets", "Datasets", "datasets"))
     now = datetime.now(timezone.utc)
-    for kind, label, path in kinds:
-        section: dict[str, Any] = {"key": kind, "label": label, "periods": [], "error": ""}
+    for kind in ("models", "spaces", "datasets"):
+        section: dict[str, Any] = {"key": kind, "label": kind.title(), "periods": [], "error": ""}
         try:
-            data = _get_json(
-                f"https://huggingface.co/api/{path}",
-                params={"sort": "createdAt", "direction": "-1", "limit": 100, "expand[]": _hf_fields(kind)},
-            )
-            if not isinstance(data, list):
-                raise ValueError("HF API 未返回列表")
-            for days, key, name in ((1, "daily", "今日"), (7, "weekly", "本周"), (30, "monthly", "本月")):
-                cutoff = now - timedelta(days=days)
-                rows = []
-                for item in data:
-                    created = str(item.get("createdAt") or "")
-                    try:
-                        stamp = datetime.fromisoformat(created.replace("Z", "+00:00"))
-                    except ValueError:
-                        continue
-                    if stamp < cutoff:
-                        continue
-                    repo = str(item.get("id") or "")
-                    if not repo:
-                        continue
-                    owner = str(item.get("author") or repo.split("/")[0])
-                    prefix = "" if kind == "models" else f"/{path}"
-                    rows.append(
-                        {
-                            **_hf_intro(kind, item),
-                            "repo": repo,
-                            "name": repo.split("/")[-1],
-                            "owner": owner,
-                            "url": f"https://huggingface.co{prefix}/{repo}",
-                            "likes": item.get("likes"),
-                            "downloads": item.get("downloads"),
-                            "createdAt": created[:10],
-                            "trending": item.get("trendingScore"),
-                        }
-                    )
-                rows.sort(key=lambda row: (row["trending"] or 0, row["likes"] or 0), reverse=True)
-                section["periods"].append({"key": key, "name": name, "items": rows[:10]})
+            section["periods"] = _hf_periods(kind, now)
             translate_public(kind, (r for p in section["periods"] for r in p["items"]))
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, TypeError) as exc:
+        except (OSError, http.client.HTTPException, ValueError, TypeError, AttributeError) as exc:
             section["error"] = str(exc)
         board["periods"].append(section)
-    if any(period["items"] for section in board["periods"] for period in section["periods"]):
+    if any(section["periods"] for section in board["periods"]):
         board["updatedAt"] = now_iso()
+        for section in board["periods"]:
+            for period in section["periods"]:
+                period["updatedAt"] = board["updatedAt"]
     else:
         board["error"] = "HF 新发布项目不可用"
     return board
@@ -408,6 +452,31 @@ def parse_funding_roundup(html: str) -> list[dict[str, Any]]:
     return sorted(events.values(), key=lambda item: item["date"], reverse=True)
 
 
+def funding_history(current: dict[str, Any], fresh: dict[str, Any]) -> dict[str, Any]:
+    """A short public roundup can extend but must not replace the full history."""
+
+    def identity(row: dict[str, Any]) -> tuple[str, str]:
+        return (row.get("profileUrl") or row.get("company") or "").rstrip("/"), row.get("date", "")
+
+    saved = {identity(row): row for row in current.get("items", [])}
+    more = {identity(row): row for row in fresh.get("items", []) if row.get("date") and row.get("url")}
+    if not more.keys() - saved.keys():
+        return current
+    items = sorted({**more, **saved}.values(), key=lambda item: item["date"], reverse=True)
+    return {**current, **fresh, "items": items[:1500]}
+
+
+def _funding_day(item: Tag) -> str:
+    """Read the reporting date from the heading for this group of announcements."""
+    title = item.parent.find_previous_sibling()
+    if title is not None and title.name == "h2":
+        try:
+            return datetime.strptime(title.get_text(" ", strip=True), "%b %d, %Y").date().isoformat()
+        except ValueError:
+            pass
+    return ""
+
+
 def fetch_funding(limit: int = 12) -> dict[str, Any]:
     """Recent Funding's publicly visible AI rounds (the API-key stream is opt-in)."""
     board: dict[str, Any] = {
@@ -418,10 +487,11 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
         "error": "",
     }
     try:
-        html = _get("https://recentfunding.com/", headers={"User-Agent": "Discovery-One/1.0"}).decode(
-            "utf-8", errors="replace"
-        )
-        soup = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer("ol"))
+        try:
+            html = _get("https://recentfunding.com/").decode("utf-8", errors="replace")
+        except (OSError, http.client.HTTPException, ValueError):
+            html = ""  # The dated public tables can still be available.
+        soup = BeautifulSoup(html, "html.parser", parse_only=SoupStrainer(["h2", "ol"]))
         del html
         rows = []
         for item in soup.select("ol.ssr-rows li"):
@@ -430,18 +500,28 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             if not company or not amount or not amount["href"].startswith("https://"):
                 continue
             name = company.get_text(" ", strip=True)
-            if not re.search(r"\bAI\b|robot|chip|semiconductor|intelligence|model", name, re.I):
+            if not re.fullmatch(r"/companies/[a-zA-Z0-9_-]+/?", company["href"]):
+                continue
+            # A company name alone misses announcements like "X raises ... for AI agents".
+            headline = urllib.parse.unquote(urllib.parse.urlsplit(amount["href"]).path).replace("_", " ")
+            named = re.search(r"\bAI\b|robot|\bchips?\b|semiconductor|intelligence", name, re.I)
+            if not named and not re.search(r"\b(ai|robots?|robotics|semiconductors?)\b", headline, re.I):
                 continue
             detail_url = "https://recentfunding.com" + company["href"]
-            date, logo, description = "", "", ""
+            date, logo, description = _funding_day(item), "", ""
+            sector = ""
             page = None
             try:
                 page = BeautifulSoup(
                     _get(detail_url, headers={"User-Agent": "Discovery-One/1.0"}).decode("utf-8", "replace"),
-                    "html.parser", parse_only=SoupStrainer(["time", "script"]),
+                    "html.parser", parse_only=SoupStrainer(["time", "script", "a"]),
                 )
+                primary = page.select_one('a.tag[href^="/categories/"]')
+                if primary:
+                    sector = primary["href"].strip("/").split("/")[-1]
                 date_tag = page.select_one("time[datetime]")
-                date = date_tag["datetime"][:10] if date_tag else ""
+                if not date and date_tag:
+                    date = datetime.fromisoformat(date_tag["datetime"][:10]).date().isoformat()
                 for tag in page.select('script[type="application/ld+json"]'):
                     text = tag.string or ""
                     if "Organization" in text:
@@ -451,11 +531,17 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                         logo = str(info.get("logo") or "")
                         description = str(info.get("description") or "")[:360]
                         break
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            except (OSError, http.client.HTTPException, ValueError):
                 pass
             finally:
                 if page is not None:
                     page.clear(decompose=True)
+            # Headlines alone can link to a homonymous, unrelated company's profile.
+            supports_ai = sector.startswith("ai-") or sector.endswith("-ai") or sector in {"ai", "robotics"}
+            if not date or not (
+                named or supports_ai or re.search(r"\bAI\b|artificial intelligence", description, re.I)
+            ):
+                continue
             stage = item.select_one(".ssr-st")
             source = item.select_one(".ssr-src")
             rows.append(
@@ -463,6 +549,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                     "company": name,
                     "date": date,
                     "eventType": "融资",
+                    "industry": "AI 智能体" if sector == "ai-agents" else "AI",
                     "status": "已宣布",
                     "round": stage.get_text(" ", strip=True) if stage else "",
                     "amountDisplay": amount.get_text(" ", strip=True),
@@ -486,7 +573,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
         board["updatedAt"] = now_iso() if rows else ""
         if not rows:
             board["error"] = "公开页面暂无 AI 融资样本"
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (OSError, http.client.HTTPException, ValueError) as exc:
         board["error"] = str(exc)
     return board
 
@@ -605,9 +692,10 @@ def keep_last_good(payload: dict[str, Any], old: dict[str, Any] | None) -> dict[
     merged["github"] = current_github
     if not (payload.get("hfTrending") or {}).get("rows") and (old.get("hfTrending") or {}).get("rows"):
         merged["hfTrending"] = old["hfTrending"]
-    if not any(p.get("items") for s in (payload.get("hfNew") or {}).get("periods") or [] for p in s.get("periods") or []):
-        if old.get("hfNew"):
-            merged["hfNew"] = old["hfNew"]
+    if old.get("hfNew"):
+        merged["hfNew"] = merge_board_snapshot(old["hfNew"], payload.get("hfNew") or {})
+    if old.get("funding"):
+        merged["funding"] = funding_history(old["funding"], payload.get("funding") or {})
     merged["market"] = {
         **(payload.get("market") or {}),
         "series": {**(old.get("market") or {}).get("series", {}), **(payload.get("market") or {}).get("series", {})},

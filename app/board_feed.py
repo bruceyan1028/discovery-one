@@ -6,11 +6,12 @@ import hashlib
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock, Thread
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -32,6 +33,7 @@ from .json_codec import from_json, to_json
 
 log = logging.getLogger(__name__)
 CACHE_SECONDS = 30
+REFRESH_CHECK_SECONDS = 60
 PUBLIC_KEYS = {
     "dashboard": ("leaderboard", "hfTrending"),
     "industry": ("benchmarks", "github", "hfNew", "funding"),
@@ -334,6 +336,37 @@ class BoardFeed:
         self.public_until: dict[str, float] = {}
         self.product_images: dict[str, str] = {}
         self.hardware = HardwareMarket(settings.data_dir)
+
+    @contextmanager
+    def running(self, enabled: bool) -> Iterator[None]:
+        """Keep the collector-backed rankings current even when no browser is open."""
+        with self.hardware.running(enabled):
+            if not enabled:
+                yield
+                return
+            stop = Event()
+
+            def maintain() -> None:
+                # Let startup and the hardware fetch settle first. The same per-board
+                # cooldown covers background checks and refreshes triggered by a view.
+                while not stop.wait(REFRESH_CHECK_SECONDS):
+                    for kind in ("dashboard", "industry"):
+                        if stop.is_set():
+                            return
+                        try:
+                            if self.needs_refresh(kind):
+                                self.read(kind)  # Start from the most recent collector snapshot.
+                                self.refresh(kind)
+                        except Exception as exc:
+                            log.warning("Board check failed for %s (%s)", kind, type(exc).__name__)
+
+            thread = Thread(target=maintain, name="board-refresh", daemon=True)
+            thread.start()
+            try:
+                yield
+            finally:
+                stop.set()
+                thread.join(timeout=0.2)
 
     def _base(self, kind: str) -> dict[str, Any]:
         if kind in self.last:

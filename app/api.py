@@ -128,8 +128,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        # The collector-backed workbench must discover devices even with no browser open.
-        with boards.hardware.running(settings.board_enabled and bool(os.getenv("MYSQL_HOST"))):
+        with boards.running(settings.board_enabled and bool(os.getenv("MYSQL_HOST"))):
             yield
 
     app = FastAPI(

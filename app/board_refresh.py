@@ -6,10 +6,12 @@ last complete view while independent lists are being checked in the background.
 
 from __future__ import annotations
 
+import http.client
 import json
+import logging
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
@@ -17,6 +19,7 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup, SoupStrainer
 
 from . import databoard
+from .databoard import funding_history
 
 Board = dict[str, Any]
 MODEL_SOURCE = "https://artificialanalysis.ai/leaderboards/models"
@@ -137,20 +140,6 @@ def _due(group: Board, seconds: int) -> bool:
         return True
 
 
-def funding_history(current: Board, fresh: Board) -> Board:
-    """A short public roundup can extend but must not replace the full history."""
-
-    def identity(row: Board) -> tuple[str, str]:
-        return (row.get("profileUrl") or row.get("company") or "").rstrip("/"), row.get("date", "")
-
-    saved = {identity(row): row for row in current.get("items", [])}
-    more = {identity(row): row for row in fresh.get("items", []) if row.get("date") and row.get("url")}
-    if not more.keys() - saved.keys():
-        return current
-    items = sorted({**more, **saved}.values(), key=lambda item: item["date"], reverse=True)
-    return {**current, **fresh, "items": items[:1500]}
-
-
 def benchmark_rows(previous: list[Board], fresh: Board) -> Board:
     # The fast leaderboard request does not return parameter counts. Reuse only
     # matching model IDs instead of requesting metadata for 200 models per poll.
@@ -166,41 +155,57 @@ def benchmark_rows(previous: list[Board], fresh: Board) -> Board:
     return fresh
 
 
+def _fetch(fetch: Callable[..., Board], *args: Any) -> Board:
+    """A malformed response or dropped connection must not abort unrelated sources."""
+    try:
+        return fetch(*args)
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
+        logging.getLogger(__name__).warning(
+            "Board source %s failed (%s)", getattr(fetch, "__name__", "unknown"), type(exc).__name__
+        )
+        return {}
+
+
 def updates(kind: str, previous: Board) -> Iterator[Board]:
     if kind == "dashboard":
         if _due(previous.get("leaderboard", {}), 3600):
-            if leaderboard := fetch_leaderboard():
+            if leaderboard := _fetch(fetch_leaderboard):
                 yield {"leaderboard": leaderboard}
-        if _due(previous.get("hfTrending", {}), 3600):
-            avatars = {
-                item["owner"].lower(): item["avatarUrl"]
-                for section in previous.get("hfTrending", {}).get("sections", [])
-                for item in section.get("items", [])
-                if item.get("avatarUrl") and item.get("owner")
-            }
-            for key in ("models", "spaces", "datasets"):
-                group = databoard.fetch_hf_trending(5, key)
-                if group.get("rows"):
-                    for item in group["rows"]:
-                        if url := avatars.get(item["owner"].lower()):
-                            item["avatarUrl"] = url
-                    section = {"key": key, "label": key.title(), "items": group["rows"]}
-                    yield {"hfTrending": {"updatedAt": group["updatedAt"], "sections": [section]}}
+        trending = previous.get("hfTrending", {})
+        sections = {s["key"]: s for s in trending.get("sections", [])}
+        avatars = {
+            item["owner"].lower(): item["avatarUrl"]
+            for section in sections.values()
+            for item in section.get("items", [])
+            if item.get("avatarUrl") and item.get("owner")
+        }
+        for key in ("models", "spaces", "datasets"):
+            section = sections.get(key, {})
+            if section and not _due(section if section.get("updatedAt") else trending, 3600):
+                continue
+            group = _fetch(databoard.fetch_hf_trending, 5, key)
+            if group.get("rows"):
+                for item in group["rows"]:
+                    if url := avatars.get(str(item.get("owner", "")).lower()):
+                        item["avatarUrl"] = url
+                section = {"key": key, "label": key.title(), "items": group["rows"]}
+                yield {"hfTrending": {"updatedAt": group["updatedAt"], "sections": [section]}}
         return
     if kind != "industry":
         return
-    github = previous.get("github", {})
-    if _due(github, 900):
-        yield {"github": databoard.fetch_github()}
+    if _due(previous.get("github", {}), 900):
+        yield {"github": _fetch(databoard.fetch_github)}
+    funding = previous.get("funding", {})
+    if _due(funding, 3600):
+        latest = funding_history(funding, _fetch(databoard.fetch_funding, 80))
+        if latest is not funding:
+            yield {"funding": latest}
     if _due(previous.get("hfNew", {}), 900):
-        yield {"hfNew": databoard.fetch_hf_new()}
+        yield {"hfNew": _fetch(databoard.fetch_hf_new)}
     benchmarks = previous.get("benchmarks", [])
     for spec in databoard.HF_BENCHMARKS:
         old = next((b for b in benchmarks if b["key"] == spec[0]), {})
         if _due(old, 3600):
-            yield {"benchmarks": [benchmark_rows(benchmarks, databoard.fetch_benchmark(*spec))]}
-    funding = previous.get("funding", {})
-    if _due(funding, 3600):
-        latest = funding_history(funding, databoard.fetch_funding(80))
-        if latest is not funding:
-            yield {"funding": latest}
+            fresh = _fetch(databoard.fetch_benchmark, *spec)
+            if fresh.get("rows"):
+                yield {"benchmarks": [benchmark_rows(benchmarks, fresh)]}
