@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from typing import TYPE_CHECKING, Any
+from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
@@ -33,8 +34,9 @@ GREEN_FEED = GREEN + "/portals/search?category_id=55"
 PH_FEEDS = ("hardware", "wearables", "robots")
 DIGITAL_FEEDS = ("", "geek", "elec", "camera", "audio", "smartwatch")
 CHINA_FEEDS = (
-    "智能眼镜", "AI眼镜", "AI耳机", "智能戒指", "AI硬件", "智能穿戴", "陪伴机器人", "AI玩具",
-    "扫地机器人", "运动相机", "无人机", "大疆", "机器狗", "智能手表", "智能硬件", "迷你主机",
+    "眼镜", "智能眼镜", "AI眼镜", "AI耳机", "智能戒指", "AI硬件", "智能穿戴", "陪伴机器人", "AI玩具",
+    "机器人", "人形机器人", "具身智能", "扫地机器人", "运动相机",
+    "无人机", "大疆", "机器狗", "智能手表", "智能硬件", "迷你主机",
 )
 PROVIDERS = {"ph": "Product Hunt", "it": "IT之家", "gf": "GREEN FUNDING"}
 IMAGES = {
@@ -220,7 +222,9 @@ _RELEASE = re.compile(r"发布|推出|开售|上架|预售|开卖|上市|发售|
 _SKIP = re.compile(
     r"曝光|爆料|消息称|将于|将推|将发|即将|预计|推迟|延期|预告|有望|内测|招募|升级包|发布会|发布计划|定档|预热"
     r"|\d+\s*月\s*\d+\s*日(正式)?发布|新版|更新|固件|降价|促销|大促|优惠|补贴|历史低价|新低|增距镜|套装|配件|配色|联名款|发售日期"
-    r"|典藏版|纪念版|限定版|功率放大器|发布.{0,20}框架|推出.{0,20}版本|将上架|将开售|即将亮相|渲染|谍照|传闻|专利|概念机|原型|融资|收购|量产计划|获得认证|适配|榜单|芯片|开源框架|模型|系统发布"
+    r"|典藏版|纪念版|限定版|功率放大器|(?:发布|推出).{0,48}(?:框架|指引|白皮书|指导意见|行业规范|行业标准)"
+    r"|(?:国标|行业标准|指南)(?:正式)?发布|发布[^，。：]{1,40}技术(?:[，。：]|$)"
+    r"|推出.{0,20}版本|将上架|将开售|即将亮相|渲染|谍照|传闻|专利|概念机|原型|融资|收购|量产计划|获得认证|适配|榜单|芯片|开源框架|模型|系统发布"
     r"|技术发布|推出.{0,26}功能|软件|插件|开发包|SDK|[军战警]|武器|枪|医用|手术|工业", re.I
 )
 
@@ -248,7 +252,10 @@ def _reports(page: bytes, now: datetime) -> dict[str, Row]:
             # Price prefixes and leading marketing phrases are not device names.
             first = re.split("[，。：！]", headline)[0]
             first = re.sub(r"^[\d,.]+\s*元(?:起)?\s*", "", first)
-            name = _text(_RELEASE.sub(" ", re.sub("正式|全新|新款|今日", "", first)), 70)
+            name = _text(_RELEASE.sub(" ", re.sub("正式|全新|最新款|新款|今日", "", first)), 70)
+            # Headlines may lead with height or weight and put the actual model in quotes.
+            if model := re.search(r"机器人[“「]([^”」]{2,40})[”」]", headline):
+                name = model[1]
             if len(name) < 3:
                 continue
             news_id = "".join(m.groups())
@@ -269,15 +276,29 @@ def _known_gallery(row: Row, previous: dict[str, Row] | None) -> bool:
                 and saved.get("url") == row["url"] and saved.get("image") == row.get("image"))
 
 
+def _topic_urls(tag: str) -> tuple[str, ...]:
+    # Some edge caches only serve the lower-case percent escapes from the
+    # canonical link, or the slashless slug. Keep literal "AI" unchanged.
+    slug = quote(tag)
+    canonical = re.sub(r"%[0-9A-F]{2}", lambda m: m[0].lower(), slug)
+    base = "https://www.ithome.com/tags/"
+    return base + slug + "/", base + canonical + "/", base + slug
+
+
 def ithome(get: Fetch, now: datetime, previous: dict[str, Row] | None = None) -> list[Row]:
-    pages = [f"https://digi.ithome.com/{section}" for section in DIGITAL_FEEDS]
-    pages.extend(f"https://www.ithome.com/tags/{quote(tag)}/" for tag in CHINA_FEEDS)
+    pages: list[tuple[str, ...]] = [(f"https://digi.ithome.com/{section}",) for section in DIGITAL_FEEDS]
+    pages.extend(_topic_urls(tag) for tag in CHINA_FEEDS)
     items: dict[str, Row] = {}
-    for url in pages:
-        try:
-            items.update(_reports(get(url), now))
-        except NETWORK_ERRORS:
-            continue
+    for urls in pages:
+        for url in urls:
+            try:
+                items.update(_reports(get(url), now))
+            except HTTPError as exc:
+                if exc.code == 404:
+                    continue
+            except NETWORK_ERRORS:
+                pass
+            break
     if not items:
         raise ValueError("no current device reports")
     rows = sorted(items.items(), key=lambda pair: pair[1]["publishedAt"], reverse=True)[:24]

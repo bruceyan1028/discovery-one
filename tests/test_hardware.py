@@ -5,6 +5,7 @@ import hashlib
 import json
 from datetime import datetime, timedelta
 from threading import Event
+from urllib.error import HTTPError
 
 import pytest
 from fastapi.testclient import TestClient
@@ -122,6 +123,37 @@ def test_china_reports_filter_sales_rumors_and_generic_hardware():
 
     fetched = sources.ithome(get, NOW)
     assert len(fetched) == 3 and all(r["gallery"] == [PHOTO] and r["comments"] == 0 for r in fetched)
+
+
+def test_robot_topics_find_devices_without_counting_software_or_guidelines():
+    titles = [
+        "北京人形发布最新款轮式人形机器人天轶 3.0，平均无故障工作时间达千小时级",
+        "身高 2.05 米，全球最高全尺寸双足人形机器人“鸿鹄贰号”发布",
+        "优必选发布 Thinker-RSI 人形机器人自进化框架",
+        "我国发布伦理指引规范智能机器人研发",
+        "机器人将有数字身份，《机器人产品标识码》国标正式发布",
+        "机器人也会转笔：银河通用发布 RoboPSer 技术，宣称攻克世界级难题",
+    ]
+    doc = "".join(_report(title, i) for i, title in enumerate(titles)).encode()
+    visited = set()
+
+    def get(url):
+        visited.add(url)
+        if url in {sources._topic_urls("人形机器人")[1], sources._topic_urls("具身智能")[0]}:
+            return doc
+        if url == sources._topic_urls("眼镜")[0]:
+            raise HTTPError(url, 429, "rate limited", {}, None)
+        raise HTTPError(url, 404, "not found", {}, None)
+
+    devices = sources.ithome(get, NOW)
+    assert sorted(row["name"] for row in devices) == ["北京人形 轮式人形机器人天轶 3.0", "鸿鹄贰号"]
+    assert "https://www.ithome.com/tags/%e5%a4%a7%e7%96%86/" in visited
+    assert "https://www.ithome.com/tags/%E6%99%BA%E8%83%BD%E7%A1%AC%E4%BB%B6" in visited
+    assert {sources._topic_urls(tag)[0] for tag in ("人形机器人", "具身智能", "眼镜")} <= visited
+    assert sources._topic_urls("人形机器人")[1] in visited
+    assert sources._topic_urls("人形机器人")[2] not in visited
+    assert sources._topic_urls("具身智能")[1] not in visited
+    assert sources._topic_urls("眼镜")[1] not in visited
 
 
 def _campaign(stats="1,045 人 8 日"):

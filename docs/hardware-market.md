@@ -7,7 +7,7 @@
 | 来源 | 纳入条件 | 互动依据 |
 | --- | --- | --- |
 | [Product Hunt](https://www.producthunt.com/feed?category=hardware) | 从 Hardware、Wearables、Robots 三个 Atom 频道发现候选设备。用 [Hunted.Space](https://hunted.space/) 的发布 ID、名称、专题和 featuredAt 交叉核验 | 对应发布的票数与评论数 |
-| [IT之家](https://digi.ithome.com/) | 数码频道、细分栏目和硬件主题标签中的实际发布、上市、预售报道。筛去爆料、预告、固件升级和价格促销 | 报道的公开评论数 |
+| [IT之家](https://digi.ithome.com/) | 数码频道、细分栏目及眼镜、人形机器人、具身智能等主题中的实际发布、上市、预售报道。筛去爆料、预告、固件升级、软件框架、行业指引和价格促销 | 报道的公开评论数 |
 | [GREEN FUNDING](https://greenfunding.jp/portals/search?category_id=55) | 有可确认剩余时间的 AI 硬件众筹。仅当发起方有明确的当日启动公告时，才记录启动日期 | 支持人数。详情中的日元金额为累计筹资额 |
 
 这里统计的是上述渠道的公开互动，不能用于估算全市场销量。平台上线日、报道日和众筹启动日可能不同，均在详情中标明。海外来源使用发布地的日期。页面按带时区的时间戳排序。
