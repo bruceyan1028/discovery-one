@@ -387,6 +387,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
 
+    @app.get("/api/ai/models/{agent}", dependencies=[Depends(require_admin)])
+    def local_models(agent: str, request: Request, response: Response):
+        if agent not in ("codex", "claude") or not local_agents.direct(request):
+            raise HTTPException(status_code=403, detail="仅允许本机同源直连")
+        binary = local_agents.enabled(request).get(agent)
+        if not binary:
+            raise HTTPException(status_code=503, detail="请先启用本机助手")
+        response.headers["Cache-Control"] = "no-store"
+        return local_agents.discover(agent, binary)
+
     @app.post("/api/ai/agent-stream", dependencies=[Depends(require_admin)])
     def agent_stream(body: local_agents.AgentRequest, request: Request) -> StreamingResponse:
         if not local_agents.direct(request):
@@ -394,6 +404,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         binary = local_agents.enabled(request).get(body.agent)
         if not binary:
             raise HTTPException(status_code=503, detail="此助手未启用，或本机缺少受支持的 CLI 和隔离环境")
+        if body.model or body.effort:
+            choices = local_agents.discover(body.agent, binary)["models"]
+            choice = next((row for row in choices if row["id"] == body.model), None)
+            if not choice or (body.effort and body.effort not in choice["efforts"]):
+                raise HTTPException(status_code=400, detail="请重新选择模型和推理强度")
         return StreamingResponse(
             local_agents.sse(db, settings, body, binary),
             media_type="text/event-stream",

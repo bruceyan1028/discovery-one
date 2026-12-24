@@ -10,6 +10,7 @@ from typing import Literal
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,7 +35,7 @@ class BridgeRequest(agents.AgentRequest):
 
 def approve(agent, origin):
     name = {"codex": "Codex", "claude": "Claude Code"}[agent]
-    message = f"允许 {origin} 使用本机 {name} 进行 30 分钟只读问答？将发送一次 OK 测试并使用账号额度。"
+    message = f"允许 {origin} 使用本机 {name} 进行 30 分钟只读问答？将向页面提供模型列表和推理档位，并发送一次 OK 测试。问答和附件使用对应账号额度。"
     if agent == "claude" and os.getenv("DISCOVERY_CLAUDE_USER_SETTINGS") == "1":
         message += " Claude 将使用你的用户配置。"
     script = f'display dialog "{message}" with title "Discovery One" buttons {{"取消", "允许连接"}} default button 1 cancel button 1 giving up after 60'
@@ -46,6 +47,10 @@ def create_bridge():
     app = FastAPI(openapi_url=None)
     sessions = {}
     pairing = Lock()
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid(request, exc):
+        return Response(status_code=422)
 
     @app.middleware("http")
     async def authorize(request: Request, call_next):
@@ -64,6 +69,9 @@ def create_bridge():
         elif request.method != "POST" or headers.get("content-type") != "application/json":
             response = Response(status_code=403)
         else:
+            size = headers.get("content-length", "0")
+            if not size.isdecimal() or len(size) > 9 or int(size) > 9 * 1024 * 1024 or "transfer-encoding" in headers:
+                return Response(status_code=413)
             response = await call_next(request)
         response.headers["Access-Control-Allow-Origin"] = headers["origin"]
         response.headers["Cache-Control"] = "no-store"
@@ -81,8 +89,9 @@ def create_bridge():
             if not approve(provider, origin):
                 raise HTTPException(403, "已取消本机授权")
             token = secrets.token_urlsafe(32)
-            sessions[origin, provider] = (token, binary, time.monotonic() + 1800)
-            return {"token": token}
+            catalog = agents.discover(provider, binary)
+            sessions[origin, provider] = (token, binary, time.monotonic() + 1800, catalog)
+            return {"token": token, "protocol": 2, **catalog}
         finally:
             pairing.release()
 
@@ -99,7 +108,12 @@ def create_bridge():
             sessions.pop(key, None)
             return Response(status_code=204)
         if action == "verify":
-            body = BridgeRequest(agent=provider, question="只回复 OK")
+            body = BridgeRequest(agent=provider, question="只回复 OK", model=session[3]["default"],
+                                 effort=session[3]["effort"])
+        elif body.model or body.effort:
+            selected = next((m for m in session[3]["models"] if m["id"] == body.model), None)
+            if not selected or (body.effort and body.effort not in selected["efforts"]):
+                raise HTTPException(400, "请重新选择本机模型和推理强度")
         signals = [item.model_dump() for item in body.signals]
         turn = agents.AgentRequest(**body.model_dump(exclude={"signals"}))
         return StreamingResponse(agents.sse(None, None, turn, session[1], signals=signals),

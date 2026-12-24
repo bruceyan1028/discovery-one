@@ -13,6 +13,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from . import agent_trace, chat_flow, mcp_server, query
+from .attachments import Upload, unpack
 from .research_harness import HarnessError, ResearchRun, resolve_scope
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,7 @@ class AskRequest(BaseModel):
     mode: Literal["chat", "research"] = "chat"
     engine: Literal["native", "langgraph"] = "langgraph"
     question: Question
+    files: list[Upload] = Field(default_factory=list, max_length=5)
     mentions: list[SignalId] = Field(default_factory=list, max_length=3)
     quote: str = Field(default="", max_length=4000)
     history: list[Turn] = Field(default_factory=list, max_length=12)
@@ -66,6 +68,8 @@ class _NoRedirect(HTTPRedirectHandler):
 def _completion(config, messages, limit, tools=None, *, step):
     model = config["model"].split(",")[0].strip()
     body = {"model": model, "messages": messages, "max_tokens": limit, "stream": True}
+    if config["base_url"] == "https://api.openai.com/v1" and model.startswith(("o1","o3","o4","gpt-5")):
+        body["max_completion_tokens"] = body.pop("max_tokens")
     if step.id and agent_trace.include_usage():
         body["stream_options"] = {"include_usage": True}
     if tools:
@@ -80,7 +84,7 @@ def _completion(config, messages, limit, tools=None, *, step):
     calls = {}
     finished = False
     size = 0
-    with build_opener(_NoRedirect).open(request, timeout=90) as response:
+    with (config.get("open") or build_opener(_NoRedirect).open)(request, timeout=90) as response:
         while line := response.readline(256 * 1024):
             size += len(line)
             if size > 4 * 1024 * 1024:
@@ -183,10 +187,20 @@ def _mentions(db, settings, mentions, context_step):
 def _chat_context(db, settings, body, history, context_step):
     context = _mentions(db, settings, body.mentions, context_step)
     prompt = {"question": body.question, "quote": body.quote, "signals": context}
+    try:
+        docs, images = unpack(body.files)
+    except ValueError as exc:
+        raise HarnessError(str(exc)) from None
+    if docs:
+        prompt["documents"] = docs
+    content = json.dumps(prompt, ensure_ascii=False)
+    if images:
+        content = [{"type": "text", "text": content}] + [
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}} for mime, data in images]
     messages = [
         {"role": "system", "content": SYSTEM},
         *history,
-        {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
+        {"role": "user", "content": content},
     ]
     tools = [
         {
@@ -286,7 +300,7 @@ def ask_stream(db, settings, config, body: AskRequest, *, tracing=True):
     ) as run:
         with run.span("research.scope") as step:
             sources = body.history[-1].sources if body.history else {}
-            scope = resolve_scope(body.question, sources, body.mode)
+            scope = None if body.files else resolve_scope(body.question, sources, body.mode)
             step.record(research=scope is not None, exclusive=bool(scope and scope.exclusive))
         with run.span("context") as step:
             history = []

@@ -6,6 +6,7 @@ export type Responder = "workspace" | "local" | LocalAgent;
 export type Item = { signal_id: string; title: string };
 export type Health = {
   workbench?: boolean;
+  model_unavailable?: boolean;
   login_required?: boolean;
   pairing?: boolean;
   harness_enabled?: boolean;

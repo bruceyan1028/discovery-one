@@ -1,3 +1,4 @@
+import type { Upload, ModelChoice } from "./uploads";
 import { agentRequest, type LocalAgent, type Responder } from "./copilot";
 import { devHost, hostedWorkbench, publicWorkbench } from "./hosting";
 import { ApiError, getAdminToken } from "./api";
@@ -38,7 +39,7 @@ export type Answer = {
   trace_id?: string;
 };
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
-export type Exchange = Answer & Prompt & { responder?: Responder; simulated?: boolean };
+export type Exchange = Answer & Prompt & { modelLabel?: string; attachmentNames?: string[]; responder?: Responder; simulated?: boolean };
 export type Thread = { id: string; turns: Exchange[] };
 type Progress =
   | { type: "delta" | "notice"; text: string }
@@ -171,6 +172,9 @@ export async function ask(
   progress: (event: Progress) => void,
   agent?: LocalAgent,
   pairing = "",
+  files: Upload[] = [],
+  model = "",
+  effort = "",
 ) {
   if (agent && (publicWorkbench() || hostedWorkbench())) throw new Error("请使用本机助手连接");
   const remote = publicWorkbench();
@@ -186,9 +190,13 @@ export async function ask(
     signal,
     redirect: "error",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-    body: JSON.stringify(agent ? agentRequest(agent, prompt, turns) : requestFor(prompt, turns)),
+    body: JSON.stringify({
+      ...(agent ? agentRequest(agent, prompt, turns) : requestFor(prompt, turns)),
+      ...(files.length && {files}), ...(agent && model && {model}), ...(agent && effort && {effort}),
+    }),
   });
   if (!res.ok) {
+    if (res.status === 413) throw new Error("附件超出服务端大小限制，请缩小文件");
     const data = await res.json().catch(() => null);
     throw new ApiError(
       typeof data?.detail === "string" ? data.detail : "请检查问题长度和引用的资料",
@@ -211,7 +219,7 @@ export class BridgeOffline extends Error {}
 
 export async function connectAgent(agent: LocalAgent, signal: AbortSignal) {
   const response = await fetch(bridgeRoot + agent + "/connect", {
-    ...localPost, signal: AbortSignal.any([signal, AbortSignal.timeout(75000)]),
+    ...localPost, signal: AbortSignal.any([signal, AbortSignal.timeout(94000)]),
   }).catch(() => {
     throw new BridgeOffline("未检测到 Discovery One 助手，请打开本机助手并允许浏览器访问本地网络。");
   });
@@ -219,11 +227,12 @@ export async function connectAgent(agent: LocalAgent, signal: AbortSignal) {
   if (response.status === 404) throw new Error("请先安装并登录对应的本机客户端");
   if (response.status === 409) throw new Error("请先完成当前授权");
   if (!response.ok) throw new Error("本机授权失败");
-  const { token } = await response.json();
+  const { token, models, default: selected, effort, protocol } = await response.json();
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("本机授权无效");
   try {
     await bridgeAnswer(agent, token, signal);
-    return token;
+    return { token, models: (Array.isArray(models) ? models : []) as ModelChoice[],
+      selected: String(selected || ""), effort: String(effort || ""), protocol: Number(protocol || 1) };
   } catch (error) {
     disconnectAgent(agent, token);
     throw error;
@@ -241,7 +250,7 @@ export async function bridgeAnswer(
   agent: LocalAgent,
   code: string,
   signal: AbortSignal,
-  turn?: { prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
+  turn?: { model?: string; effort?: string; files?: Upload[]; prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
 ): Promise<Answer> {
   if (!hostedWorkbench() || !code) throw new Error("请先验证本机助手");
   const request = turn
@@ -263,10 +272,14 @@ export async function bridgeAnswer(
     ...localPost,
     headers: { Authorization: "Bearer " + code, "Content-Type": "application/json" },
     signal: AbortSignal.any([signal, AbortSignal.timeout(130000)]),
-    body: JSON.stringify({ ...request, mentions: [], signals }),
+    body: JSON.stringify({ ...request, mentions: [], signals,
+      ...(turn?.model && { model: turn.model }), ...(turn?.effort && { effort: turn.effort }),
+      ...(turn?.files?.length && { files: turn.files }) }),
   }).catch(() => {
     throw new Error("无法连接本机助手，请检查本机助手和浏览器的本地网络权限");
   });
+  if (response.status === 413) throw new Error("附件过大，请缩小文件");
+  if (response.status === 422 || response.status === 400) throw new Error("请检查模型、推理强度或附件格式");
   if (response.status === 401) throw new Error("本机授权已过期，请重新连接");
   if (response.status === 403) throw new Error("请重新授权所选助手");
   if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("text/event-stream"))

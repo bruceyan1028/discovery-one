@@ -16,3 +16,11 @@ uv pip install -r requirements-agent.txt
 ```
 
 默认使用隔离配置。若明确允许 Claude CLI 使用个人设置，可在构建启动器时设置环境变量 `DISCOVERY_CLAUDE_USER_SETTINGS=1`。请核实其 API 地址及网络可达性。助手仅监听 127.0.0.1 的 18743 端口，仅允许开发工作台的精确来源。预览时使用独立的本地测试入口，不要在正式助手上放宽来源限制。
+
+## 模型与附件
+
+设计参考 Obsidian Copilot 的 [External Agents](https://docs.obsidiancopilot.com/en/docs/agent-mode/agent-client-protocol) 和 [Chat Context](https://docs.obsidiancopilot.com/en/docs/getting-started/chat-context)。连接授权后，助手从当前安装的 Codex CLI 模型目录或 Claude Code 初始化响应提取可选模型与推理强度。Codex 会匹配目录中可见的默认模型和推理强度。Claude 的默认项由 CLI 解析。目录外的参数会被拒绝。重新连接可以刷新目录。
+
+输入框的回形针、拖放与粘贴支持单轮附件。最多 5 个，原始文件合计 6 MB。支持 PNG、JPEG、WebP、文本、Markdown、CSV、JSON、常用代码、DOCX 和具有文字层的 PDF。PDF 限 60 页，文档合计限 6 万字。图片需要所选模型支持视觉输入。文档按纯文本发送，排版和内嵌图片不保留。文件只发送给当前选择的助手。切换助手、新建会话或成功发送会清空附件。对话记录可包含文件名、提问和回答，不保留文件本体。使用外部模型前请确认资料允许交给对应服务商。
+
+本机启动器必须与当前版本配套。更新后退出旧的本机助手进程，再打开新构建的应用。每台电脑独立授权，不分发本机构建产物。

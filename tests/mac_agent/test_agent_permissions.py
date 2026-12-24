@@ -43,3 +43,82 @@ class BridgeTest(unittest.TestCase):
             response = self.client.post("/claude/ask", headers={"authorization": "Bearer " + token},
                                         json={"agent": "claude", "question": "question"})
         self.assertEqual(response.status_code, 401)
+
+
+class CatalogTest(unittest.TestCase):
+    def test_catalog_returns_only_model_metadata(self):
+        import json
+
+        rows = [
+            {
+                "value": "default",
+                "resolvedModel": "model-a",
+                "supportedEffortLevels": ["low", "high", "unexpected"],
+                "description": "private",
+            },
+            {"value": "--config"},
+        ]
+        raw = json.dumps(
+            {
+                "type": "control_response",
+                "response": {
+                    "request_id": "catalog",
+                    "response": {"models": rows, "account": {"name": "private"}},
+                },
+            }
+        ).encode()
+        result = bridge.agents._catalog("claude", raw)
+        self.assertEqual(
+            result["models"], [dict(id="default", label="model-a", efforts=["low", "high"], images=True)]
+        )
+        self.assertNotIn("private", str(result))
+        catalog = bridge.agents._catalog(
+            "codex",
+            json.dumps(
+                {
+                    "models": [
+                        {"slug": "internal", "visibility": "hide"},
+                        {
+                            "slug": "test-a",
+                            "visibility": "list",
+                            "base_instructions": "private",
+                            "supported_reasoning_levels": [{"effort": "medium"}],
+                        },
+                    ]
+                }
+            ),
+        )
+        self.assertEqual(catalog["models"][0]["id"], "test-a")
+        self.assertNotIn("private", str(catalog))
+
+    @patch.object(bridge, "approve", return_value=True)
+    @patch.object(bridge.agents, "_binary", return_value="/bin/test")
+    def test_catalog_controls_model_and_effort(self, binary, approve):
+        client = TestClient(
+            bridge.create_bridge(),
+            base_url=f"http://127.0.0.1:{bridge.PORT}",
+            client=("127.0.0.1", 4321),
+            headers={"origin": bridge.ORIGIN, "content-type": "application/json"},
+        )
+        with patch.object(
+            bridge.agents,
+            "discover",
+            return_value={"models": [{"id": "test", "efforts": ["high"]}], "default": "test", "effort": ""},
+        ):
+            session = client.post("/codex/connect").json()
+        client.headers["authorization"] = "Bearer " + session["token"]
+        body = {
+            "agent": "codex",
+            "question": "q",
+            "model": "test",
+            "effort": "high",
+            "files": [{"name": "demo.txt", "data": "T0s="}],
+        }
+        for changes in ({"model": "unknown"}, {"effort": "low"}):
+            self.assertEqual(client.post("/codex/ask", json={**body, **changes}).status_code, 400)
+        with patch.object(bridge.agents, "sse", return_value=iter([])) as sse:
+            self.assertEqual(client.post("/codex/ask", json=body).status_code, 200)
+            request = sse.call_args.args[2]
+            self.assertEqual(
+                (request.model, request.effort, request.files[0].name), ("test", "high", "demo.txt")
+            )

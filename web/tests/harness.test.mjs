@@ -357,3 +357,31 @@ test("citations preserve attachment order without disclosing URLs to the agent",
   });
   assert.deepEqual(result.citations, [{id:2, title:"A", source:"B", url:"https://example.com/"}]);
 });
+
+test("model selection and files apply only to the current local turn",async t => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const {module:hosting} = await runnerImport(fileURLToPath(new URL("../src/lib/hosting.ts",import.meta.url)),{configFile:false});
+  Object.defineProperty(globalThis,"location",{configurable:true,value:{origin:hosting.devHost}});
+  t.after(()=>{ if (prior) Object.defineProperty(globalThis,"location",prior); else delete globalThis.location; });
+  const { module: uploads } = await runnerImport(fileURLToPath(new URL("../src/lib/uploads.ts",import.meta.url)),{configFile:false});
+  const file = new File(["temporary"], "note.md");
+  assert.throws(()=>uploads.appendFiles([], [new File(["x"],"file.exe")]));
+  assert.throws(()=>uploads.appendFiles([file,file,file,file,file],[file]));
+  assert.throws(()=>uploads.appendFiles([], [new File(["x"],"file.png")],false));
+  assert.equal(uploads.appendFiles([], [file])[0],file);
+  const saved = globalThis.fetch;
+  t.after(()=>{globalThis.fetch=saved;});
+  const calls = [];
+  globalThis.fetch = async (url,options) => {
+    calls.push(JSON.parse(options.body));
+    return new Response(stream({type:"done",answer:"ok"}),{headers:{"Content-Type":"text/event-stream"}});
+  };
+  const prompt = {question:"q",mode:"chat",mentions:[],quote:""};
+  await harness.bridgeAnswer("claude","token",new AbortController().signal,{prompt,turns:[],articles:[],
+    model:"test",effort:"high",files:[{name:"note.md",data:"T0s="}]});
+  assert.equal(calls[0].model,"test");
+  assert.equal(calls[0].effort,"high");
+  assert.equal(calls[0].files[0].name,"note.md");
+  const history=harness.historyFor([{...prompt,answer:"ok",attachmentNames:["note.md"]}],"chat");
+  assert.doesNotMatch(JSON.stringify(history),/note.md|T0s=/);
+});

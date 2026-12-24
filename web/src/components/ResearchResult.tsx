@@ -127,11 +127,12 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
   return (
     <article className={s.turn}>
       <h2 className={s.question}>{turn.question}</h2>
+      {!!turn.attachmentNames?.length && <div className={s.uploads}>{turn.attachmentNames.map((name, i) => <span key={i}>{name}</span>)}</div>}
       {turn.quote && <blockquote className={s.quote}>{turn.quote.slice(0, 160)}</blockquote>}
       {turn.responder && (
         <div className={s.author}>
           <Glyph name={local ? "search" : "chat"} size={15} />
-          {responderNames[turn.responder]}
+          {responderNames[turn.responder]}{turn.modelLabel && " · " + turn.modelLabel}
           {turn.simulated && " · 模拟"}
           {turn.responder === "workspace" && " · " + modeLabels[report ? "research" : "chat"]}
         </div>

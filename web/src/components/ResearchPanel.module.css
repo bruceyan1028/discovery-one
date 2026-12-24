@@ -1193,3 +1193,15 @@
 [data-agent] .footer .disclosure { padding-top: 4px; }
 [data-agent] .footer { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 [data-agent] .turn { padding-top: 20px; }
+.choices, .profile, .uploads { display:flex; align-items:center; min-width:0; gap:4px; }
+.choices { flex: 1; }
+.choices select, .profile select {
+  font: 500 12px/1.4 var(--sans); color:var(--reader-ink); background:transparent;
+  border:0; border-radius:9px; max-width:100%; min-width:0; padding:7px 3px; text-overflow:ellipsis; cursor:pointer;
+}
+.choices select:hover, .profile select:hover, .upload:hover { background:var(--figure); }
+.choices select+select { max-width:90px; flex-shrink:0; color:var(--reader-muted); }
+.toolbar .upload { display:grid; place-items:center; flex:0 0 30px; height:32px; border-radius:50%; }
+.uploads { flex-wrap:wrap; margin:5px 0 9px; }
+.uploads button,.uploads>span { display:flex; align-items:center; gap:8px; border-radius:9px; padding:7px 10px; max-width:100%; background:var(--figure); border:1px solid var(--rule); color:var(--reader-muted); font:500 12px var(--sans); white-space:nowrap; }
+.uploads span { overflow:hidden; text-overflow:ellipsis; color:var(--reader-ink); }

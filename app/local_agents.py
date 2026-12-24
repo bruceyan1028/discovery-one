@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import json
+import re
+import tomllib
 import os
 import select
 import shutil
@@ -20,6 +23,7 @@ from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import agent_trace, chat_flow
+from .attachments import Upload, unpack
 from .qa_agent import Question, SignalId, _mentions
 from .research_harness import HarnessError
 
@@ -42,6 +46,9 @@ class AgentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     agent: Literal["codex", "claude"]
     question: Question
+    model: str = Field(default="", pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._:/+\[\]-]{0,127}$|^$")
+    effort: Literal["", "none", "minimal", "low", "medium", "high", "xhigh", "max"] = ""
+    files: list[Upload] = Field(default_factory=list, max_length=5)
     mentions: list[SignalId] = Field(default_factory=list, max_length=3)
     quote: str = Field(default="", max_length=4000)
     history: list[_Turn] = Field(default_factory=list, max_length=12)
@@ -111,7 +118,7 @@ browser_use browser_use_external computer_use in_app_browser view_image image_ge
 multi_agent multi_agent_v2 goals memories skill_mcp_dependency_install code_mode code_mode_host"""
 
 
-def _launch(agent, binary, tmp):
+def _launch(agent, binary, tmp, *, catalog=False, model="", effort="", images=()):
     work = tmp / "work"
     work.mkdir()
     env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp), "TMPDIR": str(tmp), "LANG": "en_US.UTF-8"}
@@ -168,10 +175,84 @@ def _launch(agent, binary, tmp):
             "--no-session-persistence", "--system-prompt", _SYSTEM,
             "--settings", settings,
         ]
+    if agent == "codex":
+        if catalog:
+            args = ["debug", "models"]
+        else:
+            args.pop()  # stdin marker comes after image arguments
+            if model:
+                args += ["--model", model]
+            if effort:
+                args += ["-c", f'model_reasoning_effort="{effort}"']
+            for index, (mime, data) in enumerate(images):
+                path = tmp / f"image-{index}.{mime.split('/')[1]}"
+                path.write_bytes(base64.b64decode(data, validate=True))
+                args += ["--image", str(path)]
+            args.append("-")
+    else:
+        if catalog or images:
+            args[args.index("--output-format") + 1] = "stream-json"
+            args += ["--verbose", "--input-format", "stream-json"]
+        if model and model != "default":
+            args += ["--model", model]
+        if effort:
+            args += ["--effort", effort]
     return subprocess.Popen(
         [*cmd, "-p", _PROFILE + policy, binary, *args], cwd=work, env=env, start_new_session=True,
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
+
+
+def _catalog(agent, output):
+    # Never return raw catalog entries, system prompts, accounts, settings or environment.
+    if agent == "codex":
+        rows = json.loads(output)["models"]
+    else:
+        rows = next(json.loads(line)["response"]["response"]["models"] for line in output.splitlines()
+                    if json.loads(line).get("request_id") == "catalog"
+                    or (json.loads(line).get("response") or {}).get("request_id") == "catalog")
+    choices = []
+    for row in rows:
+        if agent == "codex" and row.get("visibility") != "list":
+            continue
+        value = row.get("slug" if agent == "codex" else "value")
+        if not isinstance(value, str) or value.startswith(("sk-", "do1_", "ghp_")) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/+\[\]-]{0,127}", value):
+            continue
+        levels = ([x.get("effort") for x in row.get("supported_reasoning_levels", [])]
+                  if agent == "codex" else row.get("supportedEffortLevels") or [])
+        label = row.get("resolvedModel") if agent == "claude" else value
+        if not isinstance(label, str) or label.startswith(("sk-", "do1_", "ghp_")) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._+\[\]-]{0,100}", label):
+            label = value
+        choices.append({"id": value, "label": label,
+                        "efforts": [x for x in levels if x in ("none","minimal","low","medium","high","xhigh","max")],
+                        "images": "image" in row.get("input_modalities", ["image"])})
+    default = "default" if agent == "claude" else ""
+    effort = ""
+    if agent == "codex":
+        with suppress(OSError, ValueError):
+            with (Path.home() / ".codex/config.toml").open("rb") as f:
+                prefs = tomllib.load(f)
+            for choice in choices:
+                if prefs.get("model") == choice["id"]:
+                    default = choice["id"]
+                    if prefs.get("model_reasoning_effort") in choice["efforts"]:
+                        effort = prefs["model_reasoning_effort"]
+    return {"models": choices, "default": default, "effort": effort}
+
+
+def discover(agent, binary):
+    request = b'{"type":"control_request","request_id":"catalog","request":{"subtype":"initialize"}}\n'
+    try:
+        with tempfile.TemporaryDirectory(prefix="discovery-models-") as tmp:
+            with _launch(agent, binary, Path(tmp).resolve(), catalog=True) as proc:
+                try:
+                    out, _ = proc.communicate(input=request if agent == "claude" else b"", timeout=15)
+                    return _catalog(agent, out)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, StopIteration, subprocess.TimeoutExpired):
+        return {"models": [], "default": "", "effort": ""}
 
 
 # Limit both the user-facing reason and the trace field names to constants.
@@ -242,7 +323,7 @@ def _parse(agent, output, step):
     answer = None
     complete = False
     if agent == "claude":
-        event = json.loads(output)
+        event = json.loads(output.strip().splitlines()[-1])
         complete = (event.get("type") == "result" and event.get("subtype") == "success"
                     and not event.get("is_error") and not event.get("permission_denials"))
         answer = event.get("result")
@@ -272,12 +353,12 @@ def _parse(agent, output, step):
     return answer
 
 
-def _invoke(agent, binary, prompt):
+def _invoke(agent, binary, prompt, **options):
     if not _BUSY.acquire(blocking=False):
         raise HarnessError("本机助手正在回答其他问题，请稍后再试。")
     try:
         with tempfile.TemporaryDirectory(prefix="discovery-agent-") as tmp:
-            with _launch(agent, binary, Path(tmp).resolve()) as proc:
+            with _launch(agent, binary, Path(tmp).resolve(), **options) as proc:
                 try:
                     return (yield from _exchange(proc, prompt))
                 finally:
@@ -300,17 +381,29 @@ def _turn(body):
 def _events(db, settings, body, binary, run, signals=None):
     with run:
         with run.span("context") as step:
-            data = body.model_dump(exclude={"agent", "mentions"})
+            data = body.model_dump(exclude={"agent", "mentions", "files", "model", "effort"})
+            try:
+                docs, images = unpack(body.files)
+            except ValueError as exc:
+                raise HarnessError(str(exc)) from None
+            if docs:
+                data["documents"] = docs
             data["signals"] = signals if signals is not None else _mentions(db, settings, body.mentions, step)
             prompt = (_SYSTEM + "\n" + json.dumps(data, ensure_ascii=False).replace("@", r"\u0040")).encode()
 
+            if images and body.agent == "claude":
+                content = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
+                           for mime, b64 in images]
+                content.append({"type": "text", "text": prompt.decode()})
+                prompt = (json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n").encode()
         answer = ""
 
         def model(stage):
             nonlocal answer
             with stage.span(f"agent.{body.agent}", "llm", input_bytes=len(prompt), tools_enabled=False) as step:
                 try:
-                    raw = yield from _invoke(body.agent, binary, prompt)
+                    options = {"model": body.model, "effort": body.effort, "images": images}
+                    raw = yield from _invoke(body.agent, binary, prompt, **{k:v for k,v in options.items() if v})
                     answer = _parse(body.agent, raw, step)
                 except _AgentFailure as exc:
                     step.record(**{f"failure_{exc.category}": True})
