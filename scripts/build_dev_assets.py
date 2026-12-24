@@ -17,6 +17,23 @@ _LOGOS = _ROOT / "app" / "board_logos"
 _FIXED_MARKS = ("artificialanalysis.ai.png", "github.com.svg", "huggingface.co.svg")
 
 
+def _bundle_history(target: Path, files: dict[Path, Path]) -> tuple[dict[str, list[str]], set[str]]:
+    """An open tab can still request a lazy page after the next deployment."""
+    history = target.parent / "workbench-bundles.json"
+    saved = json.loads(history.read_text(encoding="utf-8")) if history.is_file() else {}
+    current = sorted(rel.name for rel in files if rel.parent == Path("assets") and _BUNDLE.fullmatch(rel.name))
+    last = saved.get("current", [])
+    older = saved.get("previous", [])
+    for names in (last, older):
+        if not isinstance(names, list) or not all(
+            isinstance(name, str) and Path(name).name == name and _BUNDLE.fullmatch(name) for name in names
+        ):
+            raise ValueError("Invalid workbench bundle history")
+    # Rebuilding the same assets for a data-only update must not age the old tab out.
+    previous = older if last == current else last
+    return {"current": current, "previous": previous}, set(last + older)
+
+
 def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
     """Copy Vite outputs and packaged board logos, leaving all other public files alone."""
     manifest = json.loads((build / ".vite/manifest.json").read_text(encoding="utf-8"))
@@ -48,6 +65,7 @@ def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
     assets = target / "assets"
     if any(path.is_symlink() for path in (target, assets, assets / "board-logos", target / "logos")):
         raise ValueError("Refusing to publish through a symlink")
+    history, managed = _bundle_history(target, files)
 
     # Copy chunks first and switch the HTML entry point last. Replacing from
     # the same filesystem also prevents readers seeing partially written files.
@@ -59,13 +77,17 @@ def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
             staged = Path(temp) / rel.name
             shutil.copyfile(source, staged)
             staged.replace(dest)
+        record = Path(temp) / "workbench-bundles.json"
+        record.write_text(json.dumps(history, indent=2) + "\n", encoding="utf-8")
+        record.replace(target.parent / record.name)
 
-    # Only prune a hashed JS/CSS chunk when this build has a replacement for
-    # the same name and extension. Leave custom scripts, fonts and media alone.
+    # Only remove managed assets or superseded chunks of the same name and type.
+    # Custom files, fonts and media stay untouched.
     chunks = {match.groups() for rel in files if (match := _BUNDLE.fullmatch(rel.name))}
+    keep = set(history["current"] + history["previous"])
     for old in assets.iterdir():
         match = _BUNDLE.fullmatch(old.name)
-        if match and match.groups() in chunks and old.relative_to(target) not in files and old.is_file():
+        if match and old.name not in keep and (old.name in managed or match.groups() in chunks) and old.is_file():
             old.unlink()
     print(f"Published {len(files)} frontend files to {target}")
 
