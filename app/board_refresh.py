@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, SoupStrainer
 
 from . import databoard
 
@@ -110,9 +110,10 @@ def product_thumbnail(product: Board) -> str:
     name = str(product.get("name") or "").casefold().strip()
     if not profile or not name:
         return ""
+    soup = None
     try:
         page = databoard._get(f"https://www.hunted.space/dashboard/{profile[1]}", timeout=5)
-        soup = BeautifulSoup(page[:2_000_000], "html.parser")
+        soup = BeautifulSoup(page[:2_000_000], "html.parser", parse_only=SoupStrainer(["h1", "img"]))
         heading = soup.find("h1")
         label = heading.get_text(" ", strip=True).casefold() if heading else ""
         image = soup.select_one('img[alt="Product Thumbnail"][src]')
@@ -123,6 +124,9 @@ def product_thumbnail(product: Board) -> str:
         return src if parsed.scheme == "https" and parsed.netloc == "ph-files.imgix.net" else ""
     except (OSError, ValueError):
         return ""
+    finally:
+        if soup is not None:
+            soup.clear(decompose=True)
 
 
 def _due(group: Board, seconds: int) -> bool:

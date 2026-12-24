@@ -63,6 +63,13 @@ def _atom(post_id=42, *, tagline="AI glasses", published="2026-12-23T10:32:11Z",
       <content>&lt;p&gt;{tagline}&lt;/p&gt;</content></entry>"""
 
 
+def test_provider_releases_parsed_cards_without_waiting_for_gc():
+    with sources._html(b"<html><article><h1>New device</h1></article></html>") as document:
+        heading = document.find("h1")
+        assert heading.get_text() == "New device"
+    assert heading.decomposed
+
+
 def test_post_id_featured_date_and_physical_device_are_required():
     entries = [
         _atom(), _atom(43, published="2026-01-02T10:32:11Z"),

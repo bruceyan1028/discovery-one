@@ -11,6 +11,19 @@ from app.reader.extract import _body_chars, html_to_blocks
 BASE = "https://example.org/news/article"
 
 
+def test_reader_releases_nested_elements_even_on_parse_failure(monkeypatch):
+    observed = []
+
+    def fail(soup, *_):
+        observed.append(soup.select_one("article p"))
+        raise ValueError("unrecognized document")
+
+    monkeypatch.setattr(extract_mod, "_parse_soup", fail)
+    with pytest.raises(ValueError, match="unrecognized document"):
+        html_to_blocks("<html><body><article><p>正文</p></article></body></html>")
+    assert observed[0].decomposed
+
+
 def test_long_article_keeps_long_paragraphs_and_flags_only_real_truncation():
     long = "阅读" * 1250
     html = f"<article><p>{long}</p>" + "".join(f"<p>第{i}段</p>" for i in range(60)) + "</article>"

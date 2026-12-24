@@ -87,6 +87,26 @@ def test_workbench_serves_all_local_images_without_an_api_or_network(client, mon
     assert client.get("/data/live-boards/private.json").status_code == 404
 
 
+def test_gallery_serves_large_images_without_buffering_entire_files(client, monkeypatch):
+    files = board_feed.media_files()
+    name = max(files, key=lambda k: files[k][0].stat().st_size)
+    path, mime = files[name]
+    expected = path.read_bytes()
+    read_bytes = Path.read_bytes
+
+    def bounded_read(current):
+        assert current != path
+        return read_bytes(current)
+
+    monkeypatch.setattr(Path, "read_bytes", bounded_read)
+    response = client.get(f"/data/boards/media/{name}")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == mime
+    assert response.headers["etag"] and "sandbox" in response.headers["content-security-policy"]
+    assert int(response.headers["content-length"]) == len(expected)
+    assert response.content == expected
+
+
 def test_collection_selected_by_time_with_public_scope_and_rankings(monkeypatch):
     class Connection:
         def __init__(self):

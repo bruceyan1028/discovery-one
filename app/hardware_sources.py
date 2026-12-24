@@ -62,7 +62,7 @@ def _html(page: bytes, only: SoupStrainer | None = None) -> Iterator[BeautifulSo
     try:
         yield soup
     finally:
-        soup.decompose()
+        soup.clear(decompose=True)
 
 
 def _text(value: Any, limit: int = 240) -> str:

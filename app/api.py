@@ -13,7 +13,7 @@ from threading import Lock
 from typing import Any
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import __version__, local_agents, model_settings
@@ -24,6 +24,7 @@ from .channels import recompute_channels
 from .config import Settings, get_settings
 from .db import Database, init_database
 from .fetch import FetchError, validate_url
+from .json_codec import from_json, to_json
 from .mcp_server import handle_payload
 from .onboarding import OnboardingError, ProbeError, probe, run_trial, save_candidate
 from .onboarding.agent import record_probe
@@ -639,18 +640,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         except BoardError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    image_headers = {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    }
+
     def cached_asset(payload: bytes, media_type: str) -> Response:
         digest = hashlib.sha256(payload).hexdigest()
-        return Response(
-            content=payload,
-            media_type=media_type,
-            headers={
-                "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
-                "ETag": f'"{digest}"',
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-            },
-        )
+        return Response(content=payload, media_type=media_type, headers={**image_headers, "ETag": f'"{digest}"'})
 
     @app.get("/app/data/boards/media/{name}")
     @app.get("/data/boards/media/{name}")
@@ -659,7 +657,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if not asset:
             raise HTTPException(status_code=404, detail="board asset unavailable")
         path, media_type = asset
-        return cached_asset(path.read_bytes(), media_type)
+        # Pages downloads multiple galleries concurrently. Stream from the
+        # allowlisted path so large product photos never accumulate in RAM.
+        try:
+            stat = path.stat()
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="board asset unavailable") from exc
+        return FileResponse(path, media_type=media_type, headers=image_headers, stat_result=stat)
 
     @app.get("/api/assets/logo")
     def logo_asset(domain: str = Query(min_length=3, max_length=253)) -> Response:
@@ -821,7 +825,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         """
         import time
 
-        from .livefeed import from_json, merge_snapshot, to_json
+        from .livefeed import merge_snapshot
 
         key = "static" if static else "live"
         entry = live_cache.setdefault(key, {"at": 0.0, "payload": None})
@@ -881,7 +885,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         if not view:
             raise HTTPException(status_code=404, detail="record not found")
         return Response(
-            content=json.dumps({"id": record_id, "view": view}, ensure_ascii=False, separators=(",", ":")),
+            content=to_json({"id": record_id, "view": view}),
             media_type="application/json",
             headers={"Cache-Control": "private, max-age=300"},
         )

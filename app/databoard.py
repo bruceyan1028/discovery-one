@@ -199,7 +199,7 @@ def parse_github_trending(html: str) -> list[dict[str, Any]]:
                 "avatarUrl": f"https://github.com/{owner}.png?size=64" if re.fullmatch(r"[\w-]+", owner) else "",
             }
         )
-    soup.decompose()
+    soup.clear(decompose=True)
     return rows
 
 
@@ -404,7 +404,7 @@ def parse_funding_roundup(html: str) -> list[dict[str, Any]]:
             "url": amount["href"],
             "logoUrl": logo,
         }
-    soup.decompose()
+    soup.clear(decompose=True)
     return sorted(events.values(), key=lambda item: item["date"], reverse=True)
 
 
@@ -455,7 +455,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
                 pass
             finally:
                 if page is not None:
-                    page.decompose()
+                    page.clear(decompose=True)
             stage = item.select_one(".ssr-st")
             source = item.select_one(".ssr-src")
             rows.append(
@@ -475,7 +475,7 @@ def fetch_funding(limit: int = 12) -> dict[str, Any]:
             )
             if len(rows) >= limit:
                 break
-        soup.decompose()
+        soup.clear(decompose=True)
         if not rows:
             # The homepage can be an empty JS shell. The public roundup has
             # explicit sector, date, amount and a source link on each row.

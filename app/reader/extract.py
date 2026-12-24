@@ -211,7 +211,9 @@ def html_to_blocks(
         try:
             return _parse_soup(soup, limit, base, root_selector, drop_selectors, page_titles)
         finally:
-            soup.decompose()
+            # The document root has no next_element. Start at its children
+            # so each article's tree is freed before the next one is parsed.
+            soup.clear(decompose=True)
 
 
 def _parse_soup(soup, limit, base, root_selector, drop_selectors, page_titles):

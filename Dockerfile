@@ -1,8 +1,8 @@
 FROM modelbest-kt8zv1.swr-pro.myhuaweicloud.com/share-dev/discovery-one/discovery-one@sha256:d22bfe49aa91f5597b00af78660e6ccc5b0a160fc26e58441d8541a27defadde
 
-# Keep the workbench's request threads and quote workers from retaining
-# separate glibc heaps after a large Pages export.
-ENV MALLOC_ARENA_MAX=2
+# Reuse a single heap for the short-lived HTML trees and large multilingual
+# snapshots. Let glibc return large free spans after each public export.
+ENV PYTHONMALLOC=malloc MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072
 
 # Only install the two new runtime dependencies on the existing workbench layer.
 USER root
