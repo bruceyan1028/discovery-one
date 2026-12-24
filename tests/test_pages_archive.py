@@ -147,3 +147,33 @@ def test_archival_reuse_skips_new_featured_changed_and_unverified_stories(snapsh
         assert count == len(reused) and set(reused) <= set("0567")
         hits.extend(reused)
     assert [hits.count(rid) for rid in "0567"] == [6, 6, 6, 6]
+
+
+def test_text_only_refetch_cannot_displace_verified_figures_or_tables(snapshot, tmp_path):
+    views = tmp_path / "views"
+    views.mkdir()
+    cache = tmp_path / "saved.json"
+    chart = {"t": "img", "src": "https://example.org/diagram.png"}
+    table = {"t": "table", "head": ["Year"], "rows": [["2026"]]}
+    prose = {"t": "p", "text": "Original paragraph", "text_zh": "译文"}
+    source = {"kind": "essay", "readerRev": 5, "readerSource": "source", "toc": [], "blocks": [prose, chart, table]}
+
+    def save(rid, row):
+        (views / f"{rid}.json").write_text(json.dumps({"id": rid, "view": row}))
+
+    for card in snapshot["articles"]:
+        card.update(url="https://example.org/a", title="Article", published_at="2026-12-23 10:00")
+        save(card["id"], source)
+    assert preserve_readers(snapshot, views, cache) == 0
+    fallback = {**source, "readerSource": "text", "blocks": [prose, chart], "note": "当前为采集到的文字版"}
+    save("0", fallback)
+    save("1", {**fallback, "blocks": [prose, table]})
+    save("2", {**source, "blocks": [prose]})
+    save("3", {**fallback, "note": "需要登录"})
+    save("4", fallback)
+    snapshot["articles"][4]["url"] += "?v=2"
+    assert preserve_readers(snapshot, views, cache) == 2
+    for rid in ("0", "1"):
+        assert json.loads((views / f"{rid}.json").read_text())["view"] == source
+    for rid in ("2", "3", "4"):
+        assert json.loads((views / f"{rid}.json").read_text())["view"] != source
