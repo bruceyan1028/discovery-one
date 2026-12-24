@@ -1,10 +1,12 @@
 """The workbench and account API run on separate routes in dev."""
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import assets, board_feed, livefeed, stocks
 from app.api import create_app
@@ -15,6 +17,23 @@ from app.boards import merge_board_snapshot
 def client(settings, seeded_db, monkeypatch):
     monkeypatch.setattr(livefeed, "connect", lambda: None)
     return TestClient(create_app(settings, database=seeded_db))
+
+
+def test_packaged_board_images_are_complete():
+    # An HTTP 200 and a valid image header can still hide a truncated file.
+    for name, (path, media) in board_feed.media_files().items():
+        if media == "image/svg+xml":
+            assert ET.parse(path).getroot().tag.rsplit("}", 1)[-1] == "svg", name
+            continue
+        if media == "image/avif" and ".avif" not in Image.registered_extensions():
+            continue  # Older Pillow builds can lack a system AVIF codec.
+        try:
+            with Image.open(path) as image:
+                image.verify()
+            with Image.open(path) as image:
+                image.load()
+        except (OSError, ValueError, SyntaxError) as exc:
+            pytest.fail(f"Invalid board image {name}: {exc}")
 
 
 def test_workbench_serves_all_local_images_without_an_api_or_network(client, monkeypatch):
