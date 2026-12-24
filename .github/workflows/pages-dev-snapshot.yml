@@ -54,11 +54,16 @@ jobs:
           # Set this after discovery. On macOS, NO_PROXY alone hides the system proxy.
           with open(os.environ["GITHUB_ENV"], "a") as env:
               existing = os.environ.get("NO_PROXY") or os.environ.get("no_proxy", "")
-              print("NO_PROXY=" + ",".join(filter(None, [existing, "discovery-one-dev.modelbest.co", "localhost", "127.0.0.1"])), file=env)
+              bypass = ",".join(filter(None, [existing, "discovery-one-dev.modelbest.co", "localhost", "127.0.0.1"]))
+              for key in ("NO_PROXY", "no_proxy"):
+                  print(f"{key}={bypass}", file=env)
           proxy = urllib.parse.urlsplit(value)
           if (proxy.scheme in {"http", "https"} and proxy.hostname in {"localhost", "127.0.0.1", "::1"}
                   and proxy.port and not proxy.username and not proxy.password):
               with open(os.environ["GITHUB_ENV"], "a") as env:
+                  # Node-based Actions upload over HTTPS independently of Git.
+                  for key in ("https_proxy", "HTTPS_PROXY"):
+                      print(f"{key}={proxy.scheme}://{proxy.netloc}", file=env)
                   print("GIT_CONFIG_COUNT=1", file=env)
                   print("GIT_CONFIG_KEY_0=http.https://github.com.proxy", file=env)
                   print(f"GIT_CONFIG_VALUE_0={proxy.scheme}://{proxy.netloc}", file=env)
@@ -257,7 +262,6 @@ jobs:
               f"{feed_count} feeds, {len(snapshot['articles'])} stories in first paint"
           )
           PY
-      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ env.PAGES_SITE }}
@@ -269,5 +273,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Allow a transient Pages API failure to be retried without pulling dev again.
+      - uses: actions/configure-pages@v6
       - id: deployment
         uses: actions/deploy-pages@v5
