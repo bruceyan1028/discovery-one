@@ -60,12 +60,19 @@ def test_offline_lesson_only_traces_by_explicit_opt_in(tmp_path, sink):
         "discovery.research",
         "research.scope",
         "context",
+        "workflow.scope",
+        "workflow.plan",
         "research.plan",
+        "workflow.search",
         "research.search",
+        "workflow.select",
         "research.select",
+        "workflow.read",
         "research.read",
         "research.read",
+        "workflow.report",
         "research.report",
+        "workflow.citations",
         "research.citations",
     ]
     assert runs[0]["outputs"]["selected"] == 2
@@ -85,13 +92,17 @@ def test_restricted_followup_records_only_effective_context(sink, seeded_db, set
     runs = spans(sink)
     assert done["trace_id"] == runs[0]["id"]
     assert [r["name"] for r in runs[3:]] == [
+        "workflow.scope",
         "research.mention",
+        "workflow.read",
         "research.read",
+        "workflow.report",
         "research.report",
+        "workflow.citations",
         "research.citations",
     ]
-    assert runs[-2]["inputs"]["history_messages"] == 0
-    assert runs[-2]["inputs"]["materials"] == 1
+    assert runs[-3]["inputs"]["history_messages"] == 0
+    assert runs[-3]["inputs"]["materials"] == 1
     assert runs[-1]["outputs"] == {"valid": 1, "invalid": 1}
     assert "demo-002" not in repr(sink.mock_calls)
 
@@ -112,8 +123,22 @@ def test_tool_names_and_usage_are_allowlisted(sink, seeded_db, settings, monkeyp
     runs = spans(sink)
     assert done["trace_id"] == runs[0]["id"]
     assert not runs[0]["error"] and runs[0]["status"] != "cancelled"
-    assert [r["name"] for r in runs[3:]] == ["chat.model", "tool.unknown", "tool.stats", "chat.model"]
-    assert runs[4]["error"] and not runs[5]["error"]
+    assert [r["name"] for r in runs[3:]] == [
+        "workflow.chat_model",
+        "chat.model",
+        "workflow.chat_tools",
+        "tool.unknown",
+        "tool.stats",
+        "workflow.chat_model",
+        "chat.model",
+    ]
+    assert runs[0]["outputs"]["langgraph"] is True
+    assert runs[0]["outputs"]["workflow_nodes"] == 3
+    first, model, tools, rejected, stats, last, final = runs[3:]
+    assert model["parent_run_id"] == first["id"]
+    assert rejected["parent_run_id"] == stats["parent_run_id"] == tools["id"]
+    assert final["parent_run_id"] == last["id"]
+    assert rejected["error"] and not stats["error"]
     assert runs[-1]["events"][0]["name"] == "new_token"
     assert runs[-1]["outputs"]["usage_metadata"] == {
         "input_tokens": 11,
@@ -127,7 +152,11 @@ def test_fallback_preserves_both_attempts(sink, seeded_db, settings, monkeypatch
     gateway(monkeypatch, HTTPError("private-url", 400, "private-detail", {}, None), stream({"content": "ok"}))
     body = qa_agent.AskRequest(question="question")
     assert list(qa_agent.ask_stream(seeded_db, settings, CONFIG, body))[-1]["answer"] == "ok"
-    root, *_, failed, retry = spans(sink)
+    root, *_, initial, failed, fallback, retry = spans(sink)
+    assert initial["name"] == fallback["name"] == "workflow.chat_model"
+    assert initial["outputs"]["retry_without_tools"] is True
+    assert failed["parent_run_id"] == initial["id"]
+    assert retry["parent_run_id"] == fallback["id"]
     assert not root["error"] and failed["error"] and not retry["error"]
     assert failed["inputs"]["tools_enabled"] and not retry["inputs"]["tools_enabled"]
     assert retry["inputs"]["attempt"] == 2
@@ -138,15 +167,16 @@ def test_closed_and_failed_streams_end_spans(sink, seeded_db, settings, monkeypa
     gateway(monkeypatch, reply, OSError("private-error"))
     body = qa_agent.AskRequest(question="question")
     events = qa_agent.sse(seeded_db, settings, CONFIG, body)
+    assert "workflow" in next(events)
     assert "delta" in next(events)
     events.close()
     assert reply.closed
-    root, *_, model = spans(sink)
-    assert root["status"] == model["status"] == "cancelled"
+    root, *_, stage, model = spans(sink)
+    assert root["status"] == stage["status"] == model["status"] == "cancelled"
     sink.reset_mock()
-    assert "error" in next(qa_agent.sse(seeded_db, settings, CONFIG, body))
-    root, *_, model = spans(sink)
-    assert root["error"] and model["error"]
+    assert "error" in list(qa_agent.sse(seeded_db, settings, CONFIG, body))[-1]
+    root, *_, stage, model = spans(sink)
+    assert root["error"] and stage["error"] and model["error"]
 
 
 def test_cancelled_research_releases_the_provider_stream(sink, seeded_db, settings, monkeypatch):

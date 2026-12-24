@@ -19,10 +19,20 @@ export type Step = {
   since?: string;
   until?: string;
 };
-export type Engine = "langgraph" | "native";
-export type Workflow = { engine: Engine; nodes: string[]; elapsed_ms?: Record<string, number> };
+export type Workflow = {
+  engine: "langgraph" | "native";
+  nodes: string[];
+  elapsed_ms?: Record<string, number>;
+  durations_ms?: number[];
+};
 export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number; workflow?: Workflow };
-export type Answer = { answer: string; research?: Report; tools?: string[]; trace_id?: string };
+export type Answer = {
+  answer: string;
+  research?: Report;
+  workflow?: Workflow;
+  tools?: string[];
+  trace_id?: string;
+};
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
 export type Exchange = Answer & Prompt;
 export type Thread = { id: string; turns: Exchange[] };
@@ -35,6 +45,8 @@ type Progress =
 type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string };
 
 const labels: Record<string, string> = {
+  chat_model: "分析问题",
+  chat_tools: "调用工具",
   scope: "范围",
   plan: "规划",
   search: "检索",
@@ -43,6 +55,22 @@ const labels: Record<string, string> = {
   report: "作答",
   citations: "核对引用",
 };
+
+const toolNames = new Map([
+  ["search_signals", "检索站内资料"],
+  ["get_signal", "阅读资料"],
+  ["stats", "查询统计"],
+  ["get_brief", "阅读简报"],
+  ["list_briefs", "查找简报"],
+  ["list_channels", "查找频道"],
+  ["get_channel", "读取频道"],
+  ["list_entities", "查找跟踪对象"],
+  ["get_tracked_entity", "读取跟踪对象"],
+]);
+
+export function toolLabel(name: string) {
+  return toolNames.get(name) ?? "查询资料";
+}
 
 export function researchDuration(ms?: number) {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "";
@@ -56,7 +84,9 @@ export function workflowPath(flow?: Workflow) {
   const { nodes } = flow;
   if (!Array.isArray(nodes) || !nodes.length) return;
   if (!nodes.every((n) => typeof n === "string" && Object.hasOwn(labels, n))) return;
-  return { engine: flow.engine === "native" ? "自研" : "LangGraph", labels: nodes.map((n) => labels[n]) };
+  return nodes.map((n, i) =>
+    n === "chat_model" && nodes[i - 1] === "chat_tools" ? "整理结果" : labels[n],
+  );
 }
 
 export function traceId(value: unknown) {
@@ -83,10 +113,12 @@ export function historyFor(turns: Exchange[], mode: Prompt["mode"]) {
   }));
 }
 
-export function requestFor(prompt: Prompt, turns: Exchange[], engine: Engine = "langgraph") {
+export function requestFor(prompt: Prompt, turns: Exchange[]) {
   return {
-    ...prompt,
-    ...(prompt.mode === "research" ? { engine } : {}),
+    mode: prompt.mode,
+    question: prompt.question,
+    mentions: prompt.mentions,
+    quote: prompt.quote,
     history: historyFor(turns, prompt.mode),
   };
 }
@@ -113,6 +145,7 @@ export async function readAnswer(
           return {
             answer: event.answer,
             research: event.research,
+            workflow: event.workflow,
             tools: event.tools,
             trace_id: traceId(event.trace_id),
           };
@@ -129,7 +162,6 @@ export async function ask(
   turns: Exchange[],
   signal: AbortSignal,
   progress: (event: Progress) => void,
-  engine?: Engine,
 ) {
   const token = getAdminToken();
   const res = await fetch("/api/ai/ask-stream", {
@@ -137,7 +169,7 @@ export async function ask(
     signal,
     redirect: "error",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-    body: JSON.stringify(requestFor(prompt, turns, engine)),
+    body: JSON.stringify(requestFor(prompt, turns)),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);

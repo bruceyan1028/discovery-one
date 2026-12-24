@@ -53,6 +53,8 @@ def check_path(events, engine, nodes):
     else:
         assert [event["nodes"] for event in live] == [nodes[: i + 1] for i in range(len(nodes))]
         assert all(event["engine"] == engine for event in live)
+        for i, event in enumerate(live):
+            assert event["elapsed_ms"] == {node: times[node] for node in nodes[:i]}
 
 
 @pytest.mark.parametrize(
@@ -69,7 +71,7 @@ def test_engines_match_prompts_results_and_early_exits(client, model, replies, p
     for engine in ("native", "langgraph"):
         scripted.extend(replies)
         prompts.clear()
-        events = ask(client, **({"engine": engine} if engine != "native" else {}))
+        events = ask(client, **({"engine": engine} if engine == "native" else {}))
         check_path(events, engine, path)
         assert not scripted and snippet in events[-1]["answer"]
         report = events[-1]["research"]

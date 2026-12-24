@@ -35,7 +35,7 @@
 .shell svg {
   flex: none;
 }
-.shell :is(input, textarea, button, select) {
+.shell :is(input, textarea, button) {
   border: none;
   background: transparent;
   font: inherit;
@@ -68,7 +68,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.shell :is(input, textarea, select):focus {
+.shell :is(input, textarea):focus {
   outline: none;
 }
 .shell a {
@@ -372,7 +372,7 @@
   margin-top: 11px;
   font: 500 13px/1.4 var(--sans);
 }
-.toolbar :is(.local, .mode, .engine) {
+.toolbar :is(.local, .mode) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -409,23 +409,6 @@
   color: var(--reader-muted);
   font: 400 12px/1.4 var(--sans);
   margin-left: 5px;
-}
-.engine {
-  position: relative;
-  color: var(--reader-muted);
-}
-.engine select {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  width: 100%;
-  cursor: pointer;
-}
-.engine:hover {
-  background: var(--hover);
-}
-.engine:focus-within {
-  outline: 1px solid var(--accent);
 }
 .disclosure {
   display: block;
@@ -585,10 +568,6 @@
 .flow,
 .steps {
   margin: 11px 0 13px;
-}
-.flow strong {
-  font-size: 12px;
-  color: var(--accent);
 }
 .flow ol {
   display: flex;
@@ -859,7 +838,7 @@
     gap: 3px;
     font-size: 12px;
   }
-  .toolbar :is(.mode, .engine, .local) {
+  .toolbar :is(.mode, .local) {
     padding: 6px 8px;
     gap: 4px;
   }
@@ -902,14 +881,6 @@
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
 }
-@container (max-width:420px) {
-  .toolbar .mode[aria-pressed="false"] svg {
-    display: none;
-  }
-  .toolbar :is(.mode, .engine) {
-    padding-inline: 5px;
-  }
-}
 @container (max-width:365px) {
   .header,
   .stage,
@@ -917,14 +888,13 @@
   .conversation {
     --pad: 11px;
   }
-  .toolbar .mode svg,
   .toolbar .local svg {
     display: none;
   }
   .toolbar {
     font-size: 11px;
   }
-  .toolbar :is(.mode, .engine, .local) {
+  .toolbar :is(.mode, .local) {
     padding-inline: 4px;
   }
   .toolbar .send,
@@ -937,14 +907,8 @@
   }
 }
 @container (max-width: 335px) {
-  .toolbar {
-    flex-wrap: wrap;
-  }
-  .toolbar .modes {
-    width: 100%;
-  }
-  .modes button {
-    flex: 1;
+  .toolbar .mode svg {
+    display: none;
   }
   .header .dock {
     padding-inline: 8px;

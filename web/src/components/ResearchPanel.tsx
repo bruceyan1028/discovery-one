@@ -6,7 +6,7 @@ import {
   ask,
   emptyDraft,
   focusDraft,
-  type Engine,
+  toolLabel,
   type Exchange,
   type Prompt,
   type Step,
@@ -98,7 +98,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const showHistory = overlay ? drawer : !collapsed;
   const turns = threads.find((t) => t.id === id)?.turns ?? [];
   const [mode, setMode] = useState<Prompt["mode"]>(turns.at(-1)?.mode ?? "research");
-  const [engine, setEngine] = useState<Engine>(turns.at(-1)?.research?.workflow?.engine ?? "langgraph");
   const [flow, setFlow] = useState<Workflow>();
   const [text, setText] = useState("");
   const [quote, setQuote] = useState("");
@@ -231,7 +230,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setId(next);
     const last = threads.find((t) => t.id === next)?.turns.at(-1);
     setMode(last?.mode ?? "research");
-    setEngine(last?.research?.workflow?.engine ?? "langgraph");
     setQuote("");
     setText("");
     setMentions([]);
@@ -243,7 +241,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setText(t.question);
     setMode(t.mode);
     setQuote(t.quote);
-    setEngine(t.research?.workflow?.engine ?? "langgraph");
     setMentions(
       (t.mentions ?? []).map((signal_id) => ({
         signal_id,
@@ -296,32 +293,26 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setBusy(true);
     try {
       const result = available
-        ? await ask(
-            prompt,
-            turns,
-            controller.signal,
-            (event) => {
-              if (event.type === "workflow") setFlow(event);
-              if (event.type === "step")
-                setSteps((old) => {
-                  const next = [...old];
-                  next[event.index] = event;
-                  return next;
-                });
-              if (event.type === "delta") setPartial((old) => old + event.text);
-              if (event.type === "notice") setNotice(event.text);
-              if (event.type === "tool") {
-                setPartial("");
-                setSteps((old) => [...old, { label: event.name, status: "running" }]);
-              }
-              if (event.type === "tool_result")
-                setSteps((old) => [
-                  ...old.slice(0, -1),
-                  { label: event.name, status: event.ok ? "done" : "error" },
-                ]);
-            },
-            engine,
-          )
+        ? await ask(prompt, turns, controller.signal, (event) => {
+            if (event.type === "workflow") setFlow(event);
+            if (event.type === "step")
+              setSteps((old) => {
+                const next = [...old];
+                next[event.index] = event;
+                return next;
+              });
+            if (event.type === "delta") setPartial((old) => old + event.text);
+            if (event.type === "notice") setNotice(event.text);
+            if (event.type === "tool") {
+              setPartial("");
+              setSteps((old) => [...old, { label: toolLabel(event.name), status: "running" }]);
+            }
+            if (event.type === "tool_result")
+              setSteps((old) => [
+                ...old.slice(0, -1),
+                { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
+              ]);
+          })
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
@@ -528,44 +519,26 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           {available === null ? (
             <span className={s.local}>连接中…</span>
           ) : available ? (
-            <>
-              <div className={s.modes} role="group" aria-label="对话模式">
-                <button
-                  disabled={busy}
-                  className={s.mode}
-                  aria-pressed={mode === "research"}
-                  onClick={() => setMode("research")}
-                >
-                  <Glyph name="research" size={16} />
-                  深度研究
-                </button>
-                <button
-                  disabled={busy}
-                  className={s.mode}
-                  aria-pressed={mode === "chat"}
-                  onClick={() => setMode("chat")}
-                >
-                  <Glyph name="chat" size={16} />
-                  普通问答
-                </button>
-              </div>
-              {mode === "research" && (
-                <label className={s.engine}>
-                  {engine === "langgraph" ? "LangGraph" : "自研"}
-                  <Glyph name="down" size={13} />
-                  <select
-                    aria-label="研究引擎"
-                    title="研究引擎"
-                    disabled={busy}
-                    value={engine}
-                    onChange={(event) => setEngine(event.target.value === "native" ? "native" : "langgraph")}
-                  >
-                    <option value="langgraph">LangGraph</option>
-                    <option value="native">自研</option>
-                  </select>
-                </label>
-              )}
-            </>
+            <div className={s.modes} role="group" aria-label="对话模式">
+              <button
+                disabled={busy}
+                className={s.mode}
+                aria-pressed={mode === "research"}
+                onClick={() => setMode("research")}
+              >
+                <Glyph name="research" size={16} />
+                深度研究
+              </button>
+              <button
+                disabled={busy}
+                className={s.mode}
+                aria-pressed={mode === "chat"}
+                onClick={() => setMode("chat")}
+              >
+                <Glyph name="chat" size={16} />
+                普通问答
+              </button>
+            </div>
           ) : (
             <>
               <span className={s.local}>
@@ -638,6 +611,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     <section
       ref={panel}
       className={s.shell}
+      onClickCapture={() => window.dispatchEvent(new Event("discovery-one-collapse"))}
       data-dock={docked || undefined}
       aria-label={docked ? "Copilot" : "AI 对话"}
     >

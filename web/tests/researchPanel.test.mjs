@@ -12,7 +12,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const { ResearchPanel } = await vite.ssrLoadModule("/src/components/ResearchPanel.tsx");
-const { Result } = await vite.ssrLoadModule("/src/components/ResearchResult.tsx");
+const { Result, ResearchPath } = await vite.ssrLoadModule("/src/components/ResearchResult.tsx");
 const { default: articleList } = await vite.ssrLoadModule("/src/components/ArticleList.module.css");
 const { default: workbench } = await vite.ssrLoadModule("/src/components/DiscoveryOneApp.module.css");
 const { NAV } = await vite.ssrLoadModule("/src/content.ts");
@@ -78,6 +78,30 @@ test("GitHub Pages shows local search, independent history and the same Copilot 
   assert.doesNotMatch(closed, /<textarea/);
 });
 
+test("live and saved research show user-facing steps without framework names", () => {
+  for (const engine of ["langgraph", "native"]) {
+    const flow = { engine, nodes: ["scope", "read"], elapsed_ms: { scope: 26 } };
+    for (const live of [true, false]) {
+      const html = renderToStaticMarkup(createElement(ResearchPath, { flow, live }));
+      assert.match(html, /范围.*26 ms.*阅读/);
+      assert.doesNotMatch(html, /langgraph|native|自研|研究引擎/i);
+    }
+  }
+});
+
+test("chat displays per-visit timings and keeps implementation details out of the conversation", () => {
+  const workflow = {
+    engine: "langgraph", nodes: ["chat_model", "chat_tools", "chat_model"], durations_ms: [12, 4, 46],
+  };
+  const turn = { question: "问", answer: "答", tools: ["search_signals"], workflow };
+  const html = renderToStaticMarkup(createElement(Result, { turn, local: false }));
+  assert.match(html, /问答过程.*12 ms.*4 ms.*46 ms.*检索站内资料/);
+  assert.doesNotMatch(html, /langgraph|自研|search_signals|chat_model/i);
+  const live = renderToStaticMarkup(createElement(ResearchPath, { flow: workflow, live: true }));
+  assert.equal(live.match(/进行中/g)?.length, 1);
+  assert.match(live, /aria-current="step".*整理结果.*进行中/);
+});
+
 test("answer links use verified HTTP sources and diagnostics start collapsed", () => {
   const turn = {
     question: "如何比较？",
@@ -112,14 +136,14 @@ test("answer links use verified HTTP sources and diagnostics start collapsed", (
   };
   const html = renderToStaticMarkup(createElement(Result, { turn, local: false, onFocusSource: () => {} }));
   assert.equal(html.match(/href="https:\/\/example.org\/one"/g)?.length, 2);
-  assert.doesNotMatch(html, /javascript:|<script>|<details[^>]* open/);
+  assert.doesNotMatch(html, /javascript:|<script>|<details[^>]* open|langgraph|自研|研究引擎/i);
   for (const text of [
     "<h3>结论</h3>",
     "<strong>重点</strong>",
     "只问这条资料 [1]",
-    "LangGraph",
+    "阅读",
     "45 ms",
-    "LangSmith",
+    "追踪 ID",
     turn.trace_id,
   ])
     assert.ok(html.includes(text), text);

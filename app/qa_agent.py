@@ -12,7 +12,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import agent_trace, mcp_server, query
+from . import agent_trace, chat_flow, mcp_server, query
 from .research_harness import HarnessError, ResearchRun, resolve_scope
 
 log = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ class Turn(BaseModel):
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["chat", "research"] = "chat"
-    engine: Literal["native", "langgraph"] = "native"
+    engine: Literal["native", "langgraph"] = "langgraph"
     question: Question
     mentions: list[SignalId] = Field(default_factory=list, max_length=3)
     quote: str = Field(default="", max_length=4000)
@@ -199,10 +199,20 @@ def _chat_context(db, settings, body, history, context_step):
 
 
 def _chat(db, settings, config, messages, tools, run):
-    used = []
-    for attempt in range(1, MAX_ROUNDS + 1):
+    # The graph sees only routing decisions. Consume each batch of calls once.
+    used, calls = [], []
+    answer = ""
+    attempt = 0
+
+    def model(stage):
+        nonlocal attempt, tools, answer, calls
+        if calls or answer:
+            raise HarnessError("对话步骤顺序异常，请重试")
+        if attempt >= MAX_ROUNDS:
+            raise HarnessError("工具调用轮次已达上限，请缩小范围")
+        attempt += 1
         try:
-            with run.span(
+            with stage.span(
                 "chat.model",
                 "llm",
                 attempt=attempt,
@@ -217,21 +227,30 @@ def _chat(db, settings, config, messages, tools, run):
         except HTTPError as exc:
             if tools and not used and exc.code in (400, 422):
                 tools = []
+                stage.record(retry_without_tools=True)
                 yield {"type": "notice", "text": "模型不支持工具，本轮使用已有上下文回答"}
-                continue
+                return "retry"
             raise
         if not calls:
-            return {"type": "done", "answer": answer.strip(), "tools": used}
+            return "done"
         if len(used) + len(calls) > MAX_CALLS:
             raise HarnessError("工具调用次数已达上限，请缩小范围")
         messages.append({"role": "assistant", "content": answer, "tool_calls": calls})
-        for call in calls:
+        answer = ""
+        return "tools"
+
+    def call_tools(stage):
+        nonlocal calls
+        if not calls:
+            raise HarnessError("没有待执行的工具请求")
+        pending, calls = calls, []
+        for call in pending:
             name = call["function"]["name"]
             used.append(name)
             yield {"type": "tool", "name": name}
             # Never use arbitrary model-generated names or arguments as trace metadata.
             tool = name if name in TOOLS else "unknown"
-            with run.span(
+            with stage.span(
                 f"tool.{tool}", "tool", attempt=attempt, input_chars=len(call["function"]["arguments"])
             ) as step:
                 ok, text = _tool(db, settings, call["function"])
@@ -240,7 +259,12 @@ def _chat(db, settings, config, messages, tools, run):
                     step.fail()
             yield {"type": "tool_result", "name": name, "ok": ok}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": text})
-    raise HarnessError("工具调用轮次已达上限，请缩小范围")
+        if attempt >= MAX_ROUNDS:
+            raise HarnessError("工具调用轮次已达上限，请缩小范围")
+        return "model"
+
+    workflow = yield from chat_flow.execute(run, model, call_tools)
+    return {"type": "done", "answer": answer.strip(), "tools": used, "workflow": workflow}
 
 
 def ask_stream(db, settings, config, body: AskRequest, *, tracing=True):

@@ -32,3 +32,6 @@ web/public/assets/board-logos/
 
 # Local onboarding trial output
 onboarding-reports/
+
+# Local LangGraph Studio checkpoints
+.langgraph_api/

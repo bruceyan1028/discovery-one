@@ -159,13 +159,14 @@ def test_interrupted_stream(client, gateway):
     response = stream({"content": "partial"}, complete=False)
     gateway.reply(response)
     events = ask(client, mode="chat")
-    assert [e["type"] for e in events] == ["delta", "error"]
+    assert [e["type"] for e in events] == ["workflow", "delta", "error"]
     assert "中断" in events[-1]["message"]
     assert response.closed
 
 
 def test_disconnect(settings, seeded_db, gateway):
     events = qa_agent.ask_stream(seeded_db, settings, {}, qa_agent.AskRequest(question="q", mode="research"))
+    assert next(events)["type"] == "workflow"
     assert next(events)["type"] == "step"
     events.close()
     assert not gateway.requests
@@ -191,7 +192,9 @@ def test_fragmented_tool_and_context(client, gateway):
         history=[{"question": "上一轮", "answer": "上次回答"}],
     )
     assert events[-1]["tools"] == ["search_signals"]
-    assert events[1]["ok"]
+    assert [e for e in events if e["type"] == "tool_result"] == [
+        {"type": "tool_result", "name": "search_signals", "ok": True}
+    ]
     messages = gateway.requests[-1]["messages"]
     assert messages[1]["content"] == "上一轮"
     assert "原文" in messages[3]["content"] and "Anthropic" in messages[3]["content"]

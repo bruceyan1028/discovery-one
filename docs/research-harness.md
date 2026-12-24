@@ -5,7 +5,7 @@
 ## 从哪里提问
 
 - 在主导航选择「AI 对话」打开**独立页面**，也可以在工作台地址后添加 `#/ai`。本地默认路径是 `/app/#/ai`。GitHub Pages 直接发布工作台时使用 `/discovery-one/#/ai`，镜像整个 Dev 站点时使用 `/discovery-one/app/#/ai`。从工作台进入后，可以用浏览器后退返回原视图。
-- **对话历史**位于主导航与阅读区之间。窄屏上点顶部的时钟图标查看历史，点菜单图标打开主导航。对话页和 Copilot 会随工作台一起切换浅色、深色和系统主题。
+- **对话历史**位于主导航与阅读区之间。点击历史栏或右侧对话区会自动收起主导航，左侧箭头可重新展开。窄屏上点顶部的时钟图标查看历史，点菜单图标打开主导航。对话页和 Copilot 会随工作台一起切换浅色、深色和系统主题。
 - 点击工作台右下角的 **Copilot**，在桌面端可一边阅读一边提问。打开文章后点击「当前资料」将它添加到草稿，或先划选文字再打开 Copilot。面板已打开时可点击「引用划选」。窄屏下可用右上角的关闭按钮回到原文。
 - **切换视图**时，在独立页面点击右上角的 Copilot 即可停靠，在面板顶部点击全屏按钮可回到独立页面。两处共用草稿、当前对话与生成进度。可在「最近对话」中搜索和删除本机记录，或用 Ctrl + K（macOS 用 ⌘ + K）聚焦历史搜索。
 
@@ -15,7 +15,7 @@
 
 | 输入框显示 | 查询范围与结果 |
 | --- | --- |
-| 深度研究 | API 模式的新对话默认使用 LangGraph。模型规划检索、筛选站内资料、生成带编号引用的回答。展开「研究过程」可查看关键词、候选数、读取结果与执行路径。 |
+| 深度研究 | 模型规划检索、筛选站内资料、生成带编号引用的回答。展开「研究过程」可查看关键词、候选数、读取结果与执行路径。 |
 | 普通问答 | 使用同一 API。模型可按需调用站内检索、频道、实体、简报和统计等只读工具。 |
 | 本地检索 | GitHub Pages、纯静态站点，或页面加载时未检测到可用的问答 API 和模型。浏览器从当前已加载的快照中摘录最多四条资料。显示「示例索引」时用的是内置样例。 |
 
@@ -72,7 +72,6 @@ make api
 ```json
 {
   "mode": "research",
-  "engine": "langgraph",
   "question": "仅根据 [2] 解释哪些环节需要人工参与",
   "quote": "",
   "mentions": [],
@@ -88,11 +87,12 @@ make api
 
 用 SSE 的 `data` 字段传输 JSON。研究的 `step` 按 `index` 覆盖状态。普通问答发送 `tool`、`tool_result` 和可选的 `notice`。两者都用 `delta` 输出临时文本，只有收到 `done` 才可保存，并以最终 `answer` 替换临时片段。研究结果还包含 `research.steps`、`sources`、`found` 和 `seconds`。遇到 `error` 或提前断流时丢弃临时结果。
 
-## 比较两种研究流程
+## 在 LangGraph 中查看执行进度
 
-在「深度研究」旁选择「LangGraph」或「自研」。页面新会话默认选择 LangGraph，直接调用接口时省略 `engine` 沿用 `native`。旧记录没有路径时，页面只展示已经保存的步骤。每次发送只执行一种引擎，切换选项不会重发问题或产生额外模型请求。
+独立页和 Copilot 都只提交问题、对话模式、引用和历史。后端默认用 LangGraph 调度。页面高亮当前步骤，完成后展开「问答过程」或「研究过程」可查看实际路径和每一步的耗时。只有 API 模式会执行图，纯静态 Pages 的本地检索不会生成线程。
 
-用两段新会话分别选择两种引擎，保持问题、模型、资料和日期一致。先核对候选数、引用编号和实际使用的来源，再比较模型调用次数和耗时。实际模型可能产生不同的检索词或答案。回归测试使用相同的模拟模型响应，以便单独验证流程的差异。
+- [普通问答](../app/chat_flow.py)从 `chat_model` 开始。需要查询资料时进入 `chat_tools`，再回到模型处理结果。若模型拒绝工具参数，会禁用工具再试一次。`done.workflow.durations_ms` 按访问顺序保存时长，同一节点多次执行时各自计时。
+- [深度研究](../app/research_flow.py)按下面的条件路径运行。限定来源的追问会直接读取已选资料。开发者可通过 API 显式指定 `engine: "native"` 做研究流程回归。省略该字段时，研究请求现在默认使用 `langgraph`，会在原有 SSE 事件之间增加 `workflow` 事件。
 
 ```mermaid
 flowchart LR
@@ -105,8 +105,8 @@ flowchart LR
     select -->|没有相关资料| empty
 ```
 
-- 请求字段 `engine` 可选 `langgraph` 或 `native`。LangGraph 在进入节点时发送 `{"type":"workflow","engine":"langgraph","nodes":["scope","plan"]}` 这样的累计路径。两种引擎都在 `done.research.workflow` 中给出实际路径。展开研究过程，可查看 `elapsed_ms` 对应的各节点耗时。总耗时还包括节点间的调度，流式步骤的计时包含等待下游读取的时间。普通对话不需要选择引擎。
-- 在 LangSmith 中按回答的追踪 ID 打开记录。根记录输出包含 `langgraph` 和 `workflow_nodes`。LangGraph 模式中，展开 `workflow.search` 可逐次查看 `research.search`，展开 `workflow.report` 可查看首个模型片段的到达时间和网关返回的用量。自研模式保留原来的单层业务步骤。限定来源时应看到 `searches=0`，作答时 `history_messages=0`。
+- 请求字段 `engine` 可选 `langgraph` 或 `native`。LangGraph 在进入节点时发送 `{"type":"workflow","engine":"langgraph","nodes":["scope","plan"]}` 这样的累计路径。两种引擎都在 `done.research.workflow` 中给出实际路径。展开研究过程，可查看 `elapsed_ms` 对应的各节点耗时。总耗时还包括节点间的调度，流式步骤的计时包含等待下游读取的时间。普通问答不传 `engine`。
+- 在 LangSmith 中按回答的追踪 ID 打开记录。根记录输出包含 `langgraph` 和 `workflow_nodes`。LangGraph 模式中，展开 `workflow.search` 可逐次查看 `research.search`，展开 `workflow.report` 可查看首个模型片段的到达时间和网关返回的用量。显式调用 `native` 时保留原来的单层业务步骤。限定来源时应看到 `searches=0`，作答时 `history_messages=0`。
 - [调度代码](../app/research_flow.py)中的 LangGraph 负责分支和终止。每轮在独立的内存检查点中只记录调度状态。节点通过 `interrupt` 请求当前步骤，由原有 SSE 生成器执行，再通过 `Command(resume=...)` 交回布尔结果。这样恢复节点时不会重复调用模型，取消流时能关闭正在运行的生成器。请求结束后不支持跨进程恢复。
 - 调用图时关闭 SDK 自动追踪，保留显式的脱敏步骤。密钥只放在 API 进程中。要离线查看实际图结构，在安装依赖后从项目根目录运行下列命令。
 
@@ -118,9 +118,23 @@ LANGSMITH_TRACING=false .venv/bin/python -c 'from app.research_flow import build
 
 ```sh
 .venv/bin/ruff check app tests scripts
-LANGSMITH_TRACING=false .venv/bin/python -m pytest tests/test_graph_workflow.py tests/test_graph_isolation.py tests/test_research_harness.py
+LANGSMITH_TRACING=false .venv/bin/python -m pytest tests/test_chat_flow.py tests/test_graph_driver.py tests/test_graph_monitor.py tests/test_graph_workflow.py tests/test_graph_isolation.py tests/test_research_harness.py
 (cd web && npm ci && node --test tests/*.test.mjs && npm run build)
 ```
+
+## 本地 Studio 和只读进度页
+
+开发时可以启动独立的 LangGraph Agent Server。建议使用独立的 Python 3.13 环境，在仓库根目录运行下列命令。Studio 只加载[控制图](../app/studio_graphs.py)，不需要模型或 LangSmith 密钥。
+
+```sh
+uv venv --python 3.13 .venv/studio-env
+uv pip install --python .venv/studio-env/bin/python "langgraph-cli[inmem]" "langgraph>=1.3.6,<2"
+PYTHONPATH="$PWD" PYTHON_DOTENV_DISABLED=1 LANGGRAPH_CLI_NO_ANALYTICS=1 LANGGRAPH_NO_VERSION_CHECK=1 .venv/studio-env/bin/langgraph dev --host 127.0.0.1 --port 18656 --no-browser --no-reload
+```
+
+在另一个终端运行 `.venv/bin/python -m scripts.graph_monitor --port 18657 --graph-port 18656`。给工作台的 **API 进程** 设置 `DISCOVERY_STUDIO_PORT=18656` 后重新启动 API，打开[本地进度页](http://127.0.0.1:18657/)并在工作台提问。进度页默认跟随最新线程。点击某条记录可固定查看，再勾选「跟随最新」可恢复。也可以从进度页进入 Studio，选择 `chat` 或 `research` 浏览线程。每次提问对应一个线程。LangSmith 开启时，线程 ID 就是回答下的「追踪 ID」。
+
+[驱动程序](../app/graph_driver.py)在 API 内执行每个步骤，同时把路由决策同步到本机 Agent Server 的同一张图。图停在 `interrupt` 时，工作台正在执行这个步骤，程序会自动恢复。请在独立线程中做手动调试。模型和工具只在 API 内调用一次。Studio 只接收随机 ID、图名、状态和固定路由值，不接收对话内容、资料或工具参数。检查点位于本机的 `.langgraph_api/`。只读进度页和 Studio 服务均应仅监听回环地址。关闭同步只需清空 `DISCOVERY_STUDIO_PORT` 并重启 API。同步不可用时，问答仍在 API 内继续。
 
 ## LangSmith 全链路追踪
 
@@ -141,12 +155,13 @@ uv run --no-project --env-file .env .venv/bin/python -m scripts.langsmith_check
 
 检查会写入一条带有子步骤的合成记录 `discovery.check`，再按 ID 读回。它不访问业务库或模型。仅有写入权限时，可由具备读取权限的人在项目中按打印的 ID 核对。修改配置后重新启动 API 服务。
 
-打开页面发送一次普通问答和一次深度研究，在回答下展开「LangSmith 追踪 ID」。在 LangSmith 的 Tracing 项目中按该 ID 查找对应的执行记录。页面 ID 在 SDK 排队时生成，后台网络错误或采样可能导致该记录未入库。追踪 ID 随回答保存在当前浏览器中，追问时不会发送给模型。默认的 `python -m scripts.harness_demo` 离线实验始终关闭追踪。
+打开页面发送一次普通问答和一次深度研究，在回答下展开「追踪 ID」。在 LangSmith 的 Tracing 项目中按该 ID 查找对应的执行记录。页面 ID 在 SDK 排队时生成，后台网络错误或采样可能导致该记录未入库。追踪 ID 随回答保存在当前浏览器中，追问时不会发送给模型。默认的 `python -m scripts.harness_demo` 离线实验始终关闭追踪。
 
 | 执行节点 | 可核对的数据 |
 | --- | --- |
 | `discovery.chat`、`discovery.research` | 一次提问的总耗时、回答长度、工具调用或入选资料数量 |
 | `context`、`research.scope` | 历史消息条数、引用范围 |
+| `workflow.chat_model`、`workflow.chat_tools` | 每轮模型决策和工具执行的次序与时长 |
 | `chat.model`、`tool.*` | 模型请求轮次、是否启用工具、允许的工具名称及执行结果 |
 | `research.plan`、`research.search`、`research.select` | 检索规划、每次检索的结果数、筛选调用 |
 | `research.read`、`research.report`、`research.citations` | 正文长度、是否退回摘要、生成阶段和有效或无效的引用次数 |

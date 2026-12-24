@@ -7,7 +7,8 @@ from functools import partial
 from inspect import isgenerator
 from time import monotonic
 from typing import TypedDict
-from uuid import uuid4
+
+from .graph_driver import drive
 
 
 class _State(TypedDict):
@@ -27,8 +28,8 @@ def _request_stage(state: _State, *, name: str) -> _State:
     return {"decision": interrupt(name)}
 
 
-def build_graph():
-    """Create a private, in-memory control graph for one turn."""
+def build_graph(*, studio=False):
+    """Studio supplies its own checkpointer. App turns use a private one."""
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.graph import END, START, StateGraph
 
@@ -43,7 +44,7 @@ def build_graph():
     graph.add_edge("read", "report")
     graph.add_edge("report", "citations")
     graph.add_edge("citations", END)
-    return graph.compile(checkpointer=InMemorySaver())
+    return graph.compile() if studio else graph.compile(checkpointer=InMemorySaver())
 
 
 def _stage(run, name):
@@ -55,7 +56,12 @@ def _stage(run, name):
         try:
             run.trace = step
             if graph:
-                yield {"type": "workflow", "engine": "langgraph", "nodes": list(workflow["nodes"])}
+                yield {
+                    "type": "workflow",
+                    "engine": "langgraph",
+                    "nodes": list(workflow["nodes"]),
+                    "elapsed_ms": dict(workflow["elapsed_ms"]),
+                }
             started = monotonic()
             result = getattr(run, f"stage_{name}")()
             if isgenerator(result):
@@ -69,22 +75,11 @@ def _stage(run, name):
 
 
 def _langgraph(run):
-    from langgraph.types import Command
-    from langsmith import tracing_context
+    def stage(name):
+        result = yield from _stage(run, name)
+        return bool(result)
 
-    graph = build_graph()
-    config = {"configurable": {"thread_id": str(uuid4())}}
-    request = {"decision": False}
-    while True:
-        # Disable automatic SDK instrumentation for the duration of this call
-        # only. An SSE consumer may resume the generator on another thread.
-        with tracing_context(enabled=False):
-            output = graph.invoke(request, config, version="v2")
-        if not output.interrupts:
-            return
-        (pending,) = output.interrupts
-        decision = yield from _stage(run, pending.value)
-        request = Command(resume=bool(decision))
+    yield from drive(build_graph(), "research", {"decision": False}, stage, run.trace.id)
 
 
 def _native(run):

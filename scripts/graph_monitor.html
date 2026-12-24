@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>线程监视 · Discovery One</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1200px;padding:30px;background:#f6f5f2;color:#232321;font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding-bottom:28px}header b{font-size:18px;letter-spacing:-.5px}header b:before{content:"✳";font-size:24px;color:#f2542d;margin-right:8px}
+a,button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:12px;background:none}a{padding:8px 14px;background:#242422;color:white;text-decoration:none}
+h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-.6px}h2{font-size:15px}
+main{display:grid;grid-template-columns:270px minmax(0,1fr);gap:20px;margin:18px 0}
+aside,article{background:#fffefa;border:1px solid #e8e6e0;border-radius:22px;padding:24px;min-width:0}
+aside{padding:16px;align-self:start}aside>.line{padding:5px 8px 12px}label{font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer}input{margin:0;accent-color:#dc4823}button .line+.line{padding-top:7px}small,time,code,footer,#connection{font-size:12px;color:#716e66;font-variant-numeric:tabular-nums}
+#threads{max-height:68vh;overflow:auto}button{width:100%;text-align:left;padding:12px;margin:2px 0}button:hover{background:#f5f4ef}
+button[aria-pressed=true]{background:#fff0e9;box-shadow:inset 0 0 0 1px #ffcbb5}
+#detail h2{font-size:20px}#detail>code{display:block;margin-top:4px;overflow-wrap:anywhere}
+#path{margin:22px 0;background:radial-gradient(#dedcd6 .9px,transparent 1px) 0 0/15px 15px,#f8f7f4;
+display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:22px 18px;border-radius:16px;min-height:96px}
+#path div{display:flex;align-items:center;gap:10px}#path div+div:before{content:"→";color:#8e8b84}
+#path span{background:#fff;border:1px solid #e4e1db;box-shadow:0 2px 4px #32220f09;padding:8px 13px;text-align:center;border-radius:12px;font-weight:550}
+#path .active{color:white;background:#dc4823;border-color:#dc4823;box-shadow:0 0 0 4px #fdd9c8}
+.active,[data-status=running],[data-status=failed]{color:#bb3916}
+ol{list-style:none;padding:0;margin:10px 0 0}li{display:grid;grid-template-columns:32px 1fr auto;align-items:center;border-top:1px solid #eeece7;padding:9px 0}
+li code{margin-left:10px}#empty{padding:80px 16px;text-align:center;color:#716e66}footer{text-align:center}
+@media(max-width:740px){body{padding:15px}main{grid-template-columns:1fr;gap:12px}article,aside{padding:15px}#threads{max-height:175px}header{padding-bottom:18px}li code{display:block;margin:0}h1{font-size:21px}#connection{max-width:50%;text-align:right}}
+</style>
+<header><b>Discovery One</b><a href="https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:__GRAPH_PORT__" target="_blank" rel="noopener noreferrer">打开 Studio ↗</a></header>
+<div class="line"><h1>LangGraph 线程监视</h1><span role="status" id="connection">正在连接…</span></div>
+<main>
+<aside><div class="line"><h2>最近线程 <small id="count"></small></h2><label><input type="checkbox" id="follow" checked>跟随最新</label></div><div id="threads"></div></aside>
+<article><p id="empty">等待本地线程</p><div id="detail" hidden></div></article>
+</main>
+<footer>仅监视本机 Discovery One 的问答与研究线程。页面不展示问题、回答或工具参数。</footer>
+<script>
+const labels={scope:"确定范围",plan:"制定计划",search:"检索",select:"筛选",read:"阅读",report:"撰写回答",citations:"核对引用",chat_model:"模型调用",chat_tools:"工具执行"};
+const statusText={running:"执行中",complete:"已完成",cancelled:"已取消",failed:"失败",idle:"空闲"};
+const graphText={chat:"普通问答",research:"深度研究"};
+const el=id=>document.getElementById(id);
+const clock=at=>at?new Date(at).toLocaleTimeString("zh-CN",{hour12:false}):"—";
+const badge=t=>`<small data-status="${t.status}">${statusText[t.status]}</small>`;
+let selected="", displayed="", timer, revision=0;
+function draw(data){
+  const {threads,history,current}=data;
+  const t=threads.find(item=>item.id===data.selected);
+  el("connection").textContent="本机已连接 · "+clock(Date.now());
+  el("count").textContent=threads.length+" 条";
+  const list=threads.map(row=>`<button aria-pressed="${row.id===t?.id}" data-id="${row.id}"><span class="line"><b>${graphText[row.graph]}</b>${badge(row)}</span><span class="line"><code>${row.id.slice(0,8)}…</code><time>${clock(row.at)}</time></span></button>`).join("");
+  if(el("threads").innerHTML!==list){
+    const changed=displayed!==t?.id;
+    el("threads").innerHTML=list;
+    if(!selected&&changed) el("threads").scrollTop=0;
+  }
+  displayed=t?.id||"";
+  if(!t) selected="";
+  el("follow").checked=!selected;
+  el("follow").disabled=!t;
+  el("detail").hidden=!t;
+  el("empty").hidden=!!t;
+  if(!t){
+    el("empty").textContent=threads.length?"请选择线程":"还没有线程。在工作台发起问答或深度研究后，这里会显示执行路径。";
+    return;
+  }
+  const active=i=>i===history.length-1&&history[i].node===current?'class="active" aria-current="step"':'';
+  const path=history.map((s,i)=>`<div><span ${active(i)}>${labels[s.node]}</span></div>`).join("");
+  const log=history.map((s,i)=>`<li ${active(i)}><small>${String(i+1).padStart(2,"0")}</small><span>${labels[s.node]}<code>${s.node}</code></span><time>${clock(s.at)}</time></li>`).join("");
+  const detail=`<div class="line"><h2>${graphText[t.graph]}</h2>${badge(t)}</div><code>${t.id}</code>
+    <div id="path" aria-label="实际节点路径">${path||"暂无节点记录"}</div>
+    <div class="line"><h2>执行记录</h2><small>${current?"当前 · "+labels[current]:"节点进入时间"}</small></div><ol>${log}</ol>`;
+  if(el("detail").innerHTML!==detail) el("detail").innerHTML=detail;
+}
+async function refresh(){
+  clearTimeout(timer);
+  const request=++revision;
+  let delay=1200;
+  try{
+    const response=await fetch("/api/threads"+(selected?"/"+selected:""),{cache:"no-store"});
+    if(!response.ok) throw Error();
+    const data=await response.json();
+    if(data.current) delay=650;
+    if(request===revision) draw(data);
+  }catch{
+    if(request!==revision)return;
+    el("connection").textContent="本机连接中断 · 正在重试";
+    el("detail").hidden=true;el("empty").hidden=false;
+    el("threads").textContent=el("count").textContent="";
+    el("empty").textContent="请确认本地 LangGraph 服务正在运行。";
+  }finally{if(request===revision)timer=setTimeout(refresh,delay)}
+}
+el("follow").onchange=e=>{
+  selected=e.target.checked?"":displayed;
+  if(!selected) el("threads").scrollTop=0;
+  refresh();
+};
+el("threads").onclick=e=>{
+  const id=e.target.closest("button")?.dataset.id;
+  if(id){selected=id;refresh()}
+};
+refresh();
+</script>
+</html>

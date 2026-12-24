@@ -37,12 +37,25 @@ test("split UTF-8 and the final verified answer", async () => {
   assert.equal(result.answer, "参考〔来源未核实〕");
 });
 
-test("only research sends the selected engine, with LangGraph as the default", () => {
+test("request payloads leave orchestration to the server even when following legacy threads", () => {
   const question = { mode: "research", question: "问", mentions: [], quote: "" };
-  assert.equal(harness.requestFor(question, []).engine, "langgraph");
-  assert.equal(harness.requestFor(question, [], "native").engine, "native");
+  const legacy = { ...question, answer: "答", research: { sources: [], workflow: { engine: "native" } } };
+  assert.deepEqual(harness.requestFor(question, []), { ...question, history: [] });
+  assert.doesNotMatch(JSON.stringify(harness.requestFor({ ...question, engine: "native" }, [legacy])), /engine/);
   const chat = { ...question, mode: "chat" };
-  assert.deepEqual(harness.requestFor(chat, [], "native"), { ...chat, history: [] });
+  assert.deepEqual(harness.requestFor(chat, []), { ...chat, history: [] });
+});
+
+test("repeated chat steps keep individual times out of model history", async () => {
+  const workflow = {
+    engine: "langgraph", nodes: ["chat_model", "chat_tools", "chat_model"], durations_ms: [12, 4, 46],
+  };
+  const done = await harness.readAnswer(stream({ type: "done", answer: "答", workflow }), () => {});
+  assert.deepEqual(done.workflow, workflow);
+  assert.deepEqual(harness.workflowPath(done.workflow), ["分析问题", "调用工具", "整理结果"]);
+  assert.deepEqual(harness.historyFor([{ ...done, question: "问" }], "chat"), [
+    { question: "问", answer: "答", sources: {} },
+  ]);
 });
 
 test("live workflow snapshots and the completed path stay distinct from prompt history", async () => {
@@ -55,11 +68,8 @@ test("live workflow snapshots and the completed path stay distinct from prompt h
     (event) => progress.push(event),
   );
   assert.deepEqual(progress, [snapshot]);
-  assert.deepEqual(harness.workflowPath(progress[0]).labels, ["范围", "阅读"]);
-  assert.deepEqual(harness.workflowPath(answer.research.workflow), {
-    engine: "LangGraph",
-    labels: ["范围", "阅读", "作答", "核对引用"],
-  });
+  assert.deepEqual(harness.workflowPath(progress[0]), ["范围", "阅读"]);
+  assert.deepEqual(harness.workflowPath(answer.research.workflow), ["范围", "阅读", "作答", "核对引用"]);
   assert.deepEqual(harness.historyFor([{ ...answer, question: "问" }], "research"), [
     { question: "问", answer: "答", sources: {} },
   ]);
@@ -69,10 +79,10 @@ test("native and early-stop paths show only observed nodes, and legacy reports h
   const nodes = ["scope", "plan", "search", "select", "read", "report", "citations"];
   const labels = ["范围", "规划", "检索", "筛选", "阅读", "作答", "核对引用"];
   for (const length of [3, 4, 7]) {
-    assert.deepEqual(harness.workflowPath({ engine: "native", nodes: nodes.slice(0, length) }), {
-      engine: "自研",
-      labels: labels.slice(0, length),
-    });
+    assert.deepEqual(
+      harness.workflowPath({ engine: "native", nodes: nodes.slice(0, length) }),
+      labels.slice(0, length),
+    );
   }
   assert.equal(harness.workflowPath(undefined), undefined);
   assert.equal(harness.workflowPath({ engine: "native", nodes: ["constructor"] }), undefined);

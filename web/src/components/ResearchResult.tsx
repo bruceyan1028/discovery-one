@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   traceId,
+  toolLabel,
   researchDuration,
   workflowPath,
   type Exchange,
@@ -16,15 +17,15 @@ export function ResearchPath({ flow, live }: { flow?: Workflow; live?: boolean }
   if (!path || !flow) return null;
   return (
     <div className={s.flow} aria-live={live ? "polite" : undefined}>
-      <strong>{path.engine}</strong>
-      <ol aria-label="研究路径">
-        {path.labels.map((label, i) => {
-          const time = researchDuration(flow.elapsed_ms?.[flow.nodes[i]]);
+      <ol aria-label="执行步骤">
+        {path.map((label, i) => {
+          const time = researchDuration(flow.durations_ms?.[i] ?? flow.elapsed_ms?.[flow.nodes[i]]);
+          const active = live && i === path.length - 1;
           return (
-            <li key={i} aria-current={live && i === path.labels.length - 1 ? "step" : undefined}>
+            <li key={i} aria-current={active ? "step" : undefined}>
               <span>
                 {label}
-                {time && <em>{time}</em>}
+                {active ? <em>进行中</em> : time && <em>{time}</em>}
               </span>
             </li>
           );
@@ -138,7 +139,16 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           <Steps steps={report.steps} />
         </details>
       )}
-      {turn.tools && turn.tools.length > 0 && <small>使用工具 · {turn.tools.join("、")}</small>}
+      {!report && (workflowPath(turn.workflow) || !!turn.tools?.length) && (
+        <details className={s.details}>
+          <summary>
+            <Glyph name="down" size={15} />
+            问答过程{turn.tools?.length ? ` · 调用工具 ${turn.tools.length} 次` : ""}
+          </summary>
+          <ResearchPath flow={turn.workflow} />
+          {!!turn.tools?.length && <small>{turn.tools.map(toolLabel).join("、")}</small>}
+        </details>
+      )}
       {report && report.sources.length > 0 && (
         <section className={s.sources} aria-label="来源">
           <h3>
@@ -187,7 +197,7 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
         <details className={s.details}>
           <summary>
             <Glyph name="down" size={15} />
-            LangSmith 追踪 ID
+            追踪 ID
           </summary>
           <code>{trace}</code>
         </details>
