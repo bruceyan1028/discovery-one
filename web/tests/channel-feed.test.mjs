@@ -4,6 +4,17 @@ import { fileURLToPath } from "node:url";
 import { runnerImport } from "vite";
 const { module: { completeFeeds, loadSnapshot, toArticles } } =
   await runnerImport(fileURLToPath(new URL("../src/data/snapshot.ts", import.meta.url)), { configFile: false });
+const { module: { channelArticles } } =
+  await runnerImport(fileURLToPath(new URL("../src/channels.ts", import.meta.url)), { configFile: false });
+
+test("the channel keeps the archive order across platform files, partial loads and equal ages", () => {
+  const a = { id: "a", cat: "article", age: 12.4 };
+  const b = { id: "b", cat: "wechat", age: 12.4 };
+  const channel = { items: ["b", "a"] };
+  assert.deepEqual(channelArticles(channel, [a]), [a]);
+  assert.deepEqual(channelArticles(channel, [a, b]), [b, a]);
+  assert.deepEqual(channelArticles(channel, [b, a]), [b, a]);
+});
 
 const core = {
   schema: "discovery-one.snapshot", partial: true, sources: { groups: [] }, daily: {},

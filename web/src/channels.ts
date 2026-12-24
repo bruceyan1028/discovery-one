@@ -3,6 +3,12 @@ import type { Article } from "./articles";
 
 export type Channel = { id: string; label: string; tone: string; items: string[] };
 
+/** The archive carries the timeline. Platform files can arrive in any order. */
+export function channelArticles(channel: Channel, feed: Article[]): Article[] {
+  const cards = new Map(feed.map((item) => [item.id, item]));
+  return channel.items.map((id) => cards.get(id)).filter((item): item is Article => !!item);
+}
+
 /** the channel's own stories, kept apart from the platform feed */
 export const CHANNEL_ARTICLES: Article[] = [
   {

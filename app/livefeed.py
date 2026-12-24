@@ -1368,6 +1368,16 @@ CHANNEL_LIMIT = 200
 ARCHIVE_DAYS = 30
 
 
+def _channel_order(card: dict[str, Any]) -> tuple[str, str]:
+    # Display ages round to six minutes and change on each refresh. The
+    # publication minute and ID keep the last slot stable, even after a restart.
+    stamp = card.get("published_at")
+    if not stamp:
+        published = datetime.now(CN_TZ) - timedelta(hours=float(card.get("age") or 0))
+        stamp = published.strftime("%Y-%m-%d %H:%M")
+    return str(stamp), str(card["id"])
+
+
 @lru_cache(maxsize=1)
 def _channel_taxonomy():
     from .taxonomy import load_taxonomy
@@ -1455,11 +1465,11 @@ class ChannelArchive:
                 bucket = buckets.setdefault(cid, [])
                 bucket.append(card)
                 if len(bucket) > CHANNEL_LIMIT * 2:
-                    bucket.sort(key=lambda c: c["age"])
+                    bucket.sort(key=_channel_order, reverse=True)
                     del bucket[CHANNEL_LIMIT:]
         saved = {}
         for bucket in buckets.values():
-            for card in sorted(bucket, key=lambda c: c["age"])[:CHANNEL_LIMIT]:
+            for card in sorted(bucket, key=_channel_order, reverse=True)[:CHANNEL_LIMIT]:
                 saved[card["id"]] = card
         return list(saved.values())
 
@@ -1601,7 +1611,7 @@ def _carry_channels(
         # Very old exports omit age. Keep those positions stable while sorting
         # all dated cards, so an unknown date never pushes a new story down.
         dated = iter(sorted((rid for rid in ids if by_id[rid].get("age") is not None),
-                            key=lambda rid: float(by_id[rid]["age"])))
+                            key=lambda rid: _channel_order(by_id[rid]), reverse=True))
         ordered = [next(dated) if by_id[rid].get("age") is not None else rid for rid in ids]
         visible, seen = [], set()
         for rid in ordered:
