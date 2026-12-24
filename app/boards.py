@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
 
-from .board_profiles import describe
+from .board_profiles import describe, retain_translations
 from .config import Settings
 
 log = logging.getLogger("boards")
@@ -234,6 +234,8 @@ def merge_board_snapshot(previous: Any, incoming: Any) -> Any:
         result[key] = merge_board_snapshot(old.get(key), value)
         if key == "models" and isinstance(value, list) and old.get("models"):
             _retain_measurements(old, result[key])
+        if key in ("github", "hfNew", "hfTrending") and isinstance(value, dict) and isinstance(old.get(key), dict):
+            retain_translations(key, old[key], result[key])
     return result
 
 

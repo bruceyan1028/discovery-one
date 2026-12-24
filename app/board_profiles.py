@@ -50,6 +50,37 @@ def _languages(row: Row) -> tuple[str, str]:
             zh if _CJK.search(zh) else "")
 
 
+def _projects(group: str, data: Row) -> Iterable[tuple[str, str, Row]]:
+    if group == "github":
+        for period in data.get("periods") or []:
+            for row in period.get("rows") or []:
+                if row.get("name"):
+                    yield "github", row["name"], row
+        return
+    for section in data.get("sections" if group == "hfTrending" else "periods") or []:
+        kind = section.get("key")
+        if kind not in _TYPES:
+            continue
+        periods = [section] if group == "hfTrending" else section.get("periods") or []
+        for period in periods:
+            for row in period.get("items") or []:
+                if repo := row.get("repo") or row.get("modelId"):
+                    yield kind, repo, row
+
+
+def retain_translations(group: str, previous: Row, current: Row) -> None:
+    """Carry a translation across ranking windows only when the original text still matches."""
+    known = {}
+    for kind, repo, row in _projects(group, previous):
+        en, zh = _languages(row)
+        if en and zh:
+            known[kind, repo, en] = known[kind, repo, zh] = (en, zh)
+    for kind, repo, row in _projects(group, current):
+        en, zh = _languages(row)
+        if bool(en) != bool(zh) and (pair := known.get((kind, repo, en or zh))):
+            row.update(description=pair[0], descriptionCn=pair[1])
+
+
 def translate_public(kind: str, rows: Iterable[Row]) -> None:
     """Only freshly fetched public summaries go to translation, never viewer requests."""
     pending: dict[str, dict[str, list[Row]]] = {"zh-CN": {}, "en": {}}
