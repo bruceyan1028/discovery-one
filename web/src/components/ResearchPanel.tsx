@@ -4,6 +4,7 @@ import {
   ask,
   emptyDraft,
   focusDraft,
+  traceId,
   type Exchange,
   type Prompt,
   type Source,
@@ -67,6 +68,7 @@ function renderAnswer(text: string, sources: Source[] = []) {
 
 function Result({ turn, onFocusSource }: { turn: Exchange; onFocusSource?: (id: number) => void }) {
   const report = turn.research;
+  const trace = traceId(turn.trace_id);
   return (
     <article className={s.turn}>
       <p className={s.question}>{turn.question}</p>
@@ -99,6 +101,12 @@ function Result({ turn, onFocusSource }: { turn: Exchange; onFocusSource?: (id: 
           </div>
         </div>
       ))}
+      {trace && (
+        <details className={s.trace}>
+          <summary>LangSmith 追踪 ID</summary>
+          <code>{trace}</code>
+        </details>
+      )}
     </article>
   );
 }

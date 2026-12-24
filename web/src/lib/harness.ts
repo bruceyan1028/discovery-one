@@ -20,7 +20,7 @@ export type Step = {
   until?: string;
 };
 export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number };
-export type Answer = { answer: string; research?: Report; tools?: string[] };
+export type Answer = { answer: string; research?: Report; tools?: string[]; trace_id?: string };
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
 export type Exchange = Answer & Prompt;
 export type Thread = { id: string; turns: Exchange[] };
@@ -30,6 +30,11 @@ type Progress =
   | { type: "tool_result"; name: string; ok: boolean }
   | ({ type: "step"; index: number } & Step);
 type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string };
+
+export function traceId(value: unknown) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  return typeof value === "string" && uuid.test(value) ? value : undefined;
+}
 
 // A visible, editable shortcut. The server is the sole authority on source scope.
 const sourcePrefix = /^仅根据 \[[1-4]\] 回答，\s*/;
@@ -69,7 +74,12 @@ export async function readAnswer(
         const event: Frame = JSON.parse(line.slice(5));
         if (event.type === "error") throw new Error(event.message);
         if (event.type === "done")
-          return { answer: event.answer, research: event.research, tools: event.tools };
+          return {
+            answer: event.answer,
+            research: event.research,
+            tools: event.tools,
+            trace_id: traceId(event.trace_id),
+          };
         progress(event);
       }
     }

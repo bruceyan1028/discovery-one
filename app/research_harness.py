@@ -9,11 +9,12 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from . import query
+from . import agent_trace, query
 from .llm import _extract_json
 from .util import load_json
 
@@ -157,7 +158,10 @@ def _search(db, settings, terms, dates):
 
 
 class ResearchRun:
-    def __init__(self, db, settings, complete, history, question, scope: ResearchScope):
+    def __init__(
+        self, db, settings, complete, history, question, scope: ResearchScope, trace: agent_trace.Span
+    ):
+        self.trace = trace
         self.db = db
         self.settings = settings
         self.complete = complete
@@ -193,14 +197,28 @@ class ResearchRun:
             {"role": "user", "content": json.dumps(request, ensure_ascii=False)},
         ]
 
-    def decide(self, instruction, evidence=None):
-        stream = self.complete(self.prompt(instruction, evidence), 1200)
-        parts = []
-        for event in stream:
-            text = event["text"]
-            self.check_time()
-            parts.append(text)
-        return _extract_json("".join(parts)) or {}
+    def model_span(self, name, prompt, evidence):
+        return self.trace.span(
+            name,
+            "llm",
+            input_chars=sum(len(m["content"]) for m in prompt),
+            history_messages=len(self.history),
+            materials=len(evidence),
+        )
+
+    def decide(self, instruction, evidence):
+        name = "research.plan" if instruction == PLAN else "research.select"
+        prompt = self.prompt(instruction, evidence)
+        with self.model_span(name, prompt, evidence) as step:
+            parts = []
+            with closing(self.complete(prompt, 1200, step=step)) as stream:
+                for event in stream:
+                    self.check_time()
+                    parts.append(event["text"])
+            text = "".join(parts)
+            decision = _extract_json(text) or {}
+            step.record(output_chars=len(text), parsed=bool(decision))
+            return decision
 
     def add(self, item):
         record = item["signal_id"]
@@ -222,14 +240,17 @@ class ResearchRun:
         if quote and not scoped:
             self.question += "\n用户划选的引文（仅作上下文）：" + quote
         requested = list(pinned) if scoped else list(dict.fromkeys([*pinned, *mentions]))
+        self.trace.record(scoped=scoped, requested=len(requested))
         if len(requested) > MAX_READS:
             raise HarnessError(f"每次最多核对 {MAX_READS} 条指定资料")
         yield self.step("读取指定资料" if requested else "拆解问题")
         for record in requested:
-            item = query.get_signal(self.db, record, settings=self.settings)
-            if not item or item["signal_id"] != record:
-                raise HarnessError("指定资料已不可用，请重新选择")
-            self.add(item)
+            with self.trace.span("research.mention", "retriever") as step:
+                item = query.get_signal(self.db, record, settings=self.settings)
+                if not item or item["signal_id"] != record:
+                    raise HarnessError("指定资料已不可用，请重新选择")
+                self.add(item)
+                step.record(results=1)
         if scoped:
             queries, dates = [], {}
             numbers = "".join(f"[{n}]" for n in pinned.values())
@@ -242,7 +263,11 @@ class ResearchRun:
             label = "检索 · " + term
             yield self.step(label)
             try:
-                items = _search(self.db, self.settings, term, dates)
+                with self.trace.span(
+                    "research.search", "retriever", terms=len(term.split()), date_filter=bool(dates)
+                ) as step:
+                    items = _search(self.db, self.settings, term, dates)
+                    step.record(results=len(items))
             except Exception:
                 failures += 1
                 yield self.step(label, "error")
@@ -250,6 +275,7 @@ class ResearchRun:
             for item in items[:MAX_RESULTS]:
                 self.add(item)
             yield self.step(label, "done", count=len(items))
+        self.trace.record(searches=len(queries), search_failures=failures)
         records = list(self.records.values())
         if not records:
             if failures == len(queries):
@@ -273,8 +299,10 @@ class ResearchRun:
             label = "核对 · " + row["title"]
             yield self.step(label)
             try:
-                row["body"] = _excerpt(self.db, row["recordId"])
-                status = "done"
+                with self.trace.span("research.read", "retriever") as step:
+                    row["body"] = _excerpt(self.db, row["recordId"])
+                    step.record(body_chars=len(row["body"]), summary_only=not row["body"])
+                    status = "done"
             except HarnessError:
                 raise
             except Exception:
@@ -292,22 +320,32 @@ class ResearchRun:
         instruction = REPORT
         if scoped:
             instruction += "本轮仅限指定资料。若资料未给出答案，直接说明缺口。若指代不清，请用户补充问题。"
-        for event in self.complete(self.prompt(instruction, self.selected), 3800):
-            text = event["text"]
-            self.check_time()
-            parts.append(text)
-            yield event
-        answer = "".join(parts).strip()
-        if not answer:
-            raise HarnessError("模型未返回研究结果，请重试")
+        prompt = self.prompt(instruction, self.selected)
+        with self.model_span("research.report", prompt, self.selected) as step:
+            with closing(self.complete(prompt, 3800, step=step)) as stream:
+                for event in stream:
+                    self.check_time()
+                    parts.append(event["text"])
+                    yield event
+            answer = "".join(parts).strip()
+            step.record(output_chars=len(answer))
+            if not answer:
+                raise HarnessError("模型未返回研究结果，请重试")
         yield self.step("整理结论", "done")
         valid = {str(row["id"]) for row in self.selected}
+        checked = invalid = 0
 
         def citation(match):
+            nonlocal checked, invalid
             numbers = re.findall(r"\d+", match[1])
+            checked += len(numbers)
+            invalid += sum(n not in valid for n in numbers)
             return "".join(f"[{n}]" if n in valid else "〔来源未核实〕" for n in numbers)
 
-        return re.sub(r"[\[【［]\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*[\]】］]", citation, answer)
+        with self.trace.span("research.citations", sources=len(valid)) as step:
+            result = re.sub(r"[\[【［]\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*[\]】］]", citation, answer)
+            step.record(valid=checked - invalid, invalid=invalid)
+            return result
 
     def report(self, answer):
         cited = set(re.findall(r"\[(\d{1,6})\]", answer))

@@ -48,10 +48,10 @@ def example_db(folder: str) -> Database:
     return db
 
 
-def trace(db, question):
+def trace(db, question, *, tracing=False):
     calls = []
 
-    def simulated_model(config, messages, limit):
+    def simulated_model(config, messages, limit, *, step):
         # Fixed planner and selector. The writer deliberately repeats the price
         # anywhere in its input, including history, to expose context leakage.
         data = json.loads(messages[-1]["content"])
@@ -72,6 +72,7 @@ def trace(db, question):
                 "price": "99 元" in str(messages),
             }
         )
+        step.token()
         yield {"type": "delta", "text": text}
 
     request = qa_agent.AskRequest(mode="research", question=question, history=HISTORY)
@@ -81,12 +82,15 @@ def trace(db, question):
         patch.object(research_harness, "_search", wraps=research_harness._search) as search,
     ):
         try:
-            events.extend(qa_agent.ask_stream(db, Settings.from_env(), {}, request))
+            events.extend(qa_agent.ask_stream(db, Settings.from_env(), {}, request, tracing=tracing))
             answer = events[-1]["answer"]
         except HarnessError as exc:
             answer = str(exc)
     searches = [call.args[2] for call in search.call_args_list]
-    return {"question": question, "searches": searches, "calls": calls, "answer": answer}
+    result = {"question": question, "searches": searches, "calls": calls, "answer": answer}
+    if events and "trace_id" in events[-1]:
+        result["trace_id"] = events[-1]["trace_id"]
+    return result
 
 
 def main():

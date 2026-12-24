@@ -66,3 +66,36 @@ make api
 .venv/bin/python -m pytest tests/test_research_harness.py
 (cd web && npm ci && node --test tests/*.test.mjs && npm run build)
 ```
+
+## LangSmith 全链路追踪
+
+在运行工作台的 Python API 环境或其本地 `.env` 中配置。GitHub Pages 静态站不执行模型或追踪代码，切勿把密钥放入 Vite 变量、Pages 构建或前端设置。
+
+```dotenv
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=
+LANGSMITH_PROJECT=discovery-one-github
+```
+
+把 API Key 填入本机受保护的配置文件或部署环境的密钥管理器。按工作区需要设置 `LANGSMITH_ENDPOINT`（对应区域的 API 地址）和 `LANGSMITH_WORKSPACE_ID`。安装本分支依赖后，在仓库根目录用同一组环境变量检查连接。
+
+```sh
+# 如果已将环境变量注入进程，直接运行 python -m scripts.langsmith_check
+uv run --no-project --env-file .env .venv/bin/python -m scripts.langsmith_check
+```
+
+检查会写入一条带有子步骤的合成记录 `discovery.check`，再按 ID 读回。它不访问业务库或模型。仅有写入权限时，可由具备读取权限的人在项目中按打印的 ID 核对。修改配置后重新启动 API 服务。
+
+打开页面发送一次普通问答和一次深度研究，在回答下展开「LangSmith 追踪 ID」。在 LangSmith 的 Tracing 项目中按该 ID 查找对应的执行记录。页面 ID 在 SDK 排队时生成，后台网络错误或采样可能导致该记录未入库。追踪 ID 随回答保存在当前浏览器中，追问时不会发送给模型。默认的 `python -m scripts.harness_demo` 离线实验始终关闭追踪。
+
+| 执行节点 | 可核对的数据 |
+| --- | --- |
+| `discovery.chat`、`discovery.research` | 一次提问的总耗时、回答长度、工具调用或入选资料数量 |
+| `context`、`research.scope` | 历史消息条数、引用范围 |
+| `chat.model`、`tool.*` | 模型请求轮次、是否启用工具、允许的工具名称及执行结果 |
+| `research.plan`、`research.search`、`research.select` | 检索规划、每次检索的结果数、筛选调用 |
+| `research.read`、`research.report`、`research.citations` | 正文长度、是否退回摘要、生成阶段和有效或无效的引用次数 |
+
+流式模型节点记录首次收到文本或工具片段的时间。只统计网关返回的用量。若网关支持 `stream_options.include_usage`，可设置 `DISCOVERY_STREAM_USAGE=true` 主动请求用量。没有回传时留空。
+
+各节点按实际执行创建。失败步骤标记为 `step_failed`，中断标记为 `cancelled`。在普通问答中限定编号时，查看 `research.scope` 的 `exclusive` 和 `research.report` 的 `history_messages`，即可检查实际进入研究步骤的历史条数。 追踪只发送固定步骤名、随机 ID、时间、计数和状态。不会向 LangSmith 上传问题与回答原文、历史文本、系统提示词、检索词、工具参数与结果原文、附件、模型配置、账户标识或异常原文。模型接口仍按原业务流程接收必要上下文。关闭追踪可设置 `LANGSMITH_TRACING=false`。缺少密钥时，问答仍可正常使用。

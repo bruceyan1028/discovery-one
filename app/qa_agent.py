@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+from contextlib import closing
+from functools import partial
 from typing import Annotated, Literal
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import mcp_server, query
+from . import agent_trace, mcp_server, query
 from .research_harness import HarnessError, ResearchRun, resolve_scope
 
 log = logging.getLogger(__name__)
@@ -60,9 +62,11 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def _completion(config, messages, limit, tools=None):
+def _completion(config, messages, limit, tools=None, *, step):
     model = config["model"].split(",")[0].strip()
     body = {"model": model, "messages": messages, "max_tokens": limit, "stream": True}
+    if step.id and agent_trace.include_usage():
+        body["stream_options"] = {"include_usage": True}
     if tools:
         body.update(tools=tools, tool_choice="auto")
     if model.lower().startswith("deepseek-v4"):
@@ -87,6 +91,9 @@ def _completion(config, messages, limit, tools=None):
                 finished = True
                 break
             chunk = json.loads(data)
+            # Some gateways send a usage-only chunk with an empty choices list.
+            if chunk.get("usage"):
+                step.usage(chunk["usage"])
             if chunk.get("error"):
                 raise HarnessError("模型响应中断，请重试")
             if not chunk.get("choices"):
@@ -99,9 +106,11 @@ def _completion(config, messages, limit, tools=None):
             delta = choice.get("delta") or {}
             text = delta.get("content")
             if isinstance(text, str) and text:
+                step.token()
                 parts.append(text)
                 yield {"type": "delta", "text": text}
             for fragment in delta.get("tool_calls") or []:
+                step.token()
                 index = int(fragment.get("index", 0))
                 if not tools or not 0 <= index < MAX_CALLS:
                     raise HarnessError("工具请求超出本轮范围")
@@ -151,12 +160,13 @@ def _tool(db, settings, function):
     return "error" not in data, json.dumps(data, ensure_ascii=False, default=str)[:8000]
 
 
-def _chat(db, settings, config, body, history):
+def _chat_context(db, settings, body, history, context_step):
     context = []
     for record in body.mentions:
-        item = query.get_signal(db, record, settings=settings)
-        if not item:
-            raise HarnessError("指定资料已不可用，请重新选择")
+        with context_step.span("chat.mention", "retriever"):
+            item = query.get_signal(db, record, settings=settings)
+            if not item:
+                raise HarnessError("指定资料已不可用，请重新选择")
         context.append(
             {
                 "signal_id": record,
@@ -184,10 +194,25 @@ def _chat(db, settings, config, body, history):
         for t in mcp_server.tool_definitions()
         if t["name"] in TOOLS
     ]
+    return messages, tools
+
+
+def _chat(db, settings, config, messages, tools, run):
     used = []
-    for _ in range(MAX_ROUNDS):
+    for attempt in range(1, MAX_ROUNDS + 1):
         try:
-            answer, calls = yield from _completion(config, messages, 2000, tools)
+            with run.span(
+                "chat.model",
+                "llm",
+                attempt=attempt,
+                tools_enabled=bool(tools),
+                messages=len(messages),
+                input_chars=sum(len(m["content"]) for m in messages),
+            ) as step:
+                answer, calls = yield from _completion(config, messages, 2000, tools, step=step)
+                step.record(output_chars=len(answer), tool_calls=len(calls))
+                if not calls and not answer.strip():
+                    raise HarnessError("模型未返回可用内容")
         except HTTPError as exc:
             if tools and not used and exc.code in (400, 422):
                 tools = []
@@ -195,10 +220,7 @@ def _chat(db, settings, config, body, history):
                 continue
             raise
         if not calls:
-            if not answer.strip():
-                raise HarnessError("模型未返回可用内容")
-            yield {"type": "done", "answer": answer.strip(), "tools": used}
-            return
+            return {"type": "done", "answer": answer.strip(), "tools": used}
         if len(used) + len(calls) > MAX_CALLS:
             raise HarnessError("工具调用次数已达上限，请缩小范围")
         messages.append({"role": "assistant", "content": answer, "tool_calls": calls})
@@ -206,35 +228,70 @@ def _chat(db, settings, config, body, history):
             name = call["function"]["name"]
             used.append(name)
             yield {"type": "tool", "name": name}
-            ok, text = _tool(db, settings, call["function"])
+            # Never use arbitrary model-generated names or arguments as trace metadata.
+            tool = name if name in TOOLS else "unknown"
+            with run.span(
+                f"tool.{tool}", "tool", attempt=attempt, input_chars=len(call["function"]["arguments"])
+            ) as step:
+                ok, text = _tool(db, settings, call["function"])
+                step.record(ok=ok, output_chars=len(text))
+                if not ok:
+                    step.fail()
             yield {"type": "tool_result", "name": name, "ok": ok}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": text})
     raise HarnessError("工具调用轮次已达上限，请缩小范围")
 
 
-def ask_stream(db, settings, config, body: AskRequest):
-    history = []
-    for turn in body.history:
-        history.append({"role": "user", "content": turn.question[:2000]})
-        history.append({"role": "assistant", "content": turn.answer})
-    sources = body.history[-1].sources if body.history else {}
-    scope = resolve_scope(body.question, sources, body.mode)
-    if scope is None:
-        yield from _chat(db, settings, config, body, history)
-        return
+def ask_stream(db, settings, config, body: AskRequest, *, tracing=True):
+    # StreamingResponse may iterate on different worker threads. Keep the
+    # root on this generator and pass it explicitly to every operation.
+    with agent_trace.turn(
+        body.mode,
+        enabled=tracing,
+        streaming=True,
+        question_chars=len(body.question),
+        quote_chars=len(body.quote),
+        mentions=len(body.mentions),
+        history_messages=len(body.history) * 2,
+    ) as run:
+        with run.span("research.scope") as step:
+            sources = body.history[-1].sources if body.history else {}
+            scope = resolve_scope(body.question, sources, body.mode)
+            step.record(research=scope is not None, exclusive=bool(scope and scope.exclusive))
+        with run.span("context") as step:
+            history = []
+            for turn in body.history:
+                history.append({"role": "user", "content": turn.question[:2000]})
+                history.append({"role": "assistant", "content": turn.answer})
+            if scope is None:
+                messages, tools = _chat_context(db, settings, body, history, step)
+                step.record(history_messages=len(history), mentions=len(body.mentions))
+            else:
+                research = ResearchRun(
+                    db, settings, partial(_completion, config), history, body.question, scope, run
+                )
+                step.record(history_messages=len(research.history), pinned=len(scope.pinned))
 
-    def complete(prompt, limit):
-        return _completion(config, prompt, limit)
+        if scope is None:
+            done = yield from _chat(db, settings, config, messages, tools, run)
+            run.record(tool_calls=len(done["tools"]))
+        else:
+            answer = yield from research.run(body.mentions, body.quote)
+            done = {"type": "done", "answer": answer, "research": research.report(answer)}
+            run.record(results=len(research.records), selected=len(research.selected))
+        run.record(answer_chars=len(done["answer"]))
+        if run.id:
+            done["trace_id"] = run.id
 
-    run = ResearchRun(db, settings, complete, history, body.question, scope)
-    answer = yield from run.run(body.mentions, body.quote)
-    yield {"type": "done", "answer": answer, "research": run.report(answer)}
+    # End a successful trace even if the consumer stops at the done event.
+    yield done
 
 
 def sse(db, settings, config, body):
     try:
-        for event in ask_stream(db, settings, config, body):
-            yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+        with closing(ask_stream(db, settings, config, body)) as stream:
+            for event in stream:
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         return
     except HarnessError as exc:
         message = str(exc)

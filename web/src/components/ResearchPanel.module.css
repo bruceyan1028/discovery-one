@@ -139,6 +139,12 @@
 .panel summary {
   cursor: pointer;
 }
+.trace code {
+  color: var(--ink-sub);
+  font-size: 12px;
+  -webkit-user-select: all;
+  user-select: all;
+}
 .steps {
   list-style: none;
   padding: 6px 0;

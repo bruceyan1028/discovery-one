@@ -29,6 +29,23 @@ test("split UTF-8 and the final verified answer", async () => {
   assert.equal(result.answer, "参考〔来源未核实〕");
 });
 
+test("only valid trace IDs from the final answer are displayed and never sent in history", async () => {
+  const id = "21d7fc2c-3e77-4a2f-bc3f-273b1f3b4519";
+  const read = (trace_id) =>
+    harness.readAnswer(
+      stream({ type: "delta", text: "答", trace_id: id }, { type: "done", answer: "答", trace_id }),
+      () => {},
+    );
+  const answer = await read(id);
+  assert.equal(answer.trace_id, id);
+  assert.deepEqual(harness.historyFor([{ question: "问", ...answer }], "chat"), [
+    { question: "问", answer: "答", sources: {} },
+  ]);
+  for (const invalid of [undefined, null, [id], "bad", id + "<script>", "0".repeat(36)]) {
+    assert.equal((await read(invalid)).trace_id, undefined);
+  }
+});
+
 test("neither an incomplete stream nor an error completes a turn", async () => {
   await assert.rejects(
     harness.readAnswer(stream({ type: "delta", text: "部分" }), () => {}),
