@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
-import re
-import tomllib
 import os
+import re
 import select
 import shutil
 import signal
@@ -14,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from contextlib import closing, suppress
 from pathlib import Path
 from threading import Lock
