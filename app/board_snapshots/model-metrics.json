@@ -1,21 +1,21 @@
 {
-  "capturedAt": "2026-12-23",
+  "capturedAt": "2026-12-24",
   "models": {
     "593f2d23-247b-41c9-a679-cebd225f0a9a": {
       "name": "Claude Fable 5.2 (Max, Default Fallback)",
       "url": "https://artificialanalysis.ai/models/claude-fable-5-2",
       "frontiercode20": 48.75972,
-      "terminalBench41": 61.61616,
-      "speed": 109.0,
-      "latency": 243.67
+      "terminalBench41": 62.12121,
+      "speed": 108.8,
+      "latency": 247.0
     },
     "1bb40beb-8574-4b7a-94ed-501ebca201d2": {
       "name": "GPT-6.3 Astra (Max)",
       "url": "https://artificialanalysis.ai/models/gpt-6-3-astra",
       "frontiercode20": 48.36199,
       "terminalBench41": 66.16162,
-      "speed": 53.0,
-      "latency": 167.53
+      "speed": 50.8,
+      "latency": 182.97
     },
     "592572d5-f789-4106-abbc-fadf2206d10b": {
       "name": "GPT-6.2 Astra (Xhigh)",
@@ -23,31 +23,32 @@
       "frontiercode20": 48.95134,
       "terminalBench41": 66.16162,
       "speed": 56.0,
-      "latency": 23.79
+      "latency": 23.79,
+      "capturedAt": "2026-12-23"
     },
     "7c667f2d-0149-4eb1-864c-7e66c166ad88": {
       "name": "Gemini 4 Neon (Xhigh)",
       "url": "https://artificialanalysis.ai/models/gemini-4-neon",
       "frontiercode20": 44.41053,
       "terminalBench41": 65.15152,
-      "speed": 132.0,
-      "latency": 57.52
+      "speed": 130.7,
+      "latency": 56.25
     },
     "909ed0ba-bcc5-4f38-8162-08a4e187a772": {
       "name": "Gemini 4 Carbon (High)",
       "url": "https://artificialanalysis.ai/models/gemini-4-carbon",
       "frontiercode20": 40.56061,
-      "terminalBench41": 66.16162,
-      "speed": 94.0,
-      "latency": 65.75
+      "terminalBench41": 66.66667,
+      "speed": 85.7,
+      "latency": 66.32
     },
     "2f3c4dc9-a450-4303-8697-0237257cf08f": {
       "name": "Claude Opus 5.5 (Max, Default Fallback)",
       "url": "https://artificialanalysis.ai/models/claude-opus-5-5",
       "frontiercode20": 46.89891,
       "terminalBench41": 59.09091,
-      "speed": 119.7,
-      "latency": 321.14
+      "speed": 121.5,
+      "latency": 274.85
     },
     "2f339a97-9a0d-499a-9cb5-e0db665bfa25": {
       "name": "GPT-6 Astra (Max)",
@@ -55,23 +56,24 @@
       "frontiercode20": 42.3748,
       "terminalBench41": 59.09091,
       "speed": 66.1,
-      "latency": 95.15
+      "latency": 95.15,
+      "capturedAt": "2026-12-23"
     },
     "a1a84b18-e8c9-48fb-8e04-6003bd9f6ff4": {
       "name": "GPT-6.2 Sol (Max)",
       "url": "https://artificialanalysis.ai/models/gpt-6-2-sol",
       "frontiercode20": 44.37977,
       "terminalBench41": 60.10101,
-      "speed": 65.7,
-      "latency": 94.81
+      "speed": 63.3,
+      "latency": 100.24
     },
     "b171d979-5ec1-45de-b8b9-db1ee65e77ec": {
       "name": "Claude Sonnet 5.5 (Max, Default Fallback)",
       "url": "https://artificialanalysis.ai/models/claude-sonnet-5-5",
       "frontiercode20": 41.93503,
-      "terminalBench41": 65.15152,
-      "speed": 153.2,
-      "latency": 214.22
+      "terminalBench41": 66.16162,
+      "speed": 154.3,
+      "latency": 215.44
     },
     "b25ac058-1e33-4c31-bbc9-a20c3ad0717a": {
       "name": "GPT-6.1 Sol (Max)",
@@ -79,23 +81,48 @@
       "frontiercode20": 40.62629,
       "terminalBench41": 56.56566,
       "speed": 49.3,
-      "latency": 117.79
+      "latency": 117.79,
+      "capturedAt": "2026-12-23"
     },
     "dad0e3b1-e3e7-477a-99f9-c14457a91114": {
       "name": "Gemini 4 Hydrogen (Xhigh)",
       "url": "https://artificialanalysis.ai/models/gemini-4-hydrogen",
       "frontiercode20": 38.95919,
-      "terminalBench41": 55.05051,
-      "speed": 220.3,
-      "latency": 37.43
+      "terminalBench41": 56.06061,
+      "speed": 213.5,
+      "latency": 39.4
     },
     "b0c462cf-f2d0-4126-9434-28db9502219f": {
       "name": "GPT-6.1 Terra (Max)",
       "url": "https://artificialanalysis.ai/models/gpt-6-1-terra",
       "frontiercode20": 42.0751,
       "terminalBench41": 56.56566,
-      "speed": 64.0,
-      "latency": 160.24
+      "speed": 63.1,
+      "latency": 172.42
+    },
+    "a2357475-4e83-47bf-91a7-bf69f9c24c90": {
+      "name": "Claude Opus 5.6 (Max, Default Fallback)",
+      "url": "https://artificialanalysis.ai/models/claude-opus-5-6",
+      "frontiercode20": 50.87422,
+      "terminalBench41": 73.73737,
+      "speed": 127.5,
+      "latency": 137.94
+    },
+    "33fa44c1-6be4-4eb6-9543-bca3a6f6a132": {
+      "name": "Claude Sonnet 5.6 (Max, Default Fallback)",
+      "url": "https://artificialanalysis.ai/models/claude-sonnet-5-6",
+      "frontiercode20": 48.85412,
+      "terminalBench41": 62.62626,
+      "speed": 169.8,
+      "latency": 135.29
+    },
+    "ea1d8234-bcd1-4106-98dd-e0cc5570011d": {
+      "name": "Gemini Helium (Xhigh)",
+      "url": "https://artificialanalysis.ai/models/gemini-helium",
+      "frontiercode20": 40.16174,
+      "terminalBench41": 62.12121,
+      "speed": 239.3,
+      "latency": 27.33
     }
   }
 }

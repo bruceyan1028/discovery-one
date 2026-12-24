@@ -547,6 +547,21 @@ def test_new_story_displaces_oldest_even_when_archive_is_full():
     assert livefeed._carry_channels([updated], new + old, old, new)[0] == updated
 
 
+def test_channel_cutoff_does_not_drift_as_display_ages_round_together(monkeypatch):
+    monkeypatch.setattr(livefeed, "CHANNEL_LIMIT", 3)
+    channel = [{"id": "agents", "items": []}]
+    cards = [
+        {"id": key, "age": 12.4, "published_at": "2026-12-23 " + clock, "channelIds": ["agents"]}
+        for key, clock in [("old", "16:23"), ("later", "16:26"), ("a", "16:27"), ("b", "16:27")]
+    ]
+    first = livefeed._carry_channels(channel, cards, [], cards)
+    assert set(first[0]["items"][:2]) == {"a", "b"}
+    assert first[0]["items"][-1] == "later"
+    cards[0]["age"] = 12.5
+    cards.reverse()
+    assert livefeed._carry_channels(channel, cards, [], cards) == first
+
+
 def test_archive_backfills_after_restart_and_survives_temporary_failure(monkeypatch):
     now = datetime.datetime.now(livefeed.CN_TZ)
     rows = [_record(str(i), "Wire", "wire", "DeepSeek AI release", now,

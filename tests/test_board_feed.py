@@ -1,10 +1,12 @@
 """The workbench and account API run on separate routes in dev."""
 
 import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import assets, board_feed, livefeed, stocks
 from app.api import create_app
@@ -15,6 +17,23 @@ from app.boards import merge_board_snapshot
 def client(settings, seeded_db, monkeypatch):
     monkeypatch.setattr(livefeed, "connect", lambda: None)
     return TestClient(create_app(settings, database=seeded_db))
+
+
+def test_packaged_board_images_are_complete():
+    # An HTTP 200 and a valid image header can still hide a truncated file.
+    for name, (path, media) in board_feed.media_files().items():
+        if media == "image/svg+xml":
+            assert ET.parse(path).getroot().tag.rsplit("}", 1)[-1] == "svg", name
+            continue
+        if media == "image/avif" and ".avif" not in Image.registered_extensions():
+            continue  # Older Pillow builds can lack a system AVIF codec.
+        try:
+            with Image.open(path) as image:
+                image.verify()
+            with Image.open(path) as image:
+                image.load()
+        except (OSError, ValueError, SyntaxError) as exc:
+            pytest.fail(f"Invalid board image {name}: {exc}")
 
 
 def test_workbench_serves_all_local_images_without_an_api_or_network(client, monkeypatch):
@@ -152,6 +171,40 @@ def test_weekly_products_do_not_roll_back_or_move_the_date_on_failure():
     assert merge_board_snapshot(before, {"generatedAt": "2026-12-23T10:00:00Z", "products": [1]})[
         "products"
     ] == [1]
+
+
+def test_incomplete_daily_metrics_prefer_newer_measurements_and_keep_their_date(client, monkeypatch):
+    monkeypatch.setattr(board_feed, "CACHE_SECONDS", 0)
+    row = {
+        "id": "a2357475-4e83-47bf-91a7-bf69f9c24c90", "name": "Claude Opus 5.6",
+        "url": "https://artificialanalysis.ai/models/claude-opus-5-6",
+        "intelligence": 65, "price": 8, "coding": None, "speed": None, "latency": None,
+    }
+    readings = [
+        ("2026-12-24", row),
+        ("2026-12-25", {**row, "speed": 140, "coding": 0}),
+        ("2026-12-26", row),
+        ("2026-12-27", {**row, "speed": 150, "coding": 62, "latency": 50}),
+    ]
+
+    def incoming(kind):
+        stamp, model = readings.pop(0)
+        return {"leaderboard": {"updatedAt": stamp, "models": [model]}}
+
+    def read():
+        return client.get("/data/live-boards/dashboard.json").json()["leaderboard"]["models"][0]
+
+    monkeypatch.setattr(board_feed, "_read_collection", incoming)
+    first = read()
+    assert first["intelligence"] == 65 and first["speed"] == 127.5
+    assert first["metricDates"] == dict.fromkeys(("coding", "latency", "speed"), "2026-12-24")
+    fresh = read()
+    assert fresh["speed"] == 140 and fresh["coding"] == 0 and fresh["metricDates"] == {"latency": "2026-12-24"}
+    mixed = read()
+    assert mixed["speed"] == 140 and mixed["coding"] == 0
+    assert mixed["metricDates"] == {"latency": "2026-12-24", "speed": "2026-12-25", "coding": "2026-12-25"}
+    restored = read()
+    assert "metricDates" not in restored and restored["speed"] == 150
 
 
 def test_partial_and_invalid_collections_keep_existing_rows_and_dates(client, monkeypatch):

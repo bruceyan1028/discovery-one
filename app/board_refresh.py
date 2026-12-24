@@ -135,20 +135,6 @@ def funding_history(current: Board, fresh: Board) -> Board:
     return {**current, **fresh, "items": items[:1500]}
 
 
-def github_repos(previous: Board, fresh: Board) -> Board:
-    translations = {
-        (row.get("name"), row.get("description")): row["descriptionCn"]
-        for period in previous.get("periods", [])
-        for row in period.get("rows", [])
-        if row.get("descriptionCn")
-    }
-    for period in fresh.get("periods", []):
-        for row in period.get("rows", []):
-            if text := translations.get((row.get("name"), row.get("description"))):
-                row["descriptionCn"] = text
-    return fresh
-
-
 def benchmark_rows(previous: list[Board], fresh: Board) -> Board:
     # The fast leaderboard request does not return parameter counts. Reuse only
     # matching model IDs instead of requesting metadata for 200 models per poll.
@@ -189,7 +175,7 @@ def updates(kind: str, previous: Board) -> Iterator[Board]:
         return
     github = previous.get("github", {})
     if _due(github, 900):
-        yield {"github": github_repos(github, databoard.fetch_github())}
+        yield {"github": databoard.fetch_github()}
     if _due(previous.get("hfNew", {}), 900):
         yield {"hfNew": databoard.fetch_hf_new()}
     benchmarks = previous.get("benchmarks", [])

@@ -13,6 +13,7 @@ here is one composite across both kinds.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -31,6 +32,7 @@ from .config import Settings
 from .covers import image_url
 from .reader.extract import EXTRACT_REV
 from .reader.live_article import article_body, snapshot_body
+from .reader.retention import lost_layout
 from .relevance import STRONG as _STRONG_TERMS
 from .util import truncate
 
@@ -1265,13 +1267,13 @@ def _snapshot_view(card: dict[str, Any], settings: Settings) -> dict[str, Any]:
     return view
 
 
-_view_cache: dict[tuple, tuple[float, bytes]] = {}
+_view_cache: dict[tuple, tuple[float, bytes, bytes]] = {}
 _view_lock = Lock()
 VIEW_CACHE_BYTES = 4 * 1024 * 1024
 VIEW_TTL = 600
 
 
-def _remember_view(key: tuple, view: dict[str, Any]) -> None:
+def _remember_view(key: tuple, view: dict[str, Any], identity: bytes = b"") -> None:
     # A Pages sync opens every story in sequence. Bound the retained memory
     # by the actual encoded size, even for a few unusually long articles.
     payload = to_json(view)
@@ -1279,11 +1281,11 @@ def _remember_view(key: tuple, view: dict[str, Any]) -> None:
         return
     with _view_lock:
         _view_cache.pop(key, None)
-        used = sum(len(value) for _, value in _view_cache.values())
+        used = sum(len(value) for _, value, _ in _view_cache.values())
         while _view_cache and (used + len(payload) > VIEW_CACHE_BYTES or len(_view_cache) >= 512):
-            _, oldest = _view_cache.pop(next(iter(_view_cache)))
+            _, oldest, _ = _view_cache.pop(next(iter(_view_cache)))
             used -= len(oldest)
-        _view_cache[key] = (time.time(), payload)
+        _view_cache[key] = (time.time(), payload, identity)
 
 
 def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, Any] | None:
@@ -1315,6 +1317,7 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
     item = _row(row) if row else None
     if item:
         view = _view(item, row, settings=settings)
+        identity_fields = (item["cat"], item["url"], item["title"], item["published_ms"])
     elif not row and settings and path and mtime is not None:
         try:
             with _snapshot_lock:
@@ -1323,11 +1326,19 @@ def live_view(record_id: str, *, settings: Settings | None = None) -> dict[str, 
             return None
         if not card:
             return None
-        view = _snapshot_view(from_json(card), settings)
+        article = from_json(card)
+        view = _snapshot_view(article, settings)
+        identity_fields = tuple(article.get(field) for field in ("cat", "url", "title", "published_at"))
     else:
         return None
-    # Never cache misses. A new record may arrive between the card and detail requests.
-    _remember_view(key, view)
+    # Revalidate visibility and identity before using an expired layout. The
+    # record ID is in the cache key, but collectors can replace a record.
+    identity = hashlib.sha256(to_json(identity_fields)).digest() if all(identity_fields) else b""
+    if hit and identity and identity == hit[2] and view.get("readerSource") in ("text", "snapshot"):
+        previous = from_json(hit[1])
+        if lost_layout(previous, view):
+            view = previous
+    _remember_view(key, view, identity)
     return view
 
 
@@ -1366,6 +1377,16 @@ def _article_entry(item: dict[str, Any], now_ms: int, dedicated: list[str] | Non
 
 CHANNEL_LIMIT = 200
 ARCHIVE_DAYS = 30
+
+
+def _channel_order(card: dict[str, Any]) -> tuple[str, str]:
+    # Display ages round to six minutes and change on each refresh. The
+    # publication minute and ID keep the last slot stable, even after a restart.
+    stamp = card.get("published_at")
+    if not stamp:
+        published = datetime.now(CN_TZ) - timedelta(hours=float(card.get("age") or 0))
+        stamp = published.strftime("%Y-%m-%d %H:%M")
+    return str(stamp), str(card["id"])
 
 
 @lru_cache(maxsize=1)
@@ -1455,11 +1476,11 @@ class ChannelArchive:
                 bucket = buckets.setdefault(cid, [])
                 bucket.append(card)
                 if len(bucket) > CHANNEL_LIMIT * 2:
-                    bucket.sort(key=lambda c: c["age"])
+                    bucket.sort(key=_channel_order, reverse=True)
                     del bucket[CHANNEL_LIMIT:]
         saved = {}
         for bucket in buckets.values():
-            for card in sorted(bucket, key=lambda c: c["age"])[:CHANNEL_LIMIT]:
+            for card in sorted(bucket, key=_channel_order, reverse=True)[:CHANNEL_LIMIT]:
                 saved[card["id"]] = card
         return list(saved.values())
 
@@ -1601,7 +1622,7 @@ def _carry_channels(
         # Very old exports omit age. Keep those positions stable while sorting
         # all dated cards, so an unknown date never pushes a new story down.
         dated = iter(sorted((rid for rid in ids if by_id[rid].get("age") is not None),
-                            key=lambda rid: float(by_id[rid]["age"])))
+                            key=lambda rid: _channel_order(by_id[rid]), reverse=True))
         ordered = [next(dated) if by_id[rid].get("age") is not None else rid for rid in ids]
         visible, seen = [], set()
         for rid in ordered:

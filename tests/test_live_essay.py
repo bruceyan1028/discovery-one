@@ -131,6 +131,26 @@ def test_api_enriches_once_after_releasing_connection(settings, seeded_db, monke
     assert blocks[-1]["t"] == "video" and blocks[-1]["videoId"] == "7ZKQAJSgHsY"
 
 
+def test_refresh_keeps_diagrams_on_text_fallback_only_for_same_public_article(settings, monkeypatch):
+    original = "A longer paragraph about impact on the electricity grid. " * 6
+    row = _record("figures", "News", "wire", "Grid", None, published="1798056000000", rawbody=original)
+    rich = f'<article><p>{original}</p><img src="/chart.jpg" width="800" height="450"><p>Data</p></article>'
+    revised = f"<article><p>{original}</p><p>Updated data from the publisher.</p></article>"
+    pages = iter([rich, None, revised, rich, None])
+    monkeypatch.setattr(livefeed, "connect", lambda: _Connection([row]))
+    monkeypatch.setattr(livefeed, "_view_cache", {})
+    monkeypatch.setattr(livefeed, "VIEW_TTL", 0)
+    monkeypatch.setattr(live_article, "fetch_html", lambda *_: next(pages))
+    first = livefeed.live_view("figures", settings=settings)
+    assert first["readerSource"] == "source" and any(b["t"] == "img" for b in first["blocks"])
+    assert livefeed.live_view("figures", settings=settings) == first
+    edited = livefeed.live_view("figures", settings=settings)
+    assert edited["readerSource"] == "source" and not any(b["t"] == "img" for b in edited["blocks"])
+    assert livefeed.live_view("figures", settings=settings) == first
+    row["url"] = "https://example.org/another"
+    assert livefeed.live_view("figures", settings=settings)["readerSource"] == "text"
+
+
 @pytest.mark.parametrize(
     "page", [None, "<article><p>Login required.</p></article>", "<p>Wrong story.</p>" * 50]
 )

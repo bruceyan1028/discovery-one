@@ -139,6 +139,8 @@ def preserve_readers(snapshot: dict[str, Any], views: Path, cache: Path) -> int:
     Store only the current public set, outside the artifact. A reused record
     ID, a changed headline or a changed publication date starts a new entry.
     """
+    from app.reader.retention import lost_layout
+
     validate(snapshot)
     previous = _saved_readers(cache)
     restored = 0
@@ -153,7 +155,8 @@ def preserve_readers(snapshot: dict[str, Any], views: Path, cache: Path) -> int:
         view = fresh.get("view") or {}
         old = previous.get(key)
         if (
-            not has_body(view) and isinstance(old, dict) and current(old) and has_body(old)
+            isinstance(old, dict) and current(old) and has_body(old)
+            and (not has_body(view) or lost_layout(old, view))
             and not any(word in str(view.get("note") or "") for word in ("受限", "付费", "登录"))
         ):
             view = old
