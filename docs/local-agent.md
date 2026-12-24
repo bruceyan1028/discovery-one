@@ -19,7 +19,9 @@ uv pip install -r requirements-agent.txt
 
 ## 模型与附件
 
-设计参考 Obsidian Copilot 的 [External Agents](https://docs.obsidiancopilot.com/en/docs/agent-mode/agent-client-protocol) 和 [Chat Context](https://docs.obsidiancopilot.com/en/docs/getting-started/chat-context)。连接授权后，助手从当前安装的 Codex CLI 模型目录或 Claude Code 初始化响应提取可选模型与推理强度。Codex 会匹配目录中可见的默认模型和推理强度。Claude 的默认项由 CLI 解析。目录外的参数会被拒绝。重新连接可以刷新目录。
+交互参考 Obsidian Copilot 的 [Agent 设置](https://docs.obsidiancopilot.com/agents/)、[模型与推理强度](https://docs.obsidiancopilot.com/models-and-parameters/)和[上下文与附件](https://docs.obsidiancopilot.com/context-and-mentions/)。
+
+在对话顶部选择 Codex 或 Claude Code，点击「连接」并授权。随后可以在输入框下方选择模型。助手从当前安装的 Codex CLI 模型目录或 Claude Code 初始化响应提取可选模型与推理强度。Codex 会匹配目录中可见的默认模型和推理强度。Claude 的默认项由 CLI 解析。目录外的参数会被拒绝。重新连接可以刷新目录。
 
 输入框的回形针、拖放与粘贴支持单轮附件。最多 5 个，原始文件合计 6 MB。支持 PNG、JPEG、WebP、文本、Markdown、CSV、JSON、常用代码、DOCX 和具有文字层的 PDF。PDF 限 60 页，文档合计限 6 万字。图片需要所选模型支持视觉输入。文档按纯文本发送，排版和内嵌图片不保留。文件只发送给当前选择的助手。切换助手、新建会话或成功发送会清空附件。对话记录可包含文件名、提问和回答，不保留文件本体。使用外部模型前请确认资料允许交给对应服务商。
 
