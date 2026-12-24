@@ -9,6 +9,7 @@ import {
   type Step,
   type Workflow,
 } from "../lib/harness";
+import { responderNames, modeLabels } from "../lib/copilot";
 import { Glyph } from "./ResearchIcons";
 import s from "./ResearchPanel.module.css";
 
@@ -125,6 +126,14 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
     <article className={s.turn}>
       <h2 className={s.question}>{turn.question}</h2>
       {turn.quote && <blockquote className={s.quote}>{turn.quote.slice(0, 160)}</blockquote>}
+      {turn.responder && (
+        <div className={s.author}>
+          <Glyph name={local ? "search" : "chat"} size={15} />
+          {responderNames[turn.responder]}
+          {turn.simulated && " · 模拟"}
+          {turn.responder === "workspace" && " · " + modeLabels[report ? "research" : "chat"]}
+        </div>
+      )}
       {report && (
         <details className={s.details}>
           <summary>

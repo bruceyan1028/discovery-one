@@ -1,6 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Article } from "../articles";
 import { apiGet, needsToken, setAdminToken } from "../lib/api";
+import {
+  commandsFor,
+  composerMode,
+  createThreadStore,
+  historyScope,
+  modeHints,
+  modeLabels,
+  responderNames,
+  responders,
+  type Health,
+  type HistoryScope,
+  type Item,
+  type Responder,
+} from "../lib/copilot";
+import { CopilotShelf } from "./CopilotShelf";
+import { CopilotResize } from "./CopilotResize";
 import { isGitHubPages } from "../lib/hosting";
 import {
   ask,
@@ -22,7 +38,15 @@ import frame from "./DiscoveryOneApp.module.css";
 import { AnswerBody, ResearchPath, Result, Steps } from "./ResearchResult";
 import s from "./ResearchPanel.module.css";
 
-type Item = { signal_id: string; title: string };
+type Draft = {
+  quote: string;
+  choice?: Prompt["mode"];
+  draftMode?: Prompt["mode"];
+  text: string;
+  mentions: Item[];
+  id: string;
+  detached: boolean;
+};
 type Props = {
   view: ResearchView;
   navigate: (next: ResearchView) => void;
@@ -31,9 +55,6 @@ type Props = {
   current?: Item;
 };
 
-// A local search must never become part of model history after the API comes online.
-const storageKey = (online: boolean) =>
-  online ? "discovery-one.harness.v1" : "discovery-one.local-search.v1";
 const historyDrawer = "(max-width: 1080px)";
 const prompts = [
   ["chip", "端侧 AI 推理成本下降，哪些应用最先受益？"],
@@ -56,23 +77,7 @@ const snapshotPrompts = [
   ["search", "查找与当前标题相关的资料"],
 ] as const;
 
-function loadThreads(online: boolean): Thread[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey(online)) ?? "[]");
-    return Array.isArray(saved)
-      ? saved.filter(
-          (t) =>
-            Array.isArray(t?.turns) &&
-            t.turns.length &&
-            t.turns.every(
-              (turn: Exchange) => typeof turn?.question === "string" && typeof turn?.answer === "string",
-            ),
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
+const unsaved = "浏览器未能保存本次变更，仅在当前标签页保留";
 
 export function ResearchPanel({ current, articles, view, navigate, demo }: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -82,8 +87,18 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const following = useRef(true);
-  const [available, setAvailable] = useState<boolean | null>(isGitHubPages() ? false : null);
-  const [threads, setThreads] = useState<Thread[]>(() => (isGitHubPages() ? loadThreads(false) : []));
+  const drafts = useRef(new Map<HistoryScope, Draft>());
+  const [store] = useState(createThreadStore);
+  const [health, setHealth] = useState<Health | null>(isGitHubPages() ? {} : null);
+  const options = responders(health ?? undefined);
+  const [chosen, setChosen] = useState<Responder>();
+  const responder = chosen ?? options[0];
+  const available = health === null ? null : responder !== "local";
+  const agent = responder === "codex" || responder === "claude" ? responder : undefined;
+  const scope = historyScope(responder, health);
+  const simulated = scope === "simulation";
+  const [threads, setThreads] = useState<Thread[]>(() => (isGitHubPages() ? store.load("local") : []));
+  const [detached, setDetached] = useState(false);
   const [id, setId] = useState("");
   const [collapsed, setCollapsed] = useState(false);
   const [drawerView, setDrawerView] = useState<ResearchView>();
@@ -97,35 +112,51 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const overlay = docked || narrow;
   const showHistory = overlay ? drawer : !collapsed;
   const turns = threads.find((t) => t.id === id)?.turns ?? [];
-  const [mode, setMode] = useState<Prompt["mode"]>(turns.at(-1)?.mode ?? "research");
+  const [choice, setChoice] = useState<Prompt["mode"]>();
+  const [draftMode, setDraftMode] = useState<Prompt["mode"]>();
   const [flow, setFlow] = useState<Workflow>();
   const [text, setText] = useState("");
   const [quote, setQuote] = useState("");
   const [mentions, setMentions] = useState<Item[]>([]);
-  const [matches, setMatches] = useState<{ keyword: string; items: Item[] }>();
   const [busy, setBusy] = useState(false);
+  // A pristine composer follows the view. A typed draft keeps the mode in which it began.
+  const hasDraft = !!(text || quote || mentions.length);
+  const mode = composerMode(view, choice ?? turns.at(-1)?.mode, hasDraft ? draftMode : undefined);
+  if (hasDraft !== !!draftMode) setDraftMode(hasDraft ? mode : undefined);
+  // Follow the reader only for a fresh, visible draft. Typing pins the chip to
+  // that article. CLI calls only include context explicitly added by the user.
+  const implicit =
+    docked && !agent && !detached && !mentions.length && !turns.length && !quote && !text && !busy
+      ? current
+      : undefined;
+  const attached = implicit ? [implicit] : mentions;
+  const [matches, setMatches] = useState<{ keyword: string; items: Item[] }>();
   const [partial, setPartial] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [notice, setNotice] = useState("");
   const [token, setToken] = useState<string | null>(null);
+  const slash = !busy && /^\/[^\s/]*$/.test(text);
+  const commands = commandsFor(responder, !!(quote || attached.length)).filter(([key, label]) =>
+    (key + label).includes(text.slice(1)),
+  );
   const keyword = text.match(/(?:^|[^a-zA-Z0-9._+-])@([^@\s]*)$/)?.[1];
 
   useEffect(() => {
     if (isGitHubPages()) return;
     let alive = true;
-    function start(online: boolean) {
+    function start(info: Health) {
       if (!alive) return;
-      setAvailable(online);
-      setThreads(loadThreads(online));
+      setHealth(info);
+      setThreads(store.load(historyScope(responders(info)[0], info)));
     }
-    void apiGet<{ harness_enabled: boolean; llm_enabled?: boolean }>("/api/health")
-      .then((health) => start(Boolean(health?.harness_enabled && health.llm_enabled !== false)))
-      .catch(() => start(false));
+    void apiGet<Health>("/api/health")
+      .then((response) => start(response ?? {}))
+      .catch(() => start({}));
     return () => {
       alive = false;
       active.current?.abort();
     };
-  }, []);
+  }, [store]);
 
   const items = useMemo(() => {
     if (keyword === undefined || busy || available === null) return [];
@@ -215,11 +246,30 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   function persist(next: Thread[]) {
     setThreads(next);
-    try {
-      localStorage.setItem(storageKey(!!available), JSON.stringify(next));
-    } catch {
-      setNotice("浏览器未能保存本次变更");
-    }
+    if (!store.save(scope, next)) setNotice(unsaved);
+  }
+
+  function switchTo(next: Responder) {
+    if (busy || responder === next || !options.includes(next)) return;
+    drafts.current.set(scope, { id, text, mentions, choice, draftMode, quote, detached });
+    const nextScope = historyScope(next, health);
+    const draft = drafts.current.get(nextScope);
+    setChosen(next);
+    setThreads(store.load(nextScope));
+    setId(draft?.id ?? "");
+    setText(draft?.text ?? "");
+    setMentions(draft?.mentions ?? []);
+    setChoice(draft?.choice);
+    setDraftMode(draft?.draftMode);
+    setQuote(draft?.quote ?? "");
+    setDetached(!!draft?.detached);
+    setToken(null);
+    setNotice(store.hasPending(nextScope) ? unsaved : "");
+    setFilter("");
+    setCursor(0);
+    setMatches(undefined);
+    following.current = true;
+    input.current?.focus();
   }
 
   function select(next: string) {
@@ -228,8 +278,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setDrawerView(undefined);
     setFilter("");
     setId(next);
-    const last = threads.find((t) => t.id === next)?.turns.at(-1);
-    setMode(last?.mode ?? "research");
+    setChoice(undefined);
+    setDraftMode(undefined);
+    setDetached(false);
     setQuote("");
     setText("");
     setMentions([]);
@@ -238,8 +289,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   }
 
   function edit(t: Exchange) {
+    setDetached(true);
     setText(t.question);
-    setMode(t.mode);
+    setChoice(t.mode);
     setQuote(t.quote);
     setMentions(
       (t.mentions ?? []).map((signal_id) => ({
@@ -255,9 +307,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   }
 
   function add(item: Item) {
-    if (mentions.length >= 3 || busy) return;
+    if (attached.length >= 3 || busy || attached.some((m) => m.signal_id === item.signal_id)) return;
     setCursor(0);
-    setMentions([...mentions, { signal_id: item.signal_id, title: item.title }]);
+    setMentions([...attached, { signal_id: item.signal_id, title: item.title }]);
     if (keyword !== undefined) setText(text.slice(0, text.lastIndexOf("@")));
     setNotice("");
     input.current?.focus();
@@ -267,7 +319,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setText((draft) => focusDraft(draft, number));
     setQuote("");
     setMentions([]);
-    setMode("research");
+    setChoice("research");
     setNotice("");
     input.current?.focus();
   }
@@ -282,7 +334,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setNotice("问题不能超过 4000 字");
       return;
     }
-    const prompt = { mode, question: text.trim(), quote, mentions: mentions.map((item) => item.signal_id) };
+    const prompt: Prompt = {
+      mode: agent ? "chat" : mode,
+      question: text.trim(),
+      quote,
+      mentions: attached.map((item) => item.signal_id),
+    };
     const controller = new AbortController();
     active.current = controller;
     following.current = true;
@@ -293,31 +350,37 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setBusy(true);
     try {
       const result = available
-        ? await ask(prompt, turns, controller.signal, (event) => {
-            if (event.type === "workflow") setFlow(event);
-            if (event.type === "step")
-              setSteps((old) => {
-                const next = [...old];
-                next[event.index] = event;
-                return next;
-              });
-            if (event.type === "delta") setPartial((old) => old + event.text);
-            if (event.type === "notice") setNotice(event.text);
-            if (event.type === "tool") {
-              setPartial("");
-              setSteps((old) => [...old, { label: toolLabel(event.name), status: "running" }]);
-            }
-            if (event.type === "tool_result")
-              setSteps((old) => [
-                ...old.slice(0, -1),
-                { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
-              ]);
-          })
+        ? await ask(
+            prompt,
+            turns,
+            controller.signal,
+            (event) => {
+              if (event.type === "workflow") setFlow(event);
+              if (event.type === "step")
+                setSteps((old) => {
+                  const next = [...old];
+                  next[event.index] = event;
+                  return next;
+                });
+              if (event.type === "delta") setPartial((old) => old + event.text);
+              if (event.type === "notice") setNotice(event.text);
+              if (event.type === "tool") {
+                setPartial("");
+                setSteps((old) => [...old, { label: toolLabel(event.name), status: "running" }]);
+              }
+              if (event.type === "tool_result")
+                setSteps((old) => [
+                  ...old.slice(0, -1),
+                  { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
+                ]);
+            },
+            agent,
+          )
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
         id: id || (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-")),
-        turns: [...turns, { ...prompt, ...result }].slice(-30),
+        turns: [...turns, { ...prompt, ...result, responder, simulated }].slice(-30),
       };
       persist([next, ...threads.filter((t) => t.id !== next.id)].slice(0, 20));
       setId(next.id);
@@ -343,7 +406,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const candidates = [...(current && !keyword ? [current] : []), ...items].filter(
     (item, i, all) =>
       all.findIndex((a) => a.signal_id === item.signal_id) === i &&
-      !mentions.some((m) => m.signal_id === item.signal_id),
+      !attached.some((m) => m.signal_id === item.signal_id),
   );
 
   if (view === "closed")
@@ -354,7 +417,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           const selected = window.getSelection()?.toString().trim() || selection;
-          if (selected && !busy) setQuote(selected.slice(0, 4000));
+          if (selected && !busy && !agent) setQuote(selected.slice(0, 4000));
           navigate("copilot");
         }}
       >
@@ -375,25 +438,67 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const empty = !turns.length && !busy;
   const choosing = keyword !== undefined && !busy;
   const canAdd =
-    !!current && !mentions.some((item) => item.signal_id === current.signal_id) && mentions.length < 3;
-  // An explicit attachment keeps its suggestions when the panel moves or
-  // the reader opens another story. Only an empty draft follows the reader.
-  const reading = mentions.length === 1 ? mentions[0] : docked && !mentions.length ? current : undefined;
+    !!current && !attached.some((item) => item.signal_id === current.signal_id) && attached.length < 3;
+  const reading = attached.length === 1 ? attached[0] : undefined;
   const suggestions = quote
-    ? available ? quotePrompts : ([["search", "查找包含这段文字的资料"]] as const)
-    : reading ? available ? readingPrompts : snapshotPrompts : prompts;
+    ? available
+      ? quotePrompts
+      : ([["search", "查找包含这段文字的资料"]] as const)
+    : reading
+      ? available
+        ? readingPrompts
+        : snapshotPrompts
+      : agent
+        ? ([
+            ["chat", "给我一个比较两项技术方案的分析框架"],
+            ["book", "如何判断一篇研究报告的证据是否充分？"],
+          ] as const)
+        : prompts;
   const heading = quote
-    ? available ? "想了解这段话的什么？" : "查找这段文字"
-    : reading ? "一起读这篇文章" : docked ? "有什么可以帮你？" : "今天想研究什么？";
+    ? available
+      ? "想了解这段话的什么？"
+      : "查找这段文字"
+    : reading
+      ? "一起读这篇文章"
+      : docked
+        ? "有什么可以帮你？"
+        : "今天想研究什么？";
 
   function choosePrompt(question: string) {
     if (reading && !quote && !available && question === snapshotPrompts[1][1]) {
       setMentions([]);
+      setDetached(true);
       setText(reading.title.slice(0, 160));
     } else {
-      if (reading && empty && !quote && !mentions.length) add(reading);
+      if (implicit) setMentions([implicit]);
       setText(question);
     }
+    setNotice("");
+    input.current?.focus();
+  }
+
+  function startMention() {
+    if (implicit) setMentions([implicit]);
+    setCursor(0);
+    setText(
+      choosing
+        ? text.slice(0, text.lastIndexOf("@"))
+        : (slash ? "" : text.trimEnd() + (text.trim() ? " " : "")) + "@",
+    );
+    input.current?.focus();
+  }
+
+  function applyCommand(index: number) {
+    const command = commands[index];
+    if (!command) return;
+    if (responder === "local") {
+      if (command[0] === "检索") {
+        setMentions([]);
+        setDetached(true);
+        setText("");
+      } else startMention();
+    } else setText(command[2]);
+    setCursor(0);
     setNotice("");
     input.current?.focus();
   }
@@ -430,30 +535,30 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           </button>
         </div>
       )}
-      {docked && !busy && (canAdd || (selection && quote !== selection)) && (
-        <div className={s.context}>
-          {canAdd && (
-            <button onClick={() => add(current)} title={current.title}>
-              <Glyph name="add" size={15} />
-              <span>当前资料 · {current.title}</span>
-            </button>
-          )}
-          {!!selection && quote !== selection && (
-            <button
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setQuote(selection);
-                input.current?.focus();
-              }}
-            >
-              <Glyph name="quote" size={15} />
-              引用划选
-            </button>
-          )}
-        </div>
-      )}
       <div className={s.compose}>
-        {(quote || mentions.length > 0) && (
+        {docked && !busy && (canAdd || (selection && quote !== selection)) && (
+          <div className={s.context}>
+            {canAdd && (
+              <button onClick={() => add(current)} title={current.title}>
+                <Glyph name="add" size={15} />
+                <span>当前资料 · {current.title}</span>
+              </button>
+            )}
+            {!!selection && quote !== selection && (
+              <button
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setQuote(selection);
+                  input.current?.focus();
+                }}
+              >
+                <Glyph name="quote" size={15} />
+                引用划选
+              </button>
+            )}
+          </div>
+        )}
+        {(quote || attached.length > 0) && (
           <div className={s.chips}>
             {quote && (
               <button disabled={busy} title={quote} aria-label="移除划选文字" onClick={() => setQuote("")}>
@@ -462,16 +567,20 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 <Glyph name="close" size={14} />
               </button>
             )}
-            {mentions.map((item) => (
+            {attached.map((item) => (
               <button
                 disabled={busy}
                 key={item.signal_id}
                 title={item.title}
                 aria-label={"移除资料 " + item.title}
-                onClick={() => setMentions(mentions.filter((m) => m !== item))}
+                onClick={() => {
+                  setDetached(true);
+                  setMentions(attached.filter((m) => m !== item));
+                }}
               >
                 <Glyph name="source" size={14} />
                 <span>{item.title}</span>
+                {item.signal_id === current?.signal_id && <small>当前</small>}
                 <Glyph name="close" size={14} />
               </button>
             ))}
@@ -485,14 +594,28 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           readOnly={busy}
           rows={empty && !docked ? 3 : 2}
           placeholder={
-            busy ? "回答生成中…" : empty ? "输入问题，或用 @ 指定资料" : "继续追问，或用 @ 指定资料"
+            busy ? "回答生成中…" : (empty ? "输入问题" : "继续追问") + " · @ 添加资料 · / 快捷指令"
           }
           onChange={(e) => {
             setCursor(0);
+            if (implicit) setMentions([implicit]);
             setText(e.target.value);
           }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || busy) return;
+            if (slash) {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setText("");
+              } else if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                applyCommand(cursor);
+              } else if (commands.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                e.preventDefault();
+                setCursor((cursor + (e.key === "ArrowDown" ? 1 : -1) + commands.length) % commands.length);
+              }
+              return;
+            }
             if (choosing) {
               if (e.key === "Escape") {
                 e.preventDefault();
@@ -510,33 +633,50 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             }
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              if (choosing && candidates[cursor] && mentions.length < 3) add(candidates[cursor]);
+              if (choosing && candidates[cursor] && attached.length < 3) add(candidates[cursor]);
               else void send();
             }
           }}
         />
         <div className={s.toolbar}>
+          <button
+            className={s.mention}
+            disabled={busy || attached.length >= 3}
+            title="指定资料"
+            aria-label="指定资料"
+            aria-expanded={choosing}
+            onClick={startMention}
+          >
+            <Glyph name={docked ? "add" : "at"} size={19} />
+          </button>
           {available === null ? (
             <span className={s.local}>连接中…</span>
+          ) : agent ? (
+            <span className={s.direct}>
+              <Glyph name="shield" size={16} />
+              {responderNames[agent]} · 只读问答
+            </span>
           ) : available ? (
             <div className={s.modes} role="group" aria-label="对话模式">
               <button
                 disabled={busy}
                 className={s.mode}
+                title={modeHints.research}
                 aria-pressed={mode === "research"}
-                onClick={() => setMode("research")}
+                onClick={() => setChoice("research")}
               >
                 <Glyph name="research" size={16} />
-                深度研究
+                {modeLabels.research}
               </button>
               <button
                 disabled={busy}
                 className={s.mode}
+                title={modeHints.chat}
                 aria-pressed={mode === "chat"}
-                onClick={() => setMode("chat")}
+                onClick={() => setChoice("chat")}
               >
                 <Glyph name="chat" size={16} />
-                普通问答
+                {modeLabels.chat}
               </button>
             </div>
           ) : (
@@ -548,23 +688,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               <span className={s.info}>{demo ? "示例索引" : "快照索引"} · 未调用模型</span>
             </>
           )}
-          <button
-            className={s.mention}
-            disabled={busy || mentions.length >= 3}
-            title="指定资料"
-            aria-label="指定资料"
-            aria-expanded={choosing}
-            onClick={() => {
-              setText(
-                choosing
-                  ? text.slice(0, text.lastIndexOf("@"))
-                  : text.trimEnd() + (text.trim() ? " " : "") + "@",
-              );
-              input.current?.focus();
-            }}
-          >
-            <Glyph name="at" size={19} />
-          </button>
           {busy ? (
             <button className={s.send} aria-label="停止" title="停止" onClick={() => active.current?.abort()}>
               <Glyph name="stop" />
@@ -574,7 +697,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               className={s.send}
               aria-label="发送"
               title="发送 (Enter)"
-              disabled={available === null || emptyDraft(text) || choosing}
+              disabled={available === null || emptyDraft(text) || choosing || slash}
               onClick={() => void send()}
             >
               <Glyph name="send" size={21} />
@@ -582,9 +705,19 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           )}
         </div>
       </div>
+      {slash && (
+        <div className={s.picker} role="group" aria-label="快捷指令">
+          {!commands.length && "没有匹配的指令，按 Esc 取消"}
+          {commands.map(([name, label], i) => (
+            <button key={name} data-focused={cursor === i || undefined} onClick={() => applyCommand(i)}>
+              <b>/{name}</b> {label}
+            </button>
+          ))}
+        </div>
+      )}
       {choosing && (
         <div className={s.picker} role="group" aria-label="选择资料">
-          {mentions.length >= 3
+          {attached.length >= 3
             ? "最多指定三条资料"
             : !candidates.length
               ? "暂无匹配资料"
@@ -602,7 +735,15 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         </div>
       )}
       {available && (
-        <small className={s.disclosure}>对话保存在此浏览器 · 提问及相关资料将发送给已配置的模型</small>
+        <small className={s.disclosure}>
+          {agent ? (
+            "经本机命令行发送问题、所选资料及本会话历史，使用对应账号额度"
+          ) : (
+            <>
+              {simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
+            </>
+          )}
+        </small>
       )}
     </div>
   );
@@ -615,6 +756,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       data-dock={docked || undefined}
       aria-label={docked ? "Copilot" : "AI 对话"}
     >
+      {docked && <CopilotResize />}
       {showHistory && (
         <>
           {overlay && (
@@ -698,6 +840,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               <Glyph name="menu" />
             </button>
           )}
+          {docked && (
+            <>
+              <Icon glyph="ai" width={21} height={21} color="var(--accent)" aria-hidden />
+              <strong>Copilot</strong>
+            </>
+          )}
           {!showHistory && (
             <button
               title="对话历史"
@@ -712,8 +860,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               <Glyph name="history" size={19} />
             </button>
           )}
-          {docked && <Icon glyph="ai" width={21} height={21} color="var(--accent)" aria-hidden />}
-          <strong>{docked ? "Copilot" : "AI 对话"}</strong>
+          {!docked && <strong>AI 对话</strong>}
           {(docked || !showHistory) && (
             <button title="新对话" aria-label="新对话" disabled={busy} onClick={() => select("")}>
               <Glyph name="add" size={20} />
@@ -735,25 +882,73 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             </button>
           )}
         </header>
+        {health && (docked || options.length > 1) && (
+          <div className={s.responders} role="group" aria-label="回答助手">
+            {options.map((key) =>
+              options.length === 1 ? (
+                <span key={key}>
+                  <Glyph name={key === "local" ? "search" : "chat"} size={15} />
+                  {responderNames[key]}
+                  {simulated && <small>模拟</small>}
+                </span>
+              ) : (
+                <button
+                  key={key}
+                  disabled={busy}
+                  aria-pressed={key === responder}
+                  onClick={() => switchTo(key)}
+                >
+                  {responderNames[key]}
+                  {key === "workspace" && (health.llm_simulated || health.synthetic) && <small>模拟</small>}
+                </button>
+              ),
+            )}
+          </div>
+        )}
         {empty ? (
           <div className={s.stage}>
             <div className={s.intro}>
               <div className={s.hero}>
-                {!docked && <Icon glyph="ai" width={46} height={46} strokeWidth={1.25} color="var(--accent)" aria-hidden />}
+                {!docked && (
+                  <Icon
+                    glyph="ai"
+                    width={46}
+                    height={46}
+                    strokeWidth={1.25}
+                    color="var(--accent)"
+                    aria-hidden
+                  />
+                )}
                 <h1>{heading}</h1>
               </div>
-              {!docked && composer}
-              {!choosing && (
-                <div className={s.prompts}>
-                  <h3>建议问题</h3>
-                  {suggestions.map(([icon, question]) => (
-                    <button key={question} onClick={() => choosePrompt(question)}>
-                      <Glyph name={icon} size={17} />
-                      <span>{question}</span>
-                      <Glyph name="arrow" size={16} />
-                    </button>
-                  ))}
-                </div>
+              {composer}
+              {docked ? (
+                <CopilotShelf
+                  key={scope}
+                  threads={threads}
+                  articles={articles}
+                  currentId={current?.signal_id}
+                  selectedIds={attached.map((m) => m.signal_id)}
+                  onSelect={select}
+                  onAdd={add}
+                  onPrompt={choosePrompt}
+                  prompts={suggestions.map(([, question]) => question)}
+                  local={!available}
+                />
+              ) : (
+                !choosing &&
+                !slash && (
+                  <div className={s.prompts}>
+                    <h3>建议问题</h3>
+                    {suggestions.map(([icon, question]) => (
+                      <button key={question} onClick={() => choosePrompt(question)}>
+                        <Glyph name={icon} size={17} />
+                        <span>{question}</span>
+                        <Glyph name="arrow" size={16} />
+                      </button>
+                    ))}
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -780,6 +975,11 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               {busy && (
                 <article className={s.turn} aria-busy>
                   <h2 className={s.question}>{text}</h2>
+                  <div className={s.author} role="status">
+                    <Glyph name="chat" size={15} />
+                    {responderNames[responder]}
+                    {simulated && " · 模拟"} · {partial ? "正在回答" : "正在处理"}
+                  </div>
                   <ResearchPath flow={flow} live />
                   <Steps steps={steps} />
                   <AnswerBody text={partial || (!flow && !steps.length ? "正在思考…" : "")} />
@@ -788,7 +988,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             </div>
           </>
         )}
-        {(!empty || docked) && <footer className={s.footer}>{composer}</footer>}
+        {!empty && <footer className={s.footer}>{composer}</footer>}
       </div>
     </section>
   );

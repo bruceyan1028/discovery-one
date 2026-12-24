@@ -13,7 +13,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Qu
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, model_settings
+from . import __version__, local_agents, model_settings
 from .assets import AssetError, get_image, get_logo
 from .board_feed import BoardFeed, media_files
 from .boards import BoardError, get_board
@@ -159,7 +159,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=401, detail="invalid admin token")
 
     @app.get("/api/health")
-    def health() -> dict[str, Any]:
+    def health(request: Request) -> dict[str, Any]:
+        config = model_settings.effective(settings)
         counts = {}
         for table in ("signals", "sources", "channels", "channel_entries", "briefs"):
             row = db.query_one(f"SELECT COUNT(*) AS n FROM {table}")
@@ -169,7 +170,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "version": __version__,
             "demo_mode": settings.demo_mode,
             "db_backend": db.backend,
-            "llm_enabled": model_settings.effective(settings)["enabled"],
+            "llm_enabled": config["enabled"],
+            "llm_simulated": config["model"].split(",")[0].strip() == "local-simulation",
+            "local_agents": list(local_agents.enabled(request)) if admin_token else [],
             "feishu_enabled": settings.feishu_enabled,
             "webhook_enabled": settings.webhook_enabled,
             "email_enabled": settings.email_enabled,
@@ -368,6 +371,19 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             raise HTTPException(status_code=503, detail="请先在设置中配置兼容 Chat Completions 的模型")
         return StreamingResponse(
             sse(db, settings, config, body),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.post("/api/ai/agent-stream", dependencies=[Depends(require_admin)])
+    def agent_stream(body: local_agents.AgentRequest, request: Request) -> StreamingResponse:
+        if not local_agents.direct(request):
+            raise HTTPException(status_code=403, detail="本机助手仅允许本机同源直连")
+        binary = local_agents.enabled(request).get(body.agent)
+        if not binary:
+            raise HTTPException(status_code=503, detail="此助手未启用，或本机缺少受支持的 CLI 和隔离环境")
+        return StreamingResponse(
+            local_agents.sse(db, settings, body, binary),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )

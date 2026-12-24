@@ -1,3 +1,4 @@
+import { agentRequest, type LocalAgent, type Responder } from "./copilot";
 import { ApiError, getAdminToken } from "./api";
 
 export type Source = {
@@ -34,7 +35,7 @@ export type Answer = {
   trace_id?: string;
 };
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
-export type Exchange = Answer & Prompt;
+export type Exchange = Answer & Prompt & { responder?: Responder; simulated?: boolean };
 export type Thread = { id: string; turns: Exchange[] };
 type Progress =
   | { type: "delta" | "notice"; text: string }
@@ -42,7 +43,7 @@ type Progress =
   | { type: "tool_result"; name: string; ok: boolean }
   | ({ type: "workflow" } & Workflow)
   | ({ type: "step"; index: number } & Step);
-type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string };
+type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string; trace_id?: string };
 
 const labels: Record<string, string> = {
   chat_model: "分析问题",
@@ -140,7 +141,10 @@ export async function readAnswer(
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
         const event: Frame = JSON.parse(line.slice(5));
-        if (event.type === "error") throw new Error(event.message);
+        if (event.type === "error") {
+          const id = traceId(event.trace_id);
+          throw new Error(id ? event.message + "\n追踪 ID " + id : event.message);
+        }
         if (event.type === "done")
           return {
             answer: event.answer,
@@ -162,14 +166,15 @@ export async function ask(
   turns: Exchange[],
   signal: AbortSignal,
   progress: (event: Progress) => void,
+  agent?: LocalAgent,
 ) {
   const token = getAdminToken();
-  const res = await fetch("/api/ai/ask-stream", {
+  const res = await fetch(agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream", {
     method: "POST",
     signal,
     redirect: "error",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-    body: JSON.stringify(requestFor(prompt, turns)),
+    body: JSON.stringify(agent ? agentRequest(agent, prompt, turns) : requestFor(prompt, turns)),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);

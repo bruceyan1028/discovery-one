@@ -161,9 +161,9 @@ def _tool(db, settings, function):
     return "error" not in data, json.dumps(data, ensure_ascii=False, default=str)[:8000]
 
 
-def _chat_context(db, settings, body, history, context_step):
+def _mentions(db, settings, mentions, context_step):
     context = []
-    for record in body.mentions:
+    for record in mentions:
         with context_step.span("chat.mention", "retriever"):
             item = query.get_signal(db, record, settings=settings)
             if not item:
@@ -177,6 +177,11 @@ def _chat_context(db, settings, body, history, context_step):
                 "summary": item["summary"][:2000],
             }
         )
+    return context
+
+
+def _chat_context(db, settings, body, history, context_step):
+    context = _mentions(db, settings, body.mentions, context_step)
     prompt = {"question": body.question, "quote": body.quote, "signals": context}
     messages = [
         {"role": "system", "content": SYSTEM},

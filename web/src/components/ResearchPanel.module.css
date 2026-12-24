@@ -30,7 +30,12 @@
   font: 400 14px/1.55 var(--sans);
 }
 .shell[data-dock] {
-  flex: 0 0 clamp(360px, 30vw, 418px);
+  flex: 0 0 340px;
+}
+@media (min-width: 1024px) {
+  .shell[data-dock] {
+    flex-basis: clamp(340px, var(--copilot-width, 32vw), min(600px, 100vw - 650px));
+  }
 }
 .shell svg {
   flex: none;
@@ -425,9 +430,27 @@
   height: 36px;
 }
 .toolbar .mention {
+  order: 1;
   margin-left: auto;
 }
+[data-dock] .toolbar .mention {
+  order: 0;
+  margin-left: 0;
+}
+[data-dock] .toolbar .send {
+  margin-left: auto;
+}
+.toolbar .direct {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+}
+.toolbar .direct svg {
+  color: var(--presence);
+}
 .toolbar .send {
+  order: 2;
   background: var(--lens-bg);
   color: var(--lens-ink);
 }
@@ -455,6 +478,10 @@
   border: 1px solid var(--rule);
   background: var(--card);
   color: var(--reader-soft);
+}
+.notice {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .notice,
 .token {
@@ -917,20 +944,121 @@
     display: none;
   }
 }
+.responders {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 9px 18px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  color: var(--reader-soft);
+  font-size: 13px;
+}
+.responders :is(button, span) {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  padding: 6px 11px;
+  gap: 6px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+.responders :is(button[aria-pressed="true"], span),
+.responders button[aria-pressed="true"]:not(:disabled):hover {
+  background: var(--key);
+  color: var(--reader-ink);
+}
+.responders :is(button[aria-pressed="true"], span)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.responders span::before {
+  display: none;
+}
+.responders small,
+.chips small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--reader-muted);
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--reader-soft);
+  margin: 0 0 10px;
+}
+.author svg {
+  color: var(--accent);
+}
+[data-dock] .header {
+  height: 52px;
+  padding-inline: 18px 12px;
+}
 [data-dock] .stage {
-  padding-block: clamp(26px, 8vh, 90px) 16px;
+  padding-block: clamp(20px, 4.4vh, 48px) 18px;
+  padding-inline: 18px;
 }
 [data-dock] .intro {
   margin-block: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 [data-dock] .hero {
-  align-items: flex-start;
-  margin: 0 5px 22px;
+  margin-bottom: 4px;
 }
 [data-dock] .hero h1 {
-  text-align: left;
+  text-align: center;
   text-indent: 0;
-  font-size: 24px;
+  font: 500 clamp(23px, 6.4cqi, 29px)/1.3 var(--sans);
+}
+[data-dock] .compose {
+  border-radius: 14px;
+  padding: 12px 10px 10px;
+  box-shadow: 0 1px 3px var(--rule);
+}
+[data-dock] .compose:focus-within {
+  border-color: var(--field);
+  box-shadow: 0 0 0 3px var(--hover);
+}
+[data-dock] .compose textarea {
+  font-size: 14px;
+  min-height: 4em;
+}
+[data-dock] .footer textarea {
+  min-height: 3.2em;
+}
+[data-dock] .chips button {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  color: var(--reader-ink);
+  box-shadow: 0 1px 2px var(--rule);
+}
+[data-dock] .chips button:hover {
+  border-color: var(--rule-strong);
+}
+[data-dock] .disclosure {
+  padding-top: 8px;
+  color: var(--reader-soft);
+}
+@container (max-width: 365px) {
+  .responders {
+    padding-inline: 11px;
+    font-size: 12px;
+  }
+  .responders :is(span, button) {
+    padding-inline: 7px;
+  }
+  [data-dock] .stage {
+    padding-inline: 11px;
+  }
 }
 .turn .prompts {
   padding-inline: 0;

@@ -6,10 +6,10 @@
 
 - 在主导航选择「AI 对话」打开**独立页面**，也可以在工作台地址后添加 `#/ai`。本地默认路径是 `/app/#/ai`。GitHub Pages 直接发布工作台时使用 `/discovery-one/#/ai`，镜像整个 Dev 站点时使用 `/discovery-one/app/#/ai`。从工作台进入后，可以用浏览器后退返回原视图。
 - **对话历史**位于主导航与阅读区之间。点击历史栏或右侧对话区会自动收起主导航，左侧箭头可重新展开。窄屏上点顶部的时钟图标查看历史，点菜单图标打开主导航。对话页和 Copilot 会随工作台一起切换浅色、深色和系统主题。
-- 点击工作台右下角的 **Copilot**，在桌面端可一边阅读一边提问。打开文章后点击「当前资料」将它添加到草稿，或先划选文字再打开 Copilot。面板已打开时可点击「引用划选」。窄屏下可用右上角的关闭按钮回到原文。
+- 点击工作台右下角的 **Copilot**，在桌面端可一边阅读一边提问。在站内助手和本地检索中，空白新对话会跟随当前文章。输入文字后锁定已选资料，点标签上的 × 可移除。也可以先划选文字再打开面板，或点击「引用划选」。使用 Codex 或 Claude Code 时需手动添加资料或引文。拖动左边缘或用方向键调整面板宽度，双击或按回车恢复默认宽度。窄屏可关闭面板回到原文。
 - **切换视图**时，在独立页面点击右上角的 Copilot 即可停靠，在面板顶部点击全屏按钮可回到独立页面。两处共用草稿、当前对话与生成进度。可在「最近对话」中搜索和删除本机记录，或用 Ctrl + K（macOS 用 ⌘ + K）聚焦历史搜索。
 
-输入 `@` 可选择最多三条资料。Enter 发送，Shift + Enter 换行。切换视图或收起 Copilot 时，正在生成的回答会继续。要中断本轮，请点击「停止」。已发出的模型请求仍可能计费。
+空白侧栏的「最近对话」可继续上次的讨论，「相关资料」可添加资料，「快捷提问」只填入草稿。输入 `@` 可选择最多三条资料。输入 `/` 可查看当前助手支持的快捷操作。Enter 发送，Shift + Enter 换行。切换视图或收起 Copilot 时，正在生成的回答会继续。要中断本轮，请点击「停止」。已发出的模型请求仍可能计费。
 
 ## 根据输入框判断可用能力
 
@@ -17,9 +17,12 @@
 | --- | --- |
 | 深度研究 | 模型规划检索、筛选站内资料、生成带编号引用的回答。展开「研究过程」可查看关键词、候选数、读取结果与执行路径。 |
 | 普通问答 | 使用同一 API。模型可按需调用站内检索、频道、实体、简报和统计等只读工具。 |
+| Codex 或 Claude Code | 通过本机命令行向对应服务提问，只使用问题、所选上下文和同一会话的历史。当前仅提供只读问答。 |
 | 本地检索 | GitHub Pages、纯静态站点，或页面加载时未检测到可用的问答 API 和模型。浏览器从当前已加载的快照中摘录最多四条资料。显示「示例索引」时用的是内置样例。 |
 
-在 API 模式下，可先问「AI Agent 调用工具时，如何控制权限？」。如果最新回答包含 `[2]`，点击编号 2 的来源卡上的「只问这条」，在填好的限定语后续写「哪些环节需要人工参与？」。有原文链接时，点击编号可打开原文。深度研究会优先保留 `@` 指定的资料，也可能查找其他来源。需要严格限定时，用「仅根据 [2] 回答」这样的追问。
+站内助手的两种模式共用站内配置的模型。标有「模拟」时用于体验流程，回答来自模拟服务。新对话在独立页默认深度研究，在侧栏默认普通问答。切换视图时保留已有草稿和主动选择的模式。
+
+在站内助手中，可先问「AI Agent 调用工具时，如何控制权限？」。如果最新回答包含 `[2]`，点击编号 2 的来源卡上的「只问这条」，在填好的限定语后续写「哪些环节需要人工参与？」。有原文链接时，点击编号可打开原文。深度研究会优先保留 `@` 指定的资料，也可能查找其他来源。需要严格限定时，用「仅根据 [2] 回答」这样的追问。
 
 ### 静态站点如何检索
 
@@ -49,9 +52,22 @@ make api
 
 模型调用沿用管理接口鉴权。默认本机演示模式允许回环访问，其他部署请显式设置 `ADMIN_TOKEN` 并使用 HTTPS。不要把管理令牌分发给普通访客，也不要将免令牌的本机演示接口反向代理到公网。页面加载时会检查同源 `/api/health` 返回的 `harness_enabled` 和 `llm_enabled`。在 GitHub Pages 上会直接使用本地检索。
 
+### 可选的本机 Codex 与 Claude Code
+
+在 macOS 上安装并登录可信的原生 CLI。若要使用本机助手，在上面的演示环境中将 `make api` 换成以下命令。只需要一个助手时可只填 `codex` 或 `claude`。
+
+```sh
+DISCOVERY_LOCAL_AGENTS=codex,claude .venv/bin/python -m app.cli serve-api --host 127.0.0.1 --port 8080
+```
+
+- 默认关闭。只接受同源回环直连，沿用管理接口鉴权，需要 macOS 的 `sandbox-exec`。不支持转发请求、脚本包装器和公开静态站点。`/api/health` 的 `local_agents` 只报告已启用且找到可执行文件的助手，不保证登录与网络可用。`llm_simulated` 标识站内配置的 `local-simulation` 模型。
+- Codex CLI 只读使用已有的 `~/.codex/auth.json`，忽略用户工程配置。若 Claude Code 的登录依赖其用户设置，可在确认信任该配置及其服务地址后额外设置 `DISCOVERY_CLAUDE_USER_SETTINGS=1`，授权 Claude CLI 读取 `~/.claude/settings.json`。请勿把登录文件、密钥或令牌复制到前端或仓库。
+- 选择助手并发送后，会消耗对应账号额度。`POST /api/ai/agent-stream` 接收 `agent`、`question`，以及可选的 `mentions`、`quote` 和 `history`。服务端只向所选 CLI 提供本轮问题、显式添加的引文与资料摘要、同一助手当前会话最近十二轮问答（每轮回答最多 2000 字）。不读取桌面会话，不自动携带当前文章，不执行工作区任务。每轮使用独立临时目录。
+- 每个 API 进程同时处理一条本机助手请求，最长等待 120 秒。前端先显示执行进度，再一次显示完整回答。失败时保留草稿，不会切换助手代答。启用追踪时，失败提示会附本轮追踪 ID。可以在 LangSmith 的 `agent.codex` 或 `agent.claude` 节点查看脱敏分类，如 `failure_network`、`failure_login`、`failure_limit` 或 `failure_timeout`。缺少明确错误时仅标记 `failure_cli`，不上传原始错误。请检查本机网络、代理、CLI 版本和登录状态。
+
 ## 研究步骤与限制
 
-以下限制适用于 API 模式。演示数据库使用合成样例，链接只作占位。
+以下限制适用于站内助手。演示数据库使用合成样例，链接只作占位。
 
 1. 模型规划最多三组关键词和可选日期。每组至多三个词，任一词匹配标题或摘要即可。按北京时间筛选，每组最多取最新五条，按记录 ID 去重。候选数并非全库总量。
 2. 模型从候选列表里挑选需要核对的资料。应用最多读取四条，优先保留指定记录。只读本地缓存，每条最多 3500 字正文，缺失时标明使用摘要。不会触发外部抓取、平台登录、转写或修改 MCP 的公开返回内容。
@@ -62,7 +78,7 @@ make api
 ## 数据与隐私
 
 - 在 API 模式下，模型会收到问题、引文、相关资料及有限上下文。普通问答最多使用最近十二轮，研究最多四轮。资料内容按不可信文本处理，模型无法指定服务地址、任意网页或写入操作。
-- API 对话与本地检索使用不同的浏览器 localStorage 键，分别保留最多二十段会话，每段最近三十轮。切换到 API 模式不会把本地检索历史发送给模型。记录包括问题、回答、用户引文、资料 ID、研究步骤与来源信息，不额外保存检索正文或模型内部思考。共享浏览器的其他使用者可见这些内容，可在「最近对话」中删除。没有跨设备同步。
+- 站内助手、模拟模型、本地检索、Codex、Claude Code 使用独立的浏览器 localStorage 键，各保留最多二十段会话，每段最近三十轮。切换到 API 模式不会把本地检索历史发送给模型。记录包括问题、回答、用户引文、资料 ID、研究步骤与来源信息，不额外保存检索正文或模型内部思考。共享浏览器的其他使用者可见这些内容，可在「最近对话」中删除。没有跨设备同步。
 - 模型密钥由服务端已有的模型配置读取。对话接口不接收模型密钥或基址。网关错误仅返回通用提示。
 
 ## 接口
@@ -118,7 +134,7 @@ LANGSMITH_TRACING=false .venv/bin/python -c 'from app.research_flow import build
 
 ```sh
 .venv/bin/ruff check app tests scripts
-LANGSMITH_TRACING=false .venv/bin/python -m pytest tests/test_chat_flow.py tests/test_graph_driver.py tests/test_graph_monitor.py tests/test_graph_workflow.py tests/test_graph_isolation.py tests/test_research_harness.py
+LANGSMITH_TRACING=false .venv/bin/python -m pytest tests/test_local_agents.py tests/test_chat_flow.py tests/test_graph_driver.py tests/test_graph_monitor.py tests/test_graph_workflow.py tests/test_graph_isolation.py tests/test_research_harness.py
 (cd web && npm ci && node --test tests/*.test.mjs && npm run build)
 ```
 
@@ -162,6 +178,7 @@ uv run --no-project --env-file .env .venv/bin/python -m scripts.langsmith_check
 | `discovery.chat`、`discovery.research` | 一次提问的总耗时、回答长度、工具调用或入选资料数量 |
 | `context`、`research.scope` | 历史消息条数、引用范围 |
 | `workflow.chat_model`、`workflow.chat_tools` | 每轮模型决策和工具执行的次序与时长 |
+| `agent.codex`、`agent.claude` | 本机 CLI 调用耗时、输入字节数、输出长度和可用的用量统计。上层为 `workflow.chat_model`。 |
 | `chat.model`、`tool.*` | 模型请求轮次、是否启用工具、允许的工具名称及执行结果 |
 | `research.plan`、`research.search`、`research.select` | 检索规划、每次检索的结果数、筛选调用 |
 | `research.read`、`research.report`、`research.citations` | 正文长度、是否退回摘要、生成阶段和有效或无效的引用次数 |

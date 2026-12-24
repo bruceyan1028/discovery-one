@@ -71,7 +71,17 @@ test("GitHub Pages shows local search, independent history and the same Copilot 
   assert.doesNotMatch(copilot, /<dialog|打开导航菜单|<h2>对话历史/);
   const reading = panel("copilot", false, { signal_id: "reading", title: "当前样本" });
   assert.match(reading, /一起读这篇文章/);
-  assert.match(reading, /查看当前文章的摘要和来源/);
+  assert.match(reading, /移除资料 当前样本/);
+  assert.match(reading, /当前<\/small>/);
+  assert.match(reading, /最近对话.*相关资料.*快捷提问/);
+  assert.match(reading, /本地的历史问题/);
+  assert.doesNotMatch(reading, /模型历史问题|Codex|Claude/);
+  assert.match(reading, /@ 添加资料 · \/ 快捷指令/);
+  assert.ok(reading.indexOf("<textarea") < reading.indexOf("相关资料"));
+  const saved = localStorage.getItem;
+  localStorage.getItem = () => null;
+  assert.match(panel("copilot", false, { signal_id: "reading", title: "当前样本" }), /查看当前文章的摘要和来源/);
+  localStorage.getItem = saved;
   assert.doesNotMatch(reading, /深度研究|概括这篇文章|LangSmith/);
   const closed = panel("closed");
   assert.match(closed, /Copilot/);

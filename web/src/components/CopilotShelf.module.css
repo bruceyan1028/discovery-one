@@ -1,0 +1,162 @@
+.shelf {
+  container-type: inline-size;
+  box-sizing: border-box;
+  flex: none;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--reader);
+  color: var(--reader-soft);
+  text-align: left;
+  font: 400 13px/1.5 var(--sans);
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 4px;
+  background: var(--key);
+  border-radius: 11px 11px 0 0;
+}
+
+.shelf .tabs button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 33px;
+  padding: 0 3px;
+  color: var(--reader-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.shelf .tabs button[aria-selected="true"],
+.shelf .tabs button[aria-selected="true"]:hover {
+  background: var(--reader);
+  color: var(--reader-ink);
+  box-shadow: 0 1px 3px var(--rule);
+  font-weight: 500;
+}
+
+.body {
+  padding: 0 6px 6px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  margin: 0 6px 5px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--reader-muted);
+}
+
+.search:focus-within {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.shelf .search input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  height: 36px;
+  color: var(--reader-ink);
+}
+
+.shelf .search button {
+  width: 28px;
+  height: 28px;
+  margin-right: -5px;
+}
+
+.hint {
+  padding: 9px 7px 5px;
+  font-size: 12px;
+  color: var(--reader-muted);
+}
+
+.shelf .row {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 10px;
+  min-height: 39px;
+  padding: 9px 7px;
+  text-align: left;
+}
+
+.row svg {
+  color: var(--reader-muted);
+}
+
+.row:not(:disabled):hover svg {
+  color: var(--accent);
+}
+
+.title,
+.article,
+.question {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.article {
+  display: grid;
+  gap: 3px;
+}
+
+.question {
+  overflow-wrap: anywhere;
+}
+
+.count,
+.added {
+  font-size: 12px;
+  color: var(--reader-muted);
+  white-space: nowrap;
+}
+
+.shelf .row[data-added] {
+  opacity: 1;
+}
+
+.added {
+  color: var(--accent);
+}
+
+.shelf .more {
+  width: 100%;
+  min-height: 34px;
+  color: var(--reader-muted);
+  font-size: 12px;
+}
+
+@container (max-width: 275px) {
+  .tabs svg {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .shelf .tabs button,
+  .shelf .row {
+    min-height: 42px;
+  }
+
+  .shelf .search input {
+    font-size: 16px;
+  }
+}

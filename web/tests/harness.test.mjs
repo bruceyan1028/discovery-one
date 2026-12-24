@@ -135,3 +135,118 @@ test("focusing a different source keeps the question and replaces only the short
   assert.equal(harness.emptyDraft(harness.focusDraft("", 2)), true);
   assert.equal(harness.emptyDraft("  "), true);
 });
+
+const { module: copilot } = await runnerImport(
+  fileURLToPath(new URL("../src/lib/copilot.ts", import.meta.url)), { configFile: false },
+);
+test("only advertise explicitly available agents, including without a Chat Completions model", () => {
+  const data = { harness_enabled: true, local_agents: ["claude", "unknown", "codex", "codex"] };
+  assert.deepEqual(copilot.responders(), ["local"]);
+  assert.deepEqual(copilot.responders({ ...data, harness_enabled: false }), ["local"]);
+  assert.deepEqual(copilot.responders({ ...data, llm_enabled: false }), ["local", "codex", "claude"]);
+  assert.deepEqual(copilot.responders({ ...data, llm_enabled: true }), ["workspace", "codex", "claude"]);
+  assert.equal(new Set(["workspace", "local", "codex", "claude"].map(copilot.historyKey)).size, 4);
+});
+
+test("agent dispatch is separate and cannot forward another provider's history or private metadata", async () => {
+  const saved = globalThis.fetch;
+  const savedStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: { getItem: () => "" }, configurable: true });
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, JSON.parse(options.body)]);
+    return new Response(stream({ type: "done", answer: "好" }), { headers: { "Content-Type": "text/event-stream" } });
+  };
+  try {
+    const draft = { question: "问", mode: "chat", quote: "", mentions: ["art1"] };
+    const own = { ...draft, answer: "答", responder: "codex", trace_id: "redacted" };
+    const result = await harness.ask(draft, [own, ...["local", "claude", "workspace", undefined].map(responder =>
+      ({ ...own, responder, answer: "private" }))], new AbortController().signal, () => {}, "codex");
+    assert.equal(result.answer, "好");
+    assert.deepEqual(calls, [["/api/ai/agent-stream", {
+      agent: "codex", question: "问", quote: "", mentions: ["art1"], history: [{ question: "问", answer: "答" }],
+    }]]);
+  } finally {
+    globalThis.fetch = saved;
+    if (savedStorage) Object.defineProperty(globalThis, "localStorage", savedStorage);
+    else delete globalThis.localStorage;
+  }
+});
+
+test("only a pristine composer takes the view's default mode", () => {
+  const { composerMode } = copilot;
+  assert.equal(composerMode("page"), "research");
+  assert.equal(composerMode("copilot"), "chat");
+  assert.equal(composerMode("page", "chat"), "chat");
+  assert.equal(composerMode("copilot", "research"), "research");
+  assert.equal(composerMode("page", undefined, "chat"), "chat");
+  assert.equal(composerMode("copilot", undefined, "research"), "research");
+  assert.equal(composerMode("page", "chat", "research"), "chat");
+});
+
+function mockHistory(t) {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
+  t.after(() => {
+    if (saved) Object.defineProperty(globalThis, "localStorage", saved);
+    else delete globalThis.localStorage;
+  });
+  return storage;
+}
+
+test("split a mixed legacy workspace into real and simulated turns before reusing history", (t) => {
+  const { historyKey, historyScope, createThreadStore } = copilot;
+  const storage = mockHistory(t);
+  const simulated = historyScope("workspace", { llm_simulated: true });
+  assert.equal(simulated, historyScope("workspace", { synthetic: true }));
+  assert.notEqual(historyKey(simulated), historyKey("workspace"));
+  assert.equal(historyScope("codex", { synthetic: true }), "codex");
+  const legacy = { question: "旧问题", answer: "旧回答" };
+  const live = { question: "问题", answer: "回答", responder: "workspace", simulated: false };
+  const fake = { question: "模拟", answer: "模拟回答", responder: "workspace", simulated: true };
+  const mixed = [legacy, fake, { ...live, responder: "claude" }, live];
+  const threads = (...turns) => [{ id: "a", turns }];
+  storage.setItem(historyKey("workspace"), JSON.stringify(threads(...mixed)));
+  const store = createThreadStore();
+  assert.deepEqual(store.load("workspace"), threads(legacy, live));
+  assert.deepEqual(store.load(simulated), threads(fake));
+  assert.ok(store.save("workspace", threads(live)));
+  assert.deepEqual(createThreadStore().load(simulated), threads(fake));
+  assert.ok(store.save(simulated, []));
+  assert.deepEqual(createThreadStore().load(simulated), []);
+  assert.deepEqual(createThreadStore().load("workspace"), threads(live));
+});
+
+test("failed writes and deletions survive a provider switch until storage recovers", (t) => {
+  const storage = mockHistory(t);
+  const store = copilot.createThreadStore();
+  const turns = [{ question: "本地", answer: "答", responder: "local" }];
+  const old = [{ id: "a", turns }];
+  const next = [{ id: "b", turns }];
+  assert.ok(store.save("local", old));
+  const write = storage.setItem;
+  storage.setItem = () => { throw new Error("quota"); };
+  assert.equal(store.save("local", next), false);
+  assert.equal(store.hasPending("local"), true);
+  assert.deepEqual(store.load("workspace"), []);
+  assert.deepEqual(store.load("local"), next);
+  assert.equal(store.save("local", []), false);
+  assert.deepEqual(store.load("local"), []);
+  storage.setItem = write;
+  assert.ok(store.save("local", next));
+  assert.equal(store.hasPending("local"), false);
+  assert.deepEqual(copilot.createThreadStore().load("local"), next);
+});
+
+test("failed agent turns show a valid trace ID without accepting arbitrary metadata", async () => {
+  const id = "21d7fc2c-3e77-4a2f-bc3f-273b1f3b4519";
+  const fail = (trace_id) =>
+    harness.readAnswer(stream({ type: "error", message: "连接失败", trace_id }), () => {});
+  await assert.rejects(fail(id), { message: "连接失败\n追踪 ID " + id });
+  await assert.rejects(fail("unsafe"), { message: "连接失败" });
+});
