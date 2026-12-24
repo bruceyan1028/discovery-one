@@ -18,6 +18,14 @@ function stream(...events) {
   });
 }
 
+test("show millisecond timings without inventing timings for old records", () => {
+  assert.equal(harness.researchDuration(), "");
+  assert.equal(harness.researchDuration(-1), "");
+  assert.equal(harness.researchDuration(0), "＜1 ms");
+  assert.equal(harness.researchDuration(37), "37 ms");
+  assert.equal(harness.researchDuration(1220), "1.2 秒");
+});
+
 test("split UTF-8 and the final verified answer", async () => {
   const progress = [];
   const delta = { type: "delta", text: "参考[9]" };
@@ -27,6 +35,47 @@ test("split UTF-8 and the final verified answer", async () => {
   );
   assert.deepEqual(progress, [delta]);
   assert.equal(result.answer, "参考〔来源未核实〕");
+});
+
+test("only research sends the selected engine, with LangGraph as the default", () => {
+  const question = { mode: "research", question: "问", mentions: [], quote: "" };
+  assert.equal(harness.requestFor(question, []).engine, "langgraph");
+  assert.equal(harness.requestFor(question, [], "native").engine, "native");
+  const chat = { ...question, mode: "chat" };
+  assert.deepEqual(harness.requestFor(chat, [], "native"), { ...chat, history: [] });
+});
+
+test("live workflow snapshots and the completed path stay distinct from prompt history", async () => {
+  const progress = [];
+  const snapshot = { type: "workflow", engine: "langgraph", nodes: ["scope", "read"] };
+  const workflow = { engine: "langgraph", nodes: ["scope", "read", "report", "citations"] };
+  const research = { workflow, sources: [], steps: [], found: 0, seconds: 1 };
+  const answer = await harness.readAnswer(
+    stream(snapshot, { type: "done", answer: "答", research }),
+    (event) => progress.push(event),
+  );
+  assert.deepEqual(progress, [snapshot]);
+  assert.deepEqual(harness.workflowPath(progress[0]).labels, ["范围", "阅读"]);
+  assert.deepEqual(harness.workflowPath(answer.research.workflow), {
+    engine: "LangGraph",
+    labels: ["范围", "阅读", "作答", "核对引用"],
+  });
+  assert.deepEqual(harness.historyFor([{ ...answer, question: "问" }], "research"), [
+    { question: "问", answer: "答", sources: {} },
+  ]);
+});
+
+test("native and early-stop paths show only observed nodes, and legacy reports have no path", () => {
+  const nodes = ["scope", "plan", "search", "select", "read", "report", "citations"];
+  const labels = ["范围", "规划", "检索", "筛选", "阅读", "作答", "核对引用"];
+  for (const length of [3, 4, 7]) {
+    assert.deepEqual(harness.workflowPath({ engine: "native", nodes: nodes.slice(0, length) }), {
+      engine: "自研",
+      labels: labels.slice(0, length),
+    });
+  }
+  assert.equal(harness.workflowPath(undefined), undefined);
+  assert.equal(harness.workflowPath({ engine: "native", nodes: ["constructor"] }), undefined);
 });
 
 test("only valid trace IDs from the final answer are displayed and never sent in history", async () => {

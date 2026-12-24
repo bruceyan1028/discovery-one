@@ -161,6 +161,7 @@ class ResearchRun:
     def __init__(
         self, db, settings, complete, history, question, scope: ResearchScope, trace: agent_trace.Span
     ):
+        self.root_trace = trace
         self.trace = trace
         self.db = db
         self.settings = settings
@@ -175,6 +176,8 @@ class ResearchRun:
         self.steps = []
         self.records = {}
         self.selected = []
+        self.ids = []
+        self.answer = ""
 
     def check_time(self):
         if time.monotonic() - self.started > MAX_SECONDS:
@@ -234,13 +237,20 @@ class ResearchRun:
             "summary": str(item.get("summary") or "")[:400],
         }
 
-    def run(self, mentions, quote=""):
+    def run(self, mentions, quote="", *, engine="native"):
+        from . import research_flow
+
+        self.mentions = mentions
+        self.quote = quote
+        return (yield from research_flow.execute(self, engine))
+
+    def stage_scope(self):
         pinned = self.scope.pinned
         scoped = self.scope.exclusive
-        if quote and not scoped:
-            self.question += "\n用户划选的引文（仅作上下文）：" + quote
-        requested = list(pinned) if scoped else list(dict.fromkeys([*pinned, *mentions]))
-        self.trace.record(scoped=scoped, requested=len(requested))
+        if self.quote and not scoped:
+            self.question += "\n用户划选的引文（仅作上下文）：" + self.quote
+        requested = list(pinned) if scoped else list(dict.fromkeys([*pinned, *self.mentions]))
+        self.root_trace.record(scoped=scoped, requested=len(requested))
         if len(requested) > MAX_READS:
             raise HarnessError(f"每次最多核对 {MAX_READS} 条指定资料")
         yield self.step("读取指定资料" if requested else "拆解问题")
@@ -251,22 +261,29 @@ class ResearchRun:
                     raise HarnessError("指定资料已不可用，请重新选择")
                 self.add(item)
                 step.record(results=1)
+        # Explicit sources are loaded first. Keep their candidate positions even
+        # if the model omits them from its selection in an unrestricted turn.
+        self.ids = [row["id"] for row in self.records.values()]
         if scoped:
-            queries, dates = [], {}
+            self.root_trace.record(searches=0, search_failures=0)
             numbers = "".join(f"[{n}]" for n in pinned.values())
             yield self.step(f"仅核对 {numbers} · 不带入历史问答或其他资料", "done")
-        else:
-            queries, dates = _plan(self.decide(PLAN, list(self.records.values())), self.question)
-            yield self.step("检索计划", "done", queries=queries, **dates)
+        return scoped
+
+    def stage_plan(self):
+        self.queries, self.dates = _plan(self.decide(PLAN, list(self.records.values())), self.question)
+        yield self.step("检索计划", "done", queries=self.queries, **self.dates)
+
+    def stage_search(self):
         failures = 0
-        for term in queries:
+        for term in self.queries:
             label = "检索 · " + term
             yield self.step(label)
             try:
                 with self.trace.span(
-                    "research.search", "retriever", terms=len(term.split()), date_filter=bool(dates)
+                    "research.search", "retriever", terms=len(term.split()), date_filter=bool(self.dates)
                 ) as step:
-                    items = _search(self.db, self.settings, term, dates)
+                    items = _search(self.db, self.settings, term, self.dates)
                     step.record(results=len(items))
             except Exception:
                 failures += 1
@@ -275,26 +292,32 @@ class ResearchRun:
             for item in items[:MAX_RESULTS]:
                 self.add(item)
             yield self.step(label, "done", count=len(items))
-        self.trace.record(searches=len(queries), search_failures=failures)
-        records = list(self.records.values())
-        if not records:
-            if failures == len(queries):
+        self.root_trace.record(searches=len(self.queries), search_failures=failures)
+        if not self.records:
+            if failures == len(self.queries):
                 raise HarnessError("站内检索服务暂不可用，请稍后重试")
-            return "本轮未找到可核对的站内资料。可以换用公司或产品名称、放宽时间范围，或用 @ 指定条目。"
+            self.answer = (
+                "本轮未找到可核对的站内资料。可以换用公司或产品名称、放宽时间范围，或用 @ 指定条目。"
+            )
+        return bool(self.records)
 
-        ids = [r["id"] for r in records if r["recordId"] in requested]
-        if not scoped:
-            yield self.step("筛选资料")
-            selection = self.decide(SELECT, records).get("read")
-            if not isinstance(selection, list):
-                selection = [r["id"] for r in records]
-            ids.extend(i for i in selection if type(i) is int and 1 <= i <= len(records))
-            ids = list(dict.fromkeys(ids))[:MAX_READS]
-            yield self.step("筛选资料", "done", count=len(ids))
-        if not ids:
-            return "检索到的资料与问题关联不足，暂时无法给出有依据的结论。请尝试补充关键词或指定条目。"
+    def stage_select(self):
+        yield self.step("筛选资料")
+        records = list(self.records.values())
+        selection = self.decide(SELECT, records).get("read")
+        if not isinstance(selection, list):
+            selection = [r["id"] for r in records]
+        self.ids.extend(i for i in selection if type(i) is int and 1 <= i <= len(records))
+        self.ids = list(dict.fromkeys(self.ids))[:MAX_READS]
+        yield self.step("筛选资料", "done", count=len(self.ids))
+        if not self.ids:
+            self.answer = "检索到的资料与问题关联不足，暂时无法给出有依据的结论。请尝试补充关键词或指定条目。"
+        return bool(self.ids)
 
-        for number in ids:
+    def stage_read(self):
+        pinned = self.scope.pinned
+        records = list(self.records.values())
+        for number in self.ids:
             row = records[number - 1]
             label = "核对 · " + row["title"]
             yield self.step(label)
@@ -311,14 +334,16 @@ class ResearchRun:
         # Candidate positions are internal. Keep prior citation numbers stable
         # when a user explicitly refers to them in the current question.
         unused = iter(i for i in range(1, MAX_READS + 1) if i not in pinned.values())
-        for i in ids:
+        for i in self.ids:
             row = records[i - 1]
             number = pinned.get(row["recordId"]) or next(unused)
             self.selected.append(dict(row, id=number))
+
+    def stage_report(self):
         yield self.step("整理结论")
         parts = []
         instruction = REPORT
-        if scoped:
+        if self.scope.exclusive:
             instruction += "本轮仅限指定资料。若资料未给出答案，直接说明缺口。若指代不清，请用户补充问题。"
         prompt = self.prompt(instruction, self.selected)
         with self.model_span("research.report", prompt, self.selected) as step:
@@ -327,11 +352,13 @@ class ResearchRun:
                     self.check_time()
                     parts.append(event["text"])
                     yield event
-            answer = "".join(parts).strip()
-            step.record(output_chars=len(answer))
-            if not answer:
+            self.answer = "".join(parts).strip()
+            step.record(output_chars=len(self.answer))
+            if not self.answer:
                 raise HarnessError("模型未返回研究结果，请重试")
         yield self.step("整理结论", "done")
+
+    def stage_citations(self):
         valid = {str(row["id"]) for row in self.selected}
         checked = invalid = 0
 
@@ -343,9 +370,8 @@ class ResearchRun:
             return "".join(f"[{n}]" if n in valid else "〔来源未核实〕" for n in numbers)
 
         with self.trace.span("research.citations", sources=len(valid)) as step:
-            result = re.sub(r"[\[【［]\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*[\]】］]", citation, answer)
+            self.answer = re.sub(r"[\[【［]\s*(\d+(?:\s*[,，、]\s*\d+)*)\s*[\]】］]", citation, self.answer)
             step.record(valid=checked - invalid, invalid=invalid)
-            return result
 
     def report(self, answer):
         cited = set(re.findall(r"\[(\d{1,6})\]", answer))
@@ -355,8 +381,9 @@ class ResearchRun:
             source.update(cited=str(row["id"]) in cited, depth="正文节选" if row.get("body") else "摘要")
             sources.append(source)
         return {
+            "workflow": self.workflow,
             "steps": self.steps,
             "sources": sources,
             "found": len(self.records),
-            "seconds": round(time.monotonic() - self.started, 1),
+            "seconds": round(time.monotonic() - self.started, 3),
         }

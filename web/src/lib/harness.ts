@@ -19,7 +19,9 @@ export type Step = {
   since?: string;
   until?: string;
 };
-export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number };
+export type Engine = "langgraph" | "native";
+export type Workflow = { engine: Engine; nodes: string[]; elapsed_ms?: Record<string, number> };
+export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number; workflow?: Workflow };
 export type Answer = { answer: string; research?: Report; tools?: string[]; trace_id?: string };
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
 export type Exchange = Answer & Prompt;
@@ -28,8 +30,34 @@ type Progress =
   | { type: "delta" | "notice"; text: string }
   | { type: "tool"; name: string }
   | { type: "tool_result"; name: string; ok: boolean }
+  | ({ type: "workflow" } & Workflow)
   | ({ type: "step"; index: number } & Step);
 type Frame = Progress | ({ type: "done" } & Answer) | { type: "error"; message: string };
+
+const labels: Record<string, string> = {
+  scope: "范围",
+  plan: "规划",
+  search: "检索",
+  select: "筛选",
+  read: "阅读",
+  report: "作答",
+  citations: "核对引用",
+};
+
+export function researchDuration(ms?: number) {
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "";
+  if (ms < 1) return "＜1 ms";
+  return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " 秒";
+}
+
+// Use only the path actually reported by the server. Older turns have no path.
+export function workflowPath(flow?: Workflow) {
+  if (!flow || !["langgraph", "native"].includes(flow.engine)) return;
+  const { nodes } = flow;
+  if (!Array.isArray(nodes) || !nodes.length) return;
+  if (!nodes.every((n) => typeof n === "string" && Object.hasOwn(labels, n))) return;
+  return { engine: flow.engine === "native" ? "自研" : "LangGraph", labels: nodes.map((n) => labels[n]) };
+}
 
 export function traceId(value: unknown) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -53,6 +81,14 @@ export function historyFor(turns: Exchange[], mode: Prompt["mode"]) {
     answer: answer.slice(0, 2000),
     sources: Object.fromEntries(research?.sources.map((s) => [s.id, s.recordId]) ?? []),
   }));
+}
+
+export function requestFor(prompt: Prompt, turns: Exchange[], engine: Engine = "langgraph") {
+  return {
+    ...prompt,
+    ...(prompt.mode === "research" ? { engine } : {}),
+    history: historyFor(turns, prompt.mode),
+  };
 }
 
 // Split after decoding so a chunk boundary can fall inside a Chinese character or an SSE line.
@@ -93,6 +129,7 @@ export async function ask(
   turns: Exchange[],
   signal: AbortSignal,
   progress: (event: Progress) => void,
+  engine?: Engine,
 ) {
   const token = getAdminToken();
   const res = await fetch("/api/ai/ask-stream", {
@@ -100,7 +137,7 @@ export async function ask(
     signal,
     redirect: "error",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-    body: JSON.stringify({ ...prompt, history: historyFor(turns, prompt.mode) }),
+    body: JSON.stringify(requestFor(prompt, turns, engine)),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => null);

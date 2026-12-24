@@ -5,11 +5,15 @@ import {
   emptyDraft,
   focusDraft,
   traceId,
+  researchDuration,
+  workflowPath,
+  type Engine,
   type Exchange,
   type Prompt,
   type Source,
   type Step,
   type Thread,
+  type Workflow,
 } from "../lib/harness";
 import s from "./ResearchPanel.module.css";
 
@@ -24,6 +28,26 @@ function loadThreads(): Thread[] {
   } catch {
     return [];
   }
+}
+
+function ResearchPath({ flow, live }: { flow?: Workflow; live?: boolean }) {
+  const path = workflowPath(flow);
+  if (!path || !flow) return null;
+  return (
+    <div className={s.flow} aria-live={live ? "polite" : undefined}>
+      <strong>{path.engine}</strong>
+      <ol aria-label="研究路径">
+        {path.labels.map((label, i) => {
+          const time = researchDuration(flow.elapsed_ms?.[flow.nodes[i]]);
+          return (
+            <li key={i} aria-current={live && i === path.labels.length - 1 ? "step" : undefined}>
+              <span>{label}{time && <em>{time}</em>}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
 }
 
 function Steps({ steps }: { steps: Step[] }) {
@@ -72,10 +96,14 @@ function Result({ turn, onFocusSource }: { turn: Exchange; onFocusSource?: (id: 
   return (
     <article className={s.turn}>
       <p className={s.question}>{turn.question}</p>
+      <ResearchPath flow={report?.workflow} />
       {report && (
         <details>
           <summary>
-            研究过程 · 找到 {report.found} 条，核对 {report.sources.length} 条 · {report.seconds} 秒
+            研究过程 · 找到 {report.found} 条，核对 {report.sources.length} 条 ·{" "}
+            {report.seconds === 0 && !report.workflow?.elapsed_ms
+              ? "不足 0.1 秒"
+              : researchDuration(report.seconds * 1000)}
           </summary>
           <Steps steps={report.steps} />
         </details>
@@ -121,6 +149,8 @@ export function ResearchPanel({ current }: { current?: Item }) {
   const [id, setId] = useState(threads[0]?.id ?? "");
   const turns = threads.find((t) => t.id === id)?.turns ?? [];
   const [mode, setMode] = useState<Prompt["mode"]>(turns.at(-1)?.mode ?? "research");
+  const [engine, setEngine] = useState<Engine>(turns.at(-1)?.research?.workflow?.engine ?? "langgraph");
+  const [flow, setFlow] = useState<Workflow>();
   const [text, setText] = useState("");
   const [quote, setQuote] = useState("");
   const [mentions, setMentions] = useState<Item[]>([]);
@@ -159,7 +189,7 @@ export function ResearchPanel({ current }: { current?: Item }) {
 
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [partial, steps, id, busy]);
+  }, [partial, steps, flow, id, busy]);
 
   function persist(next: Thread[]) {
     setThreads(next);
@@ -172,7 +202,9 @@ export function ResearchPanel({ current }: { current?: Item }) {
 
   function select(next: string) {
     setId(next);
-    setMode(threads.find((t) => t.id === next)?.turns.at(-1)?.mode ?? "research");
+    const last = threads.find((t) => t.id === next)?.turns.at(-1);
+    setMode(last?.mode ?? "research");
+    setEngine(last?.research?.workflow?.engine ?? "langgraph");
     setQuote("");
     setText("");
     setMentions([]);
@@ -201,11 +233,13 @@ export function ResearchPanel({ current }: { current?: Item }) {
     const controller = new AbortController();
     active.current = controller;
     setPartial("");
+    setFlow(undefined);
     setSteps([]);
     setNotice("");
     setBusy(true);
     try {
       const result = await ask(prompt, turns, controller.signal, (event) => {
+        if (event.type === "workflow") setFlow(event);
         if (event.type === "step")
           setSteps((old) => {
             const next = [...old];
@@ -223,7 +257,7 @@ export function ResearchPanel({ current }: { current?: Item }) {
             ...old.slice(0, -1),
             { label: event.name, status: event.ok ? "done" : "error" },
           ]);
-      });
+      }, engine);
       if (controller.signal.aborted) return;
       const next = {
         id: id || (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-")),
@@ -336,8 +370,9 @@ export function ResearchPanel({ current }: { current?: Item }) {
             {busy && (
               <article className={s.turn}>
                 <p className={s.question}>{text}</p>
+                <ResearchPath flow={flow} live />
                 <Steps steps={steps} />
-                <div className={s.answer}>{partial || (!steps.length && "正在思考…")}</div>
+                <div className={s.answer}>{partial || (!flow && !steps.length && "正在思考…")}</div>
               </article>
             )}
           </div>
@@ -426,6 +461,19 @@ export function ResearchPanel({ current }: { current?: Item }) {
                 >
                   深度研究
                 </button>
+                {mode === "research" && (
+                  <select
+                    aria-label="研究引擎"
+                    title="研究引擎"
+                    className={s.engine}
+                    disabled={busy}
+                    value={engine}
+                    onChange={(event) => setEngine(event.target.value === "native" ? "native" : "langgraph")}
+                  >
+                    <option value="langgraph">LangGraph</option>
+                    <option value="native">自研</option>
+                  </select>
+                )}
                 <button
                   disabled={busy || mentions.length >= 3}
                   aria-label="指定资料"

@@ -44,6 +44,7 @@ make api
 ```json
 {
   "mode": "research",
+  "engine": "langgraph",
   "question": "仅根据 [2] 解释哪些环节需要人工参与",
   "quote": "",
   "mentions": [],
@@ -59,11 +60,37 @@ make api
 
 用 SSE 的 `data` 字段传输 JSON。研究的 `step` 按 `index` 覆盖状态。普通问答发送 `tool`、`tool_result` 和可选的 `notice`。两者都用 `delta` 输出临时文本，只有收到 `done` 才可保存，并以最终 `answer` 替换临时片段。研究结果还包含 `research.steps`、`sources`、`found` 和 `seconds`。遇到 `error` 或提前断流时丢弃临时结果。
 
+## 比较两种研究流程
+
+在「深度研究」旁选择「LangGraph」或「自研」。页面新会话默认选择 LangGraph，直接调用接口时省略 `engine` 沿用 `native`。旧记录没有路径时，页面只展示已经保存的步骤。每次发送只执行一种引擎，切换选项不会重发问题或产生额外模型请求。
+
+用两段新会话分别选择两种引擎，保持问题、模型、资料和日期一致。先核对候选数、引用编号和实际使用的来源，再比较模型调用次数和耗时。实际模型可能产生不同的检索词或答案。回归测试使用相同的模拟模型响应，以便单独验证流程的差异。
+
+```mermaid
+flowchart LR
+    scope[范围] -->|未限定| plan[规划] --> search[检索]
+    search -->|有候选| select[筛选]
+    select -->|有入选资料| read[阅读]
+    scope -->|限定上一轮编号| read
+    read --> report[作答] --> citations[核对引用]
+    search -->|无候选| empty[说明缺少资料]
+    select -->|没有相关资料| empty
+```
+
+- 请求字段 `engine` 可选 `langgraph` 或 `native`。LangGraph 在进入节点时发送 `{"type":"workflow","engine":"langgraph","nodes":["scope","plan"]}` 这样的累计路径。两种引擎都在 `done.research.workflow` 中给出实际路径。展开研究过程，可查看 `elapsed_ms` 对应的各节点耗时。总耗时还包括节点间的调度，流式步骤的计时包含等待下游读取的时间。普通对话不需要选择引擎。
+- 在 LangSmith 中按回答的追踪 ID 打开记录。根记录输出包含 `langgraph` 和 `workflow_nodes`。LangGraph 模式中，展开 `workflow.search` 可逐次查看 `research.search`，展开 `workflow.report` 可查看模型的首个片段和用量。自研模式保留原来的单层业务步骤。限定来源时应看到 `searches=0`，作答时 `history_messages=0`。
+- [调度代码](../app/research_flow.py)中的 LangGraph 负责分支和终止。每轮在独立的内存检查点中只记录调度状态。节点通过 `interrupt` 请求当前步骤，由原有 SSE 生成器执行，再通过 `Command(resume=...)` 交回布尔结果。这样恢复节点时不会重复调用模型，取消流时能关闭正在运行的生成器。请求结束后不支持跨进程恢复。
+- 调用图时关闭 SDK 自动追踪，保留显式的脱敏步骤。密钥只放在 API 进程中。要离线查看实际图结构，在安装依赖后从项目根目录运行下列命令。
+
+```sh
+LANGSMITH_TRACING=false .venv/bin/python -c 'from app.research_flow import build_graph; print(build_graph().get_graph().draw_mermaid())'
+```
+
 ## 回归验证
 
 ```sh
 .venv/bin/ruff check app tests scripts
-.venv/bin/python -m pytest tests/test_research_harness.py
+LANGSMITH_TRACING=false .venv/bin/python -m pytest tests/test_graph_workflow.py tests/test_graph_isolation.py tests/test_research_harness.py
 (cd web && npm ci && node --test tests/*.test.mjs && npm run build)
 ```
 

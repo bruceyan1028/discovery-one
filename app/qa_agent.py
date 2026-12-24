@@ -51,6 +51,7 @@ class Turn(BaseModel):
 class AskRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Literal["chat", "research"] = "chat"
+    engine: Literal["native", "langgraph"] = "native"
     question: Question
     mentions: list[SignalId] = Field(default_factory=list, max_length=3)
     quote: str = Field(default="", max_length=4000)
@@ -276,7 +277,7 @@ def ask_stream(db, settings, config, body: AskRequest, *, tracing=True):
             done = yield from _chat(db, settings, config, messages, tools, run)
             run.record(tool_calls=len(done["tools"]))
         else:
-            answer = yield from research.run(body.mentions, body.quote)
+            answer = yield from research.run(body.mentions, body.quote, engine=body.engine)
             done = {"type": "done", "answer": answer, "research": research.report(answer)}
             run.record(results=len(research.records), selected=len(research.selected))
         run.record(answer_chars=len(done["answer"]))
