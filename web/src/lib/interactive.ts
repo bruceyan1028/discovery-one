@@ -165,8 +165,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
     return { x: 48, y: rowY(chIdx, now) + 44 + i * SUB_PITCH, w: W_OPEN_APP - 64, h: SUB_H };
   };
 
-  /** select a row: the pill eases from where it is to the new spot, and the page follows */
-  const pick = (kind: Spot["kind"], i: number) => {
+  // The research route borrows the pill while the original board stays mounted.
+  let previousSpot: Spot | undefined;
+  const mark = (kind: Spot["kind"], i: number) => {
     // opening 数据看板 selects the page it is showing, so the branch marks the current one
     if (kind === "nav" && NAV[i]?.id === "insights") {
       const j = insRows().findIndex((r) => r.dataset.key === stage.dataset.insPage);
@@ -176,6 +177,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
       }
     }
     active = { kind, i };
+    rows.forEach(({ e }, index) => {
+      if (kind === "nav" && index === i) e.setAttribute("aria-current", "page");
+      else e.removeAttribute("aria-current");
+    });
     activeSubId =
       kind === "chsub"
         ? (foldRows()[i]?.dataset.id ?? null)
@@ -194,6 +199,11 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
       th: r.h,
       start: nowS(),
     };
+    return active;
+  };
+  const pick = (target: Spot["kind"], index: number) => {
+    previousSpot = undefined;
+    const { kind, i } = mark(target, index);
     if (kind === "chsub") {
       const id = foldRows()[i]?.dataset.id;
       if (id) window.dispatchEvent(new CustomEvent("discovery-one-channel", { detail: { id } }));
@@ -252,8 +262,9 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   };
   /** 频道 is a fold control: any click toggles its list; opening it also picks the board */
   const activateRow = (i: number) => {
-    // AI sits above the board. Keep its selection, scroll position and reader intact.
+    // Open the research route without replacing the selected article.
     if (NAV[i].id === "ai") {
+      if (matchMedia("(max-width: 760px)").matches) onCollapse();
       window.dispatchEvent(new Event("discovery-one-ai"));
       return;
     }
@@ -275,6 +286,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
     o.e.setAttribute("role", "button");
     o.e.setAttribute("tabindex", "0");
     o.e.setAttribute("aria-label", NAV[i].label);
+    if (i === defaultRow) o.e.setAttribute("aria-current", "page");
     o.e.style.cursor = "pointer";
   });
   /** on the rail, any blank spot of the card brings the sidebar back; the icons and rows keep their own jobs */
@@ -596,6 +608,15 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   raf = requestAnimationFrame(loop);
 
   return {
+    setResearchPage(open: boolean) {
+      if (open && !previousSpot) {
+        previousSpot = active;
+        mark("nav", NAV.findIndex((row) => row.id === "ai"));
+      } else if (!open && previousSpot) {
+        mark(previousSpot.kind, previousSpot.i);
+        previousSpot = undefined;
+      }
+    },
     selectInsight(key: string) {
       const index = insRows().findIndex((row) => row.dataset.key === key);
       if (index >= 0) pick("ins", index);

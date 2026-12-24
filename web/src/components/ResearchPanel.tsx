@@ -15,7 +15,10 @@ import {
 } from "../lib/harness";
 import { localMentions, localResearch } from "../lib/localResearch";
 import type { ResearchView } from "../lib/researchView";
-import { Glyph, Star } from "./ResearchIcons";
+import { Icon } from "./Icon";
+import { Glyph } from "./ResearchIcons";
+import list from "./ArticleList.module.css";
+import frame from "./DiscoveryOneApp.module.css";
 import { AnswerBody, ResearchPath, Result, Steps } from "./ResearchResult";
 import s from "./ResearchPanel.module.css";
 
@@ -31,6 +34,7 @@ type Props = {
 // A local search must never become part of model history after the API comes online.
 const storageKey = (online: boolean) =>
   online ? "discovery-one.harness.v1" : "discovery-one.local-search.v1";
+const historyDrawer = "(max-width: 1080px)";
 const prompts = [
   ["chip", "端侧 AI 推理成本下降，哪些应用最先受益？"],
   ["compare", "对比模型量化和蒸馏，各自有哪些取舍？"],
@@ -88,7 +92,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const [filter, setFilter] = useState("");
   const [selection, setSelection] = useState("");
   const [cursor, setCursor] = useState(0);
-  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 960px)").matches);
+  const [narrow, setNarrow] = useState(() => matchMedia(historyDrawer).matches);
   const docked = view === "copilot";
   const overlay = docked || narrow;
   const showHistory = overlay ? drawer : !collapsed;
@@ -157,7 +161,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   }, [partial, steps, flow, id, busy, view, threads]);
 
   useEffect(() => {
-    const media = matchMedia("(max-width: 960px)");
+    const media = matchMedia(historyDrawer);
     const changed = () => {
       setNarrow(media.matches);
       setDrawerView(undefined);
@@ -192,7 +196,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     if (view === "closed") return;
     function handleKeys(e: KeyboardEvent) {
       if (e.defaultPrevented || e.isComposing) return;
-      if (docked && !narrow && !panel.current?.contains(e.target as Node)) return;
+      if (docked && e.target !== document.body && !panel.current?.contains(e.target as Node)) return;
       if (e.key === "Escape") {
         if (drawer) setDrawerView(undefined);
         else {
@@ -208,7 +212,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     }
     window.addEventListener("keydown", handleKeys);
     return () => window.removeEventListener("keydown", handleKeys);
-  }, [drawer, docked, narrow, navigate, overlay, view]);
+  }, [drawer, docked, navigate, overlay, view]);
 
   function persist(next: Thread[]) {
     setThreads(next);
@@ -363,7 +367,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           navigate("copilot");
         }}
       >
-        <Star size={20} />
+        <Icon glyph="ai" width={20} height={20} color="currentColor" aria-hidden />
         Copilot
       </button>
     );
@@ -381,7 +385,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const choosing = keyword !== undefined && !busy;
   const canAdd =
     !!current && !mentions.some((item) => item.signal_id === current.signal_id) && mentions.length < 3;
-  const reading = docked && current && (canAdd || mentions.some((m) => m.signal_id === current.signal_id));
+  // An explicit attachment keeps its suggestions when the panel moves or
+  // the reader opens another story. Only an empty draft follows the reader.
+  const reading = mentions.length === 1 ? mentions[0] : docked && !mentions.length ? current : undefined;
   const suggestions = quote
     ? available ? quotePrompts : ([["search", "查找包含这段文字的资料"]] as const)
     : reading ? available ? readingPrompts : snapshotPrompts : prompts;
@@ -392,9 +398,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   function choosePrompt(question: string) {
     if (reading && !quote && !available && question === snapshotPrompts[1][1]) {
       setMentions([]);
-      setText(current.title.slice(0, 160));
+      setText(reading.title.slice(0, 160));
     } else {
-      if (reading && empty && !quote && canAdd) add(current);
+      if (reading && empty && !quote && !mentions.length) add(reading);
       setText(question);
     }
     setNotice("");
@@ -523,24 +529,26 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             <span className={s.local}>连接中…</span>
           ) : available ? (
             <>
-              <button
-                disabled={busy}
-                className={s.mode}
-                aria-pressed={mode === "research"}
-                onClick={() => setMode("research")}
-              >
-                <Glyph name="research" size={16} />
-                深度研究
-              </button>
-              <button
-                disabled={busy}
-                className={s.mode}
-                aria-pressed={mode === "chat"}
-                onClick={() => setMode("chat")}
-              >
-                <Glyph name="chat" size={16} />
-                普通问答
-              </button>
+              <div className={s.modes} role="group" aria-label="对话模式">
+                <button
+                  disabled={busy}
+                  className={s.mode}
+                  aria-pressed={mode === "research"}
+                  onClick={() => setMode("research")}
+                >
+                  <Glyph name="research" size={16} />
+                  深度研究
+                </button>
+                <button
+                  disabled={busy}
+                  className={s.mode}
+                  aria-pressed={mode === "chat"}
+                  onClick={() => setMode("chat")}
+                >
+                  <Glyph name="chat" size={16} />
+                  普通问答
+                </button>
+              </div>
               {mode === "research" && (
                 <label className={s.engine}>
                   {engine === "langgraph" ? "LangGraph" : "自研"}
@@ -638,13 +646,16 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           {overlay && (
             <button aria-label="收起对话历史" className={s.scrim} onClick={() => setDrawerView(undefined)} />
           )}
-          <aside className={s.sidebar} aria-label="对话历史">
-            <div className={s.brand}>
-              <Star size={25} />
-              Discovery One
+          <aside className={`${list.col} ${s.sidebar}`} aria-label="对话历史">
+            <div className={list.head}>
+              <div className={list.titleRow}>
+                <h2>对话历史</h2>
+                <span className={list.total}>{threads.length}</span>
+              </div>
               <button
-                title="收起侧栏"
-                aria-label="收起侧栏"
+                className={list.act}
+                title="收起对话历史栏"
+                aria-label="收起对话历史栏"
                 onClick={() => (overlay ? setDrawerView(undefined) : setCollapsed(true))}
               >
                 <Glyph name="sidebar" />
@@ -701,8 +712,18 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           </aside>
         </>
       )}
-      <div className={s.main} inert={overlay && drawer}>
+      <div className={`${frame.emptyReader} ${s.main}`} inert={overlay && drawer}>
         <header className={s.header}>
+          {!docked && (
+            <button
+              className={s.menu}
+              aria-label="打开导航菜单"
+              title="打开导航菜单"
+              onClick={() => window.dispatchEvent(new Event("discovery-one-expand"))}
+            >
+              <Glyph name="menu" />
+            </button>
+          )}
           {!showHistory && (
             <button
               title="对话历史"
@@ -714,10 +735,10 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 } else setCollapsed(false);
               }}
             >
-              <Glyph name={docked ? "history" : "sidebar"} size={19} />
+              <Glyph name="history" size={19} />
             </button>
           )}
-          {docked && <Star size={21} />}
+          {docked && <Icon glyph="ai" width={21} height={21} color="var(--accent)" aria-hidden />}
           <strong>{docked ? "Copilot" : "AI 对话"}</strong>
           {(docked || !showHistory) && (
             <button title="新对话" aria-label="新对话" disabled={busy} onClick={() => select("")}>
@@ -744,12 +765,13 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           <div className={s.stage}>
             <div className={s.intro}>
               <div className={s.hero}>
-                <Star size={docked ? 37 : 51} />
+                {!docked && <Icon glyph="ai" width={46} height={46} strokeWidth={1.25} color="var(--accent)" aria-hidden />}
                 <h1>{heading}</h1>
               </div>
               {!docked && composer}
               {!choosing && (
                 <div className={s.prompts}>
+                  <h3>建议问题</h3>
                   {suggestions.map(([icon, question]) => (
                     <button key={question} onClick={() => choosePrompt(question)}>
                       <Glyph name={icon} size={17} />

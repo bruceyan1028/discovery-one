@@ -1,4 +1,5 @@
 const paths = {
+  menu: "M4 6h16M4 12h16M4 18h16",
   add: "M12 5v14M5 12h14",
   close: "m6 6 12 12M6 18 18 6",
   search: "M18 10.7a7.3 7.3 0 1 1-14.6 0 7.3 7.3 0 1 1 14.6 0Zm-2.2 5.2 5.1 5.1",
@@ -39,25 +40,6 @@ export function Glyph({ name, size = 18 }: { name: keyof typeof paths; size?: nu
       aria-hidden
     >
       <path d={paths[name]} />
-    </svg>
-  );
-}
-
-export function Star({ size = 24 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      stroke="currentColor"
-      strokeLinejoin="round"
-      strokeWidth={size < 30 ? 2.8 : 1.9}
-      aria-hidden
-    >
-      {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-        <path key={deg} transform={"rotate(" + deg + " 24 24)"} d="M24 2 28.4 13.4 24 24 19.6 13.4Z" />
-      ))}
     </svg>
   );
 }

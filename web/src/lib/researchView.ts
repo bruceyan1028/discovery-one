@@ -27,6 +27,8 @@ export function useResearchView() {
           return;
         }
         history.replaceState({ docked: next === "copilot" }, "", location.pathname + location.search);
+      } else if (next !== "page") {
+        history.replaceState({ ...history.state, docked: next === "copilot" }, "");
       }
       setView(next);
     },
@@ -50,11 +52,21 @@ export function useResearchView() {
     };
   }, [navigate]);
 
+  // A workbench selection replaces the chat page. The reading companion stays
+  // available while the user browses other boards.
+  useEffect(() => {
+    if (view !== "page") return;
+    const leave = () => navigate("closed");
+    const events = ["nav", "insights", "channel", "platform"].map((name) => "discovery-one-" + name);
+    events.forEach((event) => window.addEventListener(event, leave));
+    return () => events.forEach((event) => window.removeEventListener(event, leave));
+  }, [view, navigate]);
+
   useEffect(() => {
     if (view === "copilot" && !narrow && window.innerWidth < 1500) {
       window.dispatchEvent(new Event("discovery-one-collapse"));
     }
   }, [view, narrow]);
 
-  return { view, navigate, overlay: view === "page" || (view === "copilot" && narrow) };
+  return { view, navigate, overlay: view === "copilot" && narrow };
 }

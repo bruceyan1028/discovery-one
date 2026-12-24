@@ -232,13 +232,24 @@ export function ArticleList({
     const box = rowsBox.current;
     if (!box) return;
     const row = box.querySelector<HTMLElement>('button[data-on="true"]');
-    const next = row ? { y: row.offsetTop + 3, h: row.offsetHeight - 6 } : null;
-    setHl(next);
+    // Docking Copilot changes the available width even when the drag width
+    // stays unchanged. Measure again after the hidden board becomes visible.
+    const measure = () => {
+      if (row && !row.offsetHeight) return;
+      const next = row ? { y: row.offsetTop + 3, h: row.offsetHeight - 6 } : null;
+      setHl((prev) => prev?.y === next?.y && prev?.h === next?.h ? prev : next);
+    };
+    measure();
     const page = channels ? ch : cat;
     if (prevCat.current !== page) {
       prevCat.current = page as CatId;
       setInstant(true);
     }
+    if (!row) return;
+    const size = new ResizeObserver(measure);
+    size.observe(box);
+    size.observe(row);
+    return () => size.disconnect();
   }, [cat, ch, channels, selected, rows.length, w, unreadOnly, win]);
 
   useEffect(() => {

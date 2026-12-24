@@ -4,7 +4,8 @@
   inset: 0;
   display: flex;
   align-items: stretch;
-  gap: 20px;
+  --panel-gap: 20px;
+  gap: var(--panel-gap);
   padding: 24px;
 }
 
@@ -18,7 +19,7 @@
 /* a phone keeps the rail and the reading column with tighter margins */
 @media (max-width: 760px) {
   .app {
-    gap: 12px;
+    --panel-gap: 12px;
     padding: 12px;
   }
 }
@@ -95,10 +96,43 @@
   }
 }
 
-/* Keep the board mounted so docking preserves the active article and its place. */
+/* Preserve each board's selection, reading position and live data during AI navigation. */
+.workspace,
+.boards:not([hidden]) {
+  display: contents;
+}
+.workspace[inert],
+.boards[hidden],
+.dismissAI {
+  display: none;
+}
+@media (max-width: 760px) {
+  .app[data-board="ai"] [data-part="side"]:has([data-part="toggle"][aria-expanded="true"]) {
+    display: block;
+    position: absolute;
+    inset: 12px auto 12px 12px;
+    height: auto;
+    z-index: 6;
+    max-width: calc(100% - 24px);
+  }
+  .app[data-board="ai"]:has([data-part="toggle"][aria-expanded="true"]) .dismissAI {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    border: 0;
+    background: rgb(0 0 0 / 30%);
+  }
+}
+@media (max-width: 459px) {
+  .app[data-board="ai"] [data-part="side"] {
+    display: none;
+  }
+}
+
+/* Copilot is a sibling of the active reader in the same window. */
 .app[data-docked] {
-  right: clamp(350px, 32vw, 410px);
-  gap: 12px;
+  --panel-gap: 12px;
   padding: 14px;
 }
 .app[data-docked] [data-part="article-list"] {

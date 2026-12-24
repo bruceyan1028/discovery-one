@@ -13,6 +13,8 @@ const vite = await createServer({
 after(() => vite.close());
 const { ResearchPanel } = await vite.ssrLoadModule("/src/components/ResearchPanel.tsx");
 const { Result } = await vite.ssrLoadModule("/src/components/ResearchResult.tsx");
+const { default: articleList } = await vite.ssrLoadModule("/src/components/ArticleList.module.css");
+const { default: workbench } = await vite.ssrLoadModule("/src/components/DiscoveryOneApp.module.css");
 const { NAV } = await vite.ssrLoadModule("/src/content.ts");
 
 test("AI navigation is app-only and leaves every other row reachable", () => {
@@ -44,6 +46,10 @@ test("GitHub Pages shows local search, independent history and the same Copilot 
     );
   };
   const page = panel("page");
+  assert.ok(page.includes(articleList.col), "history uses the native article list");
+  assert.ok(page.includes(workbench.emptyReader), "chat uses the native reader surface");
+  assert.match(page, /<h2>对话历史<\/h2>/);
+  assert.match(page, /<h3>建议问题<\/h3>/);
   for (const text of [
     "今天想研究什么？",
     "本地检索",
@@ -57,10 +63,12 @@ test("GitHub Pages shows local search, independent history and the same Copilot 
   assert.doesNotMatch(page, /模型历史问题|深度研究|LangGraph|LangSmith/);
   const phone = panel("page", true);
   assert.doesNotMatch(phone, /本地的历史问题/);
+  assert.match(phone, /aria-label="打开导航菜单"/);
   assert.match(phone, /aria-label="对话历史"/);
   const copilot = panel("copilot");
+  assert.ok(copilot.includes(workbench.emptyReader), "docking preserves the workbench surface");
   assert.match(copilot, /aria-label="全屏 AI 对话"/);
-  assert.doesNotMatch(copilot, /<dialog/);
+  assert.doesNotMatch(copilot, /<dialog|打开导航菜单|<h2>对话历史/);
   const reading = panel("copilot", false, { signal_id: "reading", title: "当前样本" });
   assert.match(reading, /一起读这篇文章/);
   assert.match(reading, /查看当前文章的摘要和来源/);

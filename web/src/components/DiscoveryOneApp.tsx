@@ -220,6 +220,11 @@ export function DiscoveryOneApp() {
     };
   }, []);
 
+  useLayoutEffect(() => {
+    navigation.current?.setResearchPage(view === "page");
+    if (compact && view === "page") window.dispatchEvent(new Event("discovery-one-collapse"));
+  }, [view, compact]);
+
   // the sidebar's rows pick the board; the reader follows to that board's first story
   useEffect(() => {
     const on = (e: Event) => {
@@ -285,96 +290,103 @@ export function DiscoveryOneApp() {
   }, []);
 
   return (
-    <>
-    <div className={s.app} ref={root} data-ins-page={insightsPage} data-board={board}
-      data-docked={view === "copilot" && !overlay || undefined} inert={overlay}>
+    <div className={s.app} ref={root} data-ins-page={insightsPage}
+      data-board={view === "page" ? "ai" : board}
+      data-docked={(view === "copilot" && !overlay) || undefined}>
       <Backdrop />
-      <Sidebar
-        channels={subChannels}
-        pipeline={
-          data
-            ? {
-                signals: live?.signals ?? data.counts.signals,
-                sources: live?.sources ?? data.counts.sources,
-                channels: data.counts.channels,
-                generatedAt: data.generated_at,
-                today: live?.signals_today,
-                running: live?.running,
-                lastWrite: live?.last_write ?? null,
-              }
-            : null
-        }
-      />
-      {compact && board === "insights" && (
-        <>
-          <nav className={s.boardMenu} aria-label="数据看板页面">
-            <button type="button" aria-label="打开导航菜单"
-              onClick={() => window.dispatchEvent(new Event("discovery-one-expand"))}>
-              <svg viewBox="0 0 20 20" width="18" height="18" stroke="currentColor" strokeWidth="1.6" aria-hidden>
-                <path d="M2 4h16M2 10h16M2 16h16" />
-              </svg>
-            </button>
-            {INSIGHTS_PAGES.map(({ key, label }) => (
-              <button key={key} type="button" aria-current={insightsPage === key ? "page" : undefined}
-                onClick={() => navigation.current?.selectInsight(key)}>{label}</button>
-            ))}
-          </nav>
-          <button className={s.dismissMenu} type="button" aria-label="关闭导航菜单"
+      <div className={s.workspace} inert={overlay}>
+        <Sidebar
+          channels={subChannels}
+          pipeline={
+            data
+              ? {
+                  signals: live?.signals ?? data.counts.signals,
+                  sources: live?.sources ?? data.counts.sources,
+                  channels: data.counts.channels,
+                  generatedAt: data.generated_at,
+                  today: live?.signals_today,
+                  running: live?.running,
+                  lastWrite: live?.last_write ?? null,
+                }
+              : null
+          }
+        />
+        {view === "page" && (
+          <button className={s.dismissAI} type="button" aria-label="关闭导航菜单"
             onClick={() => window.dispatchEvent(new Event("discovery-one-collapse"))} />
-        </>
-      )}
-      <Suspense fallback={null}>
-        {board === "daily" ? (
-          <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
-        ) : board === "src" ? (
-          <SourcesBoard
-            groups={groups}
-            intros={intros}
-            onToggle={toggleSource}
-            onToggleGroup={toggleGroup}
-            onSubscribe={subscribe}
-          />
-        ) : board === "push" ? (
-          <PushBoard snap={data} />
-        ) : board === "insights" ? (
-          <InsightsBoard page={insightsPage} />
-        ) : board === "settings" ? (
-          <SettingsBoard />
-        ) : board === "ov" || board === "ch" ? (
-          <>
-            <ArticleList
-              key={board}
-              channels={board === "ch" ? subChannels : undefined}
-              channelId={board === "ch" ? chEff : undefined}
-              cats={board === "ov" ? CATS : undefined}
-              platform={board === "ov" ? platEff : undefined}
-              onPlatformChange={setPlatformId}
-              articles={arts ?? undefined}
-              selected={sel}
-              onOpen={(id, picked) => {
-                setSel(id);
-                setReading(!!picked);
-              }}
-            />
-            {compact && !reading ? null : sel ? (
-              <Suspense fallback={<div className={s.emptyReader} role="region" aria-label="阅读视图加载中" />}>
-                <Reader
-                  id={sel}
-                  back={compact ? { label: "返回列表", onClick: () => setReading(false) } : undefined}
-                />
-              </Suspense>
-            ) : (
-              <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
-            )}
-          </>
-        ) : (
-          <BoardPlaceholder id={board} />
         )}
-      </Suspense>
-      <Tip />
+        <div className={s.boards} hidden={view === "page"}>
+          {compact && board === "insights" && (
+            <>
+              <nav className={s.boardMenu} aria-label="数据看板页面">
+                <button type="button" aria-label="打开导航菜单"
+                  onClick={() => window.dispatchEvent(new Event("discovery-one-expand"))}>
+                  <svg viewBox="0 0 20 20" width="18" height="18" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                    <path d="M2 4h16M2 10h16M2 16h16" />
+                  </svg>
+                </button>
+                {INSIGHTS_PAGES.map(({ key, label }) => (
+                  <button key={key} type="button" aria-current={insightsPage === key ? "page" : undefined}
+                    onClick={() => navigation.current?.selectInsight(key)}>{label}</button>
+                ))}
+              </nav>
+              <button className={s.dismissMenu} type="button" aria-label="关闭导航菜单"
+                onClick={() => window.dispatchEvent(new Event("discovery-one-collapse"))} />
+            </>
+          )}
+          <Suspense fallback={null}>
+            {board === "daily" ? (
+              <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
+            ) : board === "src" ? (
+              <SourcesBoard
+                groups={groups}
+                intros={intros}
+                onToggle={toggleSource}
+                onToggleGroup={toggleGroup}
+                onSubscribe={subscribe}
+              />
+            ) : board === "push" ? (
+              <PushBoard snap={data} />
+            ) : board === "insights" ? (
+              <InsightsBoard page={insightsPage} />
+            ) : board === "settings" ? (
+              <SettingsBoard />
+            ) : board === "ov" || board === "ch" ? (
+              <>
+                <ArticleList
+                  key={board}
+                  channels={board === "ch" ? subChannels : undefined}
+                  channelId={board === "ch" ? chEff : undefined}
+                  cats={board === "ov" ? CATS : undefined}
+                  platform={board === "ov" ? platEff : undefined}
+                  onPlatformChange={setPlatformId}
+                  articles={arts ?? undefined}
+                  selected={sel}
+                  onOpen={(id, picked) => {
+                    setSel(id);
+                    setReading(!!picked);
+                  }}
+                />
+                {compact && !reading ? null : sel ? (
+                  <Suspense fallback={<div className={s.emptyReader} role="region" aria-label="阅读视图加载中" />}>
+                    <Reader
+                      id={sel}
+                      back={compact ? { label: "返回列表", onClick: () => setReading(false) } : undefined}
+                    />
+                  </Suspense>
+                ) : (
+                  <div className={s.emptyReader} role="region" aria-label="阅读视图（尚未选择条目）" />
+                )}
+              </>
+            ) : (
+              <BoardPlaceholder id={board} />
+            )}
+          </Suspense>
+        </div>
+        <Tip />
+      </div>
+      <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
+        current={current && { signal_id: current.id, title: current.title }} />
     </div>
-    <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
-      current={current && { signal_id: current.id, title: current.title }} />
-    </>
   );
 }
