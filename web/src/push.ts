@@ -6,7 +6,7 @@
  */
 
 export type FieldDef = {
-  /** config key stored in `delivery_config.config` on the server */
+  /** server-side delivery field */
   key: string;
   label: string;
   secret?: boolean;
@@ -72,7 +72,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     kind: "群机器人",
     desc: "按 Markdown 模板推送，标题、评分榜与摘要同一条消息。支持加签。",
     fields: [
-      { key: "webhook", label: "Webhook" },
+      { key: "webhook", label: "Webhook", secret: true },
       { key: "secret", label: "加签密钥", secret: true },
     ],
   },
@@ -84,7 +84,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     logo: "logos/wecom.png",
     kind: "群机器人",
     desc: "发送到部门群，可附带日报条目在站点内的链接。",
-    fields: [{ key: "webhook", label: "Webhook" }],
+    fields: [{ key: "webhook", label: "Webhook", secret: true }],
   },
   {
     id: "email",
@@ -110,7 +110,7 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
     kind: "POST JSON",
     desc: "把日报的 JSON 结构原样 POST 给你的服务，可带 Bearer Token。",
     fields: [
-      { key: "endpoint", label: "Endpoint" },
+      { key: "endpoint", label: "Endpoint", secret: true },
       { key: "token", label: "Bearer Token", secret: true },
     ],
   },

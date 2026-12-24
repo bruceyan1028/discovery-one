@@ -42,6 +42,7 @@ services:
     volumes:
       - site-data:/srv/discovery-one/site
       - app-data:/srv/discovery-one/data
+      - delivery-private:/srv/discovery-one/private-delivery
 
   worker:
     restart: unless-stopped
@@ -60,8 +61,10 @@ services:
     volumes:
       - site-data:/srv/discovery-one/site
       - app-data:/srv/discovery-one/data
+      - delivery-private:/srv/discovery-one/private-delivery
 
 volumes:
   mysql-data:
   site-data:
   app-data:
+  delivery-private:

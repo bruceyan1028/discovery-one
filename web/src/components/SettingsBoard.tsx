@@ -257,7 +257,7 @@ export function SettingsBoard() {
           <div className={s.headTitle}>Model settings</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>设置</h1>
-            <span className={s.headNote}>模型 API 与任务链路保存在这台浏览器；默认模型可写入本地服务端供流水线使用</span>
+            <span className={s.headNote}>浏览器只保存偏好。默认模型可单独保存到本地服务端。</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -697,7 +697,7 @@ export function SettingsBoard() {
           </div>
           <div className={s.store}>
             <p className={s.storeNote}>
-              密钥只写入这台浏览器的 localStorage（明文），不会上传到任何服务器。不要在公用电脑上保存真实 Key；接入后端后建议改由服务端保管。
+              模型密钥和自定义地址仅在面板打开期间保留。主动同步默认模型会将配置发送到本地服务端。
             </p>
             <div className={s.storeActs}>
               <button type="button" className={s.test} onClick={exportSettings}>

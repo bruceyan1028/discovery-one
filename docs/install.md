@@ -153,7 +153,7 @@ gh secret set YOUTUBE_API_KEY --repo OWNER/REPO
 ```
 
 没有模型时，标题翻译、AI 摘要和评分榜都为空；没有 X / YouTube token 时，这两类信源记
-`auth` 错误并跳过。快照里的推送配置已经过 `panel_view` 打码，公开页面不会带出密钥。
+`auth` 错误并跳过。新快照只导出推送渠道标识、名称与开关。升级前务必[迁移历史配置和备份](delivery-security.md)，重新生成旧快照。
 fork 的仓库默认不启用定时工作流，需要到 Actions 页手动启用。
 
 每次运行的成本由 `ANALYZE_BUDGET`、`TRANSLATE_BUDGET`、`SCORING_BUDGET` 控制：规则分析

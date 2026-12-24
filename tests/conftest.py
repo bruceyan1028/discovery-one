@@ -53,6 +53,11 @@ def make_settings(tmp_path: Path, **overrides) -> Settings:
     return Settings(**values)
 
 
+@pytest.fixture(autouse=True)
+def private_delivery_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("D1_DELIVERY_DIR", str(tmp_path / "private"))
+
+
 @pytest.fixture()
 def settings(tmp_path: Path) -> Settings:
     return make_settings(tmp_path)

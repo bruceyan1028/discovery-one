@@ -162,7 +162,7 @@ export function PushBoard({ snap }: { snap: Snapshot | null }) {
 
   const applyToken = () => {
     setAdminToken(tokenDraft);
-    void loadPanel().then(() => flash(tokenDraft.trim() ? "令牌已保存" : "令牌已清除"));
+    void loadPanel().then(() => flash(tokenDraft.trim() ? "令牌仅在刷新前有效" : "令牌已清除"));
   };
 
   const toggle = async (def: DeliveryChannelDef) => {

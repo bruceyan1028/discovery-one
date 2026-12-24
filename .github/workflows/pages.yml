@@ -25,8 +25,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-collection
@@ -36,6 +34,7 @@ jobs:
   build:
     # runs on the maintainer's Mac so the pipeline can reach the internal LLM
     # and source endpoints; the Mac must be awake for a run to start
+    if: github.ref == 'refs/heads/main' && github.repository == 'bruceyan1028/discovery-one'
     runs-on: [self-hosted, macOS, ARM64, discovery-one]
     env:
       PYTHON: python3.13
@@ -60,10 +59,6 @@ jobs:
       PYTHONFAULTHANDLER: "1"
       LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
       LLM_MODEL: ${{ vars.LLM_MODEL }}
-      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
-      X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
-      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     outputs:
       publish: ${{ steps.archive.outputs.publish }}
     steps:
@@ -76,11 +71,14 @@ jobs:
           if (proxy.scheme in {"http", "https"} and proxy.hostname in {"localhost", "127.0.0.1", "::1"}
                   and proxy.port and not proxy.username and not proxy.password):
               with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print(f"HTTPS_PROXY={proxy.scheme}://{proxy.netloc}", file=env)
                   print("GIT_CONFIG_COUNT=1", file=env)
                   print("GIT_CONFIG_KEY_0=http.https://github.com.proxy", file=env)
                   print(f"GIT_CONFIG_VALUE_0={proxy.scheme}://{proxy.netloc}", file=env)
           PY
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Toolchain
         # this runner is the maintainer's Mac; use the Homebrew toolchain
         # instead of actions/setup-* (their hosted-toolcache paths differ)
@@ -106,6 +104,11 @@ jobs:
           mkdir -p site/app
           cp -R web/dist/. site/app/
       - name: Run one pipeline cycle
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
+          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
         run: .venv/bin/python -m app.cli run
       - name: Keep the rolling mirror when a fresh collection has less history
         id: archive
@@ -119,14 +122,18 @@ jobs:
           if [[ "$publish" == false ]]; then
             echo "Keeping the rolling channel archive. The independent collection completed." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/configure-pages@v6
+      - name: Validate public artifact
         if: steps.archive.outputs.publish == 'true'
-      - uses: actions/upload-pages-artifact@v5
+        run: bash scripts/scan_release.sh site/app
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         if: steps.archive.outputs.publish == 'true'
         with:
           path: site/app
 
   deploy:
+    permissions:
+      pages: write
+      id-token: write
     needs: build
     if: needs.build.outputs.publish == 'true'
     concurrency:
@@ -137,5 +144,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

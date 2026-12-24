@@ -132,7 +132,7 @@ export const DEFAULT_SETTINGS: ModelSettings = {
   autoScore: true,
 };
 
-const KEY = "discovery-one-model-settings";
+const KEY = "discovery-one-preferences-v2";
 
 /** merge what is stored over the defaults, so new fields always exist */
 export const loadSettings = (): ModelSettings => {
@@ -160,7 +160,9 @@ export const loadSettings = (): ModelSettings => {
 
 export const saveSettings = (s: ModelSettings) => {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    // Only non-sensitive preferences persist. Endpoint URLs can contain tokens too.
+    const { routes, temperature, autoSummary, autoScore, defaultId } = s;
+    localStorage.setItem(KEY, JSON.stringify({ routes, temperature, autoSummary, autoScore, defaultId }));
     return true;
   } catch {
     return false;

@@ -9,27 +9,21 @@ from typing import Any
 
 from ..config import Settings
 from ..db import Database
-from ..util import load_json, now_ms, sha256
+from ..util import now_ms, sha256
 from . import email as email_delivery
-from . import feishu, webhook
+from . import feishu, storage, webhook
 from .digest import build_digest
 from .errors import DeliveryError
 
 CHANNELS = ("feishu", "dingtalk", "wecom", "email", "webhook")
-SECRET_KEYS = {"secret", "password", "token", "smtp_password"}
-
-
-def _mask(value: str) -> str:
-    if not value:
-        return ""
-    return value[:4] + "…" + value[-3:] if len(value) > 10 else "••••"
+SECRET_KEYS = storage.SECRET_KEYS
 
 
 def get_config(db: Database, channel: str) -> dict[str, Any]:
     row = db.query_one("SELECT enabled, config FROM delivery_config WHERE channel=?", (channel,))
     if not row:
         return {"enabled": False, "config": {}}
-    cfg = load_json(row["config"], {})
+    cfg = storage.load(channel, row["config"])
     return {"enabled": bool(row["enabled"]), "config": cfg if isinstance(cfg, dict) else {}}
 
 
@@ -40,15 +34,20 @@ def save_config(db: Database, channel: str, enabled: bool | None, config: dict[s
     merged = dict(current["config"])
     for key, value in (config or {}).items():
         # an empty secret keeps the stored one, so the page can edit the rest
-        if key in SECRET_KEYS and not value:
+        if key in SECRET_KEYS and (not str(value or "").strip() or value == "••••" or "…" in str(value)):
             continue
         merged[str(key)] = value
+    if config is None and db.query_one("SELECT 1 FROM delivery_config WHERE channel=?", (channel,)):
+        if enabled is not None:
+            db.update("delivery_config", {"channel": channel}, {"enabled": int(enabled), "updated_at": now_ms()})
+        return
+    db_value = storage.store(channel, merged)
     db.upsert(
         "delivery_config",
         {"channel": channel},
         {
             "enabled": 1 if (current["enabled"] if enabled is None else enabled) else 0,
-            "config": json.dumps(merged, ensure_ascii=False),
+            "config": db_value,
             "updated_at": now_ms(),
         },
     )
@@ -56,7 +55,7 @@ def save_config(db: Database, channel: str, enabled: bool | None, config: dict[s
 
 def last_result(db: Database, channel: str) -> dict[str, Any] | None:
     return db.query_one(
-        "SELECT kind, status, detail, created_at FROM delivery_logs WHERE channel=? "
+        "SELECT kind, status, '' AS detail, created_at FROM delivery_logs WHERE channel=? "
         "ORDER BY created_at DESC LIMIT 1",
         (channel,),
     )
@@ -67,7 +66,7 @@ def panel_view(db: Database) -> list[dict[str, Any]]:
     for channel in CHANNELS:
         item = get_config(db, channel)
         cfg = {
-            key: (_mask(str(value)) if key in SECRET_KEYS else value)
+            key: (("••••" if value else "") if key in SECRET_KEYS else value)
             for key, value in item["config"].items()
         }
         out.append({"id": channel, "enabled": item["enabled"], "config": cfg, "last": last_result(db, channel)})
@@ -76,7 +75,7 @@ def panel_view(db: Database) -> list[dict[str, Any]]:
 
 def logs(db: Database, limit: int = 30) -> list[dict[str, Any]]:
     return db.query(
-        "SELECT log_id, channel, kind, status, detail, created_at FROM delivery_logs "
+        "SELECT log_id, channel, kind, status, '' AS detail, created_at FROM delivery_logs "
         "ORDER BY created_at DESC LIMIT ?",
         (limit,),
     )
@@ -169,10 +168,9 @@ def send(db: Database, settings: Settings, channel: str, kind: str = "test") -> 
     digest = build_digest(db, settings, limit=6 if kind == "test" else 12)
     status, detail = "ok", ""
     try:
-        result = _dispatch(db, settings, channel, digest)
-        detail = json.dumps(result, ensure_ascii=False, default=str)[:300]
-    except DeliveryError as exc:
-        status, detail = "failed", str(exc)[:300]
+        _dispatch(db, settings, channel, digest)
+    except DeliveryError:
+        status = "failed"
     db.insert(
         "delivery_logs",
         {

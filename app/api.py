@@ -157,7 +157,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     def require_admin(request: Request, authorization: str | None = Header(default=None)) -> None:
         # a local demo install is single-user: writes from the loopback interface
         # skip the token (the token still guards docker/LAN and real deployments)
-        if auto_admin and _is_loopback(request.client.host if request.client else None):
+        if auto_admin and not request.url.path.startswith("/api/delivery") and _is_loopback(request.client.host if request.client else None):
             return
         token = admin_token
         if not token:
@@ -268,13 +268,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         except subscriptions.SubscriptionError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    @app.get("/api/delivery")
+    @app.get("/api/delivery", dependencies=[Depends(require_admin)])
     def delivery_panel() -> dict[str, Any]:
         from .delivery import panel
 
         return {"channels": panel.panel_view(db)}
 
-    @app.get("/api/delivery/logs")
+    @app.get("/api/delivery/logs", dependencies=[Depends(require_admin)])
     def delivery_logs(limit: int = Query(default=30, ge=1, le=200)) -> dict[str, Any]:
         from .delivery import panel
 

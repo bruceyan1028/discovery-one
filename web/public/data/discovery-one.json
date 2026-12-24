@@ -83377,45 +83377,27 @@
       {
         "id": "feishu",
         "name": "飞书",
-        "enabled": false,
-        "config": {},
-        "last": null
+        "enabled": false
       },
       {
         "id": "dingtalk",
         "name": "钉钉",
-        "enabled": true,
-        "config": {
-          "webhook": "https://example.com/hook",
-          "secret": "supe…lue"
-        },
-        "last": {
-          "kind": "test",
-          "status": "failed",
-          "detail": "dingtalk request failed: HTTP Error 405: Method Not Allowed",
-          "created_at": 1796385708744
-        }
+        "enabled": true
       },
       {
         "id": "wecom",
         "name": "企业微信",
-        "enabled": true,
-        "config": {},
-        "last": null
+        "enabled": true
       },
       {
         "id": "email",
         "name": "邮件",
-        "enabled": false,
-        "config": {},
-        "last": null
+        "enabled": false
       },
       {
         "id": "webhook",
         "name": "Webhook",
-        "enabled": false,
-        "config": {},
-        "last": null
+        "enabled": false
       }
     ]
   },

@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import os
 from pathlib import Path
 from typing import Any
 
 from .config import Settings
+from .private_files import write_private
 
 FILE_NAME = "dependencies.json"
 
@@ -63,11 +63,7 @@ def save(settings: Settings, values: dict[str, Any]) -> dict[str, str]:
         current[key] = text
     path = store_path(settings)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_private(path, json.dumps(current, ensure_ascii=False, indent=2) + "\n")
     return current
 
 
@@ -75,7 +71,7 @@ def clear(settings: Settings, key: str) -> dict[str, str]:
     current = load(settings)
     current.pop(key, None)
     path = store_path(settings)
-    path.write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    write_private(path, json.dumps(current, ensure_ascii=False, indent=2) + "\n")
     return current
 
 

@@ -12,6 +12,7 @@ import secrets
 from pathlib import Path
 
 from .config import Settings
+from .private_files import write_private
 
 log = logging.getLogger("admin_token")
 FILE_NAME = "admin_token"
@@ -36,9 +37,8 @@ def load_or_create(settings: Settings) -> str:
     token = secrets.token_urlsafe(24)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(token + "\n", encoding="utf-8")
-        path.chmod(0o600)
-        log.warning("generated admin token: %s (stored at %s)", token, path)
+        write_private(path, token + "\n")
+        log.warning("Admin token stored at %s", path)
     except OSError as exc:
         log.warning("could not persist admin token (%s); using it for this process only", exc)
     return token

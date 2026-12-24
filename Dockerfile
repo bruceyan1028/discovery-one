@@ -10,6 +10,8 @@ RUN python -m pip install --no-cache-dir --prefer-binary --retries 3 --timeout 9
     --index-url https://repo.huaweicloud.com/repository/pypi/simple \
     langgraph==1.3.6 langsmith==0.18.3 \
     && python -c "from langgraph.graph import StateGraph; from langsmith import Client, tracing_context"
+RUN install -d -m 0700 -o discovery /srv/discovery-one/private-delivery
+ENV D1_DELIVERY_DIR=/srv/discovery-one/private-delivery
 USER discovery
 COPY pyproject.toml README.md ./
 COPY app ./app

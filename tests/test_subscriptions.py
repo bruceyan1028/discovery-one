@@ -177,10 +177,10 @@ def test_failed_send_is_logged(tmp_path, seeded_db):
     assert response.status_code == 200
     assert response.json()["status"] == "failed"
 
-    logs = client.get("/api/delivery/logs").json()["logs"]
+    logs = client.get("/api/delivery/logs", headers=AUTH).json()["logs"]
     assert logs and logs[0]["channel"] == "dingtalk" and logs[0]["status"] == "failed"
 
-    channels = {item["id"]: item for item in client.get("/api/delivery").json()["channels"]}
+    channels = {item["id"]: item for item in client.get("/api/delivery", headers=AUTH).json()["channels"]}
     assert channels["dingtalk"]["last"]["status"] == "failed"
 
     assert client.post("/api/delivery/sms/test", headers=AUTH).status_code == 400

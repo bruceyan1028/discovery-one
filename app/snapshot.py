@@ -413,29 +413,14 @@ _DELIVERY_NAMES = {
 
 
 def _delivery(db: Database, settings: Settings) -> dict[str, Any]:
-    """Delivery panel state from the database (secrets are masked by panel_view)."""
-    from .delivery import panel
+    """Public data never reads private configuration or send logs."""
+    from .delivery.panel import CHANNELS
 
-    channels = []
-    for item in panel.panel_view(db):
-        last = item.get("last") or {}
-        channels.append(
-            {
-                "id": item["id"],
-                "name": _DELIVERY_NAMES.get(item["id"], item["id"]),
-                "enabled": bool(item["enabled"]),
-                "config": item["config"],
-                "last": {
-                    "kind": last.get("kind"),
-                    "status": last.get("status"),
-                    "detail": last.get("detail"),
-                    "created_at": last.get("created_at"),
-                }
-                if last
-                else None,
-            }
-        )
-    return {"channels": channels}
+    enabled = {r["channel"] for r in db.query("SELECT channel FROM delivery_config WHERE enabled=1")}
+    return {"channels": [
+        {"id": key, "name": _DELIVERY_NAMES.get(key, key), "enabled": key in enabled}
+        for key in CHANNELS
+    ]}
 
 
 def build_snapshot(
