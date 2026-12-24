@@ -7,6 +7,7 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import { useBoard } from "../lib/boardData";
+import { rankModels, type ModelMetric } from "../lib/modelRanking";
 import type { InsightsPage } from "../content";
 import { Mark, Tabs } from "./BoardControls";
 import { ProductsPage } from "./ProductsPage";
@@ -241,7 +242,7 @@ function RankRow({
   color,
   meta,
 }: {
-  rank: number;
+  rank: number | null;
   href: string;
   logo?: ReactNode;
   title: string;
@@ -260,28 +261,32 @@ function RankRow({
       {...EXT}
     >
       <span className="industry-rank-number">
-        {String(rank).padStart(2, "0")}
+        {rank === null ? "—" : String(rank).padStart(2, "0")}
       </span>
       <span className="industry-rank-model">
         {logo}
         <span className="industry-rank-model-name">{title}</span>
       </span>
-      <span className="industry-rank-track">
-        <motion.span
-          className="industry-rank-fill"
-          initial={{ clipPath: "inset(0 100% 0 0)" }}
-          animate={{ clipPath: "inset(0 0 0 0)" }}
-          transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
-          style={
-            {
-              width: `${Math.max(2, Math.min(100, ratio * 100))}%`,
-              "--bar": color,
-            } as CSSProperties
-          }
-        >
-          {value}
-        </motion.span>
-      </span>
+      {rank === null ? (
+        <span className="industry-rank-unavailable">暂无数据</span>
+      ) : (
+        <span className="industry-rank-track">
+          <motion.span
+            className="industry-rank-fill"
+            initial={{ clipPath: "inset(0 100% 0 0)" }}
+            animate={{ clipPath: "inset(0 0 0 0)" }}
+            transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+            style={
+              {
+                width: `${Math.max(2, Math.min(100, ratio * 100))}%`,
+                "--bar": color,
+              } as CSSProperties
+            }
+          >
+            {value}
+          </motion.span>
+        </span>
+      )}
     </motion.a>
   );
 }
@@ -337,9 +342,7 @@ function ModelsPage({
   industry: Industry;
 }) {
   const [scope, setScope] = useState("overall");
-  const [metric, setMetric] = useState<
-    "intelligence" | "coding" | "speed" | "price" | "latency"
-  >("intelligence");
+  const [metric, setMetric] = useState<ModelMetric>("intelligence");
   const [benchmarkKey, setBenchmarkKey] = useState("swe");
   const [size, setSize] = useState("all");
   const root = dashboard.leaderboard;
@@ -347,26 +350,13 @@ function ModelsPage({
     scope === "overall"
       ? root
       : root?.buckets?.find((item) => item.key === scope);
-  const models = useMemo(() => {
-    const list = [...(board?.models ?? [])].filter((item) => {
-      const value = item[metric];
-      return value != null && Number.isFinite(Number(value));
-    });
-    if (scope === "overall")
-      list.sort((a, b) => {
-        const av = Number(a[metric]),
-          bv = Number(b[metric]);
-        if (!Number.isFinite(av)) return 1;
-        if (!Number.isFinite(bv)) return -1;
-        return (
-          (metric === "price" || metric === "latency" ? 1 : -1) * (av - bv)
-        );
-      });
-    return list;
-  }, [board, metric, scope]);
-  const max = Math.max(...models.map((item) => Number(item[metric]) || 0), 1);
+  const models = useMemo(
+    () => rankModels(board?.models ?? [], metric, scope === "overall"),
+    [board, metric, scope],
+  );
+  const max = Math.max(...models.map(({ value }) => value ?? 0), 1);
   const supplements = models
-    .map((item) => item.metricDates?.[metric])
+    .map(({ model, value }) => value === null ? undefined : model.metricDates?.[metric])
     .filter((day): day is string => !!day)
     .sort();
   const benchmark =
@@ -444,17 +434,17 @@ function ModelsPage({
         </div>
         <div className="industry-aa-plot">
           <div className="industry-aa-plot-inner">
-            {models.slice(0, 12).map((model, index) => (
+            {models.map(({ model, value, rank }) => (
               <RankRow
                 key={`${model.url}-${model.label || model.name}`}
-                rank={index + 1}
+                rank={rank}
                 href={model.url}
                 logo={<Mark src={model.logoSrc} label={model.creator || "M"} />}
                 title={model.label || model.name}
-                value={
+                value={value !== null && (
                   <>
-                    {metric === "price" && model[metric] != null ? "$" : ""}
-                    {numText(model[metric])}
+                    {metric === "price" ? "$" : ""}
+                    {numText(value, metric === "price" ? 3 : metric === "latency" ? 2 : 1)}
                     {metric === "speed"
                       ? " t/s"
                       : metric === "latency"
@@ -463,11 +453,14 @@ function ModelsPage({
                           ? "%"
                           : ""}
                   </>
-                }
-                ratio={(Number(model[metric]) || 0) / max}
+                )}
+                ratio={(value ?? 0) / max}
                 color={barColor(model.creator || model.name)}
-                meta={[model.creator, metricLabel, model.metricDates?.[metric] || board?.updatedAt?.slice(0, 10)]
-                  .filter(Boolean).join(" · ")}
+                meta={[
+                  model.creator,
+                  metricLabel,
+                  value === null ? "暂无数据" : model.metricDates?.[metric] || board?.updatedAt?.slice(0, 10),
+                ].filter(Boolean).join(" · ")}
               />
             ))}
             {!models.length && (
@@ -476,9 +469,8 @@ function ModelsPage({
           </div>
         </div>
         <div className="industry-card-foot">
-          来源：Artificial
-          Analysis。编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1
-          的平均值；仅有智能指数的模型不参与编码排序。同一厂商共用一种颜色。
+          数据来自 Artificial Analysis。编码指数取 FrontierCode-AA 2.0 与 Terminal-Bench 4.1
+          的平均值。缺少当前指标的模型列在末尾，不计入排名。
         </div>
       </section>
       <section className="industry-card" data-brand="benchmark">

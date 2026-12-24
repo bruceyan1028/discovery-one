@@ -2175,6 +2175,19 @@
 .production-board .industry-rank-model {
   font-weight: 500;
 }
+.production-board .industry-rank-unavailable {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-sub);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.production-board .industry-rank-unavailable::before {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--rule);
+}
 .production-board .industry-rank-track {
   overflow: visible;
   border-radius: 8px;
