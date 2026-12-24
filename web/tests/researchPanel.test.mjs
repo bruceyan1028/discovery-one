@@ -19,6 +19,7 @@ const { NAV } = await vite.ssrLoadModule("/src/content.ts");
 
 test("AI navigation is app-only and leaves every other row reachable", () => {
   assert.ok(NAV.find((row) => row.id === "ai" && row.appOnly));
+  assert.deepEqual(NAV.slice(-3).map((row) => row.id), ["push", "ai", "settings"]);
   for (const positions of [
     NAV.map((row) => row.appY?.open ?? row.yOpen),
     NAV.map((row) => row.appY?.rail ?? row.yRail),

@@ -17,7 +17,8 @@ import {
 } from "../lib/copilot";
 import { CopilotShelf } from "./CopilotShelf";
 import { CopilotResize } from "./CopilotResize";
-import { isGitHubPages } from "../lib/hosting";
+import { WorkbenchAccess } from "./WorkbenchAccess";
+import { hostedWorkbench, isGitHubPages, publicWorkbench } from "../lib/hosting";
 import {
   ask,
   emptyDraft,
@@ -90,6 +91,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const drafts = useRef(new Map<HistoryScope, Draft>());
   const [store] = useState(createThreadStore);
   const [health, setHealth] = useState<Health | null>(isGitHubPages() ? {} : null);
+  const [pairing, setPairing] = useState("");
   const options = responders(health ?? undefined);
   const [chosen, setChosen] = useState<Responder>();
   const responder = chosen ?? options[0];
@@ -142,12 +144,34 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const keyword = text.match(/(?:^|[^a-zA-Z0-9._+-])@([^@\s]*)$/)?.[1];
 
   useEffect(() => {
-    if (isGitHubPages()) return;
+    if (isGitHubPages()) return () => active.current?.abort();
     let alive = true;
     function start(info: Health) {
       if (!alive) return;
       setHealth(info);
       setThreads(store.load(historyScope(responders(info)[0], info)));
+    }
+    if (hostedWorkbench()) {
+      const refresh = () => {
+        void fetch("/workbench/ai/health", { cache: "no-store", redirect: "error" })
+          .then((response) => response.json())
+          .then((info: Health) => {
+            if (alive && info.workbench) {
+              setHealth(info);
+              if (!active.current) setThreads(store.load("workspace"));
+            }
+          })
+          .catch(() => {
+            if (alive) setHealth((old) => old ?? {});
+          });
+      };
+      refresh();
+      window.addEventListener("focus", refresh);
+      return () => {
+        alive = false;
+        window.removeEventListener("focus", refresh);
+        active.current?.abort();
+      };
     }
     void apiGet<Health>("/api/health")
       .then((response) => start(response ?? {}))
@@ -160,12 +184,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   const items = useMemo(() => {
     if (keyword === undefined || busy || available === null) return [];
-    if (!available) return localMentions(articles, keyword);
+    if (!available || publicWorkbench() || hostedWorkbench()) return localMentions(articles, keyword);
     return matches?.keyword === keyword ? matches.items : [];
   }, [available, keyword, busy, matches, articles]);
 
   useEffect(() => {
-    if (!available || keyword === undefined || busy) return;
+    if (publicWorkbench() || hostedWorkbench() || !available || keyword === undefined || busy) return;
     let alive = true;
     const timer = setTimeout(() => {
       void apiGet<{ signals: Item[] }>("/api/signals?compact=true&limit=6&q=" + encodeURIComponent(keyword))
@@ -249,6 +273,18 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     if (!store.save(scope, next)) setNotice(unsaved);
   }
 
+  function connectPages(code: string) {
+    if (!publicWorkbench() || busy) return;
+    setPairing(code);
+    setHealth(code ? { workbench: true, harness_enabled: true, llm_enabled: true } : {});
+    setThreads(store.load(code ? "workspace" : "local"));
+    setId("");
+    setNotice("");
+    setFilter("");
+    setChoice(undefined);
+    setDrawerView(undefined);
+  }
+
   function switchTo(next: Responder) {
     if (busy || responder === next || !options.includes(next)) return;
     drafts.current.set(scope, { id, text, mentions, choice, draftMode, quote, detached });
@@ -326,6 +362,10 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   async function send() {
     if (available === null || active.current || emptyDraft(text)) return;
+    if (health?.login_required) {
+      setNotice("请先通过下方的飞书入口登录，登录后再发送。");
+      return;
+    }
     if (keyword !== undefined) {
       setNotice("请先选择资料，或删除末尾的 @");
       return;
@@ -375,6 +415,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 ]);
             },
             agent,
+            pairing,
           )
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
@@ -388,7 +429,13 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setQuote("");
       setMentions([]);
     } catch (err) {
-      if (needsToken(err)) {
+      if (needsToken(err) && publicWorkbench()) {
+        setPairing("");
+        setNotice("连接码已过期，请重新连接 Dev。");
+      } else if (needsToken(err) && hostedWorkbench()) {
+        setHealth((old) => ({ ...old, login_required: true }));
+        setNotice("请重新登录飞书。");
+      } else if (needsToken(err)) {
         setToken("");
         setNotice("请输入管理令牌后重新发送");
       } else
@@ -734,7 +781,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 ))}
         </div>
       )}
-      {available && (
+      {health && <WorkbenchAccess health={health} busy={busy} connected={!!pairing} onConnect={connectPages} />}
+      {available && !health?.login_required && (
         <small className={s.disclosure}>
           {agent ? (
             "经本机命令行发送问题、所选资料及本会话历史，使用对应账号额度"

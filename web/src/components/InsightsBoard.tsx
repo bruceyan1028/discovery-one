@@ -848,9 +848,8 @@ export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
   const hasData = (needDashboard && models.data) || industryFeed.data;
   const loading = (needDashboard && models.loading) || industryFeed.loading;
   return (
-    <div className={`production-board ${s.shell}`}>
+    <div key={page} className={`production-board ${s.shell}`}>
       <motion.div
-        key={page}
         className="industry-page pd-native-page"
         initial={{ opacity: 0.55, y: 6 }}
         animate={{ opacity: 1, y: 0 }}

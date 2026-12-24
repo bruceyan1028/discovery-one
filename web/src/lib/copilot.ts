@@ -5,6 +5,9 @@ export type LocalAgent = "codex" | "claude";
 export type Responder = "workspace" | "local" | LocalAgent;
 export type Item = { signal_id: string; title: string };
 export type Health = {
+  workbench?: boolean;
+  login_required?: boolean;
+  pairing?: boolean;
   harness_enabled?: boolean;
   llm_enabled?: boolean;
   local_agents?: unknown[];

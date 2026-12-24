@@ -1,4 +1,5 @@
 import { agentRequest, type LocalAgent, type Responder } from "./copilot";
+import { devHost, hostedWorkbench, publicWorkbench } from "./hosting";
 import { ApiError, getAdminToken } from "./api";
 
 export type Source = {
@@ -167,9 +168,17 @@ export async function ask(
   signal: AbortSignal,
   progress: (event: Progress) => void,
   agent?: LocalAgent,
+  pairing = "",
 ) {
-  const token = getAdminToken();
-  const res = await fetch(agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream", {
+  const remote = publicWorkbench();
+  if (remote && !pairing) throw new Error("请先连接 Dev");
+  const hosted = hostedWorkbench();
+  const endpoint = remote || hosted
+    ? (remote ? devHost : "") + "/workbench/ai/ask-stream"
+    : agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream";
+  const token = remote ? pairing : hosted ? "" : getAdminToken();
+  const res = await fetch(endpoint, {
+    credentials: remote ? "omit" : "same-origin",
     method: "POST",
     signal,
     redirect: "error",

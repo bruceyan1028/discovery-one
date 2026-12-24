@@ -1092,3 +1092,31 @@
     min-height: 1.7em;
   }
 }
+
+.access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 7px 4px 0;
+  color: var(--reader-soft);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.access a,
+.access button {
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: inherit;
+}
+.access input {
+  flex: 1;
+  min-width: 120px;
+  color: inherit;
+  border: 1px solid var(--rule);
+  background: var(--card);
+  padding: 5px 8px;
+  border-radius: 6px;
+}

@@ -4,11 +4,13 @@ FROM modelbest-kt8zv1.swr-pro.myhuaweicloud.com/share-dev/discovery-one/discover
 # separate glibc heaps after a large Pages export.
 ENV MALLOC_ARENA_MAX=2
 
-# Dev build: start from the image that already carries the Python dependency
-# tree (pyproject has not changed since it was built) and replace the sources
-# and the baked workbench. This keeps every dev build to a couple of minutes
-# at the CodeArts builder's ~10-20kB/s registry speed. When pyproject changes,
-# rebuild the base image once and bump the digest here and in ops/api/Dockerfile.
+# Only install the two new runtime dependencies on the existing workbench layer.
+USER root
+RUN python -m pip install --no-cache-dir --prefer-binary --retries 3 --timeout 90 \
+    --index-url https://repo.huaweicloud.com/repository/pypi/simple \
+    langgraph==1.3.6 langsmith==0.18.3 \
+    && python -c "from langgraph.graph import StateGraph; from langsmith import Client, tracing_context"
+USER discovery
 COPY pyproject.toml README.md ./
 COPY app ./app
 COPY sql ./sql

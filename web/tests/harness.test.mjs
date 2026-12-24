@@ -250,3 +250,36 @@ test("failed agent turns show a valid trace ID without accepting arbitrary metad
   await assert.rejects(fail(id), { message: "连接失败\n追踪 ID " + id });
   await assert.rejects(fail("unsafe"), { message: "连接失败" });
 });
+
+test("Dev uses login cookies and Pages requires explicit pairing without cookies", async (t) => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
+  const saved = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = saved;
+    if (prior) Object.defineProperty(globalThis, "location", prior);
+    else delete globalThis.location;
+  });
+  const host = "https://discovery-one-dev.modelbest.co";
+  const visit = (url) => Object.defineProperty(globalThis, "location", {
+    configurable: true, value: new URL(url),
+  });
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push([url, options.credentials, options.headers.Authorization, options.redirect]);
+    return new Response(stream({ type: "done", answer: "好" }), { headers: { "Content-Type": "text/event-stream" } });
+  };
+  const send = (pairing) => harness.ask(
+    { mode: "chat", question: "问", quote: "", mentions: [] }, [],
+    new AbortController().signal, () => {}, undefined, pairing,
+  );
+  visit(host + "/app/#/ai");
+  await send("ignored");
+  assert.deepEqual(calls.pop(), ["/workbench/ai/ask-stream", "same-origin", undefined, "error"]);
+  for (const prefix of ["", "app/"]) {
+    visit("https://bruceyan1028.github.io/discovery-one/" + prefix + "#/ai");
+    await assert.rejects(send(), /请先连接 Dev/);
+    assert.equal(calls.length, 0);
+    await send("test-pair");
+    assert.deepEqual(calls.pop(), [host + "/workbench/ai/ask-stream", "omit", "Bearer test-pair", "error"]);
+  }
+});
