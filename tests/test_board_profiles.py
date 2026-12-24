@@ -108,7 +108,16 @@ def test_packaged_galleries_and_real_sources(settings):
     devices = packaged("hardware", settings)["products"]
     assert all(p["tagline"] and p["publishedAt"] and p["useCase"] and p["sources"] for p in apps)
     assert any(src.get("specs") and src.get("highlights") for p in devices for src in p["sources"])
-    assert sum(bool(p.get("gallery")) for p in apps + devices) >= 35
+    assert all(p.get("gallery") for p in apps + devices)
+    guides = {
+        "ph-meta-ai": "https://dev.meta.ai/resources/blog/introducing-muse-realtime-voice",
+        "ph-elevenlabs": "https://elevenlabs.io/docs/eleven-creative/playground/voice-changer",
+        "microduck": "https://pollen-robotics.com/microduck/press-kit/",
+    }
+    by_id = {p["id"]: p for p in apps + devices}
+    for key, link in guides.items():
+        urls = [s.get("url") for s in by_id[key]["sources"]]
+        assert urls.count(link) == 1 and len(urls) > 1
     for p in apps + devices:
         for url in p.get("gallery", []):
             assert url.startswith("./data/boards/media/") and url != p["imageSrc"]

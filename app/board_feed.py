@@ -222,7 +222,12 @@ def _product_detail(product: dict[str, Any], local: Callable[[str], str]) -> dic
     launch = product["productHunt"] if isinstance(product.get("productHunt"), dict) else {}
     result.update(strings(launch, ("tagline",)))
     sources, gallery = [], []
-    for source in product.get("sources") or []:
+    entries = list(product.get("sources") or [])
+    # Only an exact release match can supply the manufacturer's guide and images.
+    if guide := edition.get("source"):
+        if not any(isinstance(row, dict) and row.get("url") == guide["url"] for row in entries):
+            entries.insert(0 if launch else len(entries), guide)
+    for source in entries:
         if not isinstance(source, dict):
             continue
         public = strings(source, (
