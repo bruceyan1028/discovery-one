@@ -61,14 +61,14 @@ def test_sync_uses_only_manifest_and_packaged_logos_and_preserves_site_data(tmp_
         assert not (app / "assets/board-logos/unused.svg").exists()
 
 
-def test_open_tab_can_import_previous_reader_until_next_distinct_release(tmp_path):
+def test_open_tab_can_import_lazy_pages_across_two_distinct_releases(tmp_path):
     build, app, logos = _fixture(tmp_path)
     manifest = build / ".vite/manifest.json"
     sync_assets(build, app, logos=logos)
     old = ["assets/index-12345678.js", "assets/Reader-new0123_.js", "assets/Reader-new8-hs_.css"]
     original = {name: (app / name).read_bytes() for name in old}
     # The new version replaces the reader and drops its separate stylesheet.
-    for release in ("bbbbbbbb", "bbbbbbbb", "cccccccc"):
+    for release in ("bbbbbbbb", "bbbbbbbb", "cccccccc", "cccccccc", "dddddddd"):
         current = {
             "index.html": {"isEntry": True, "file": f"assets/index-{release}.js"},
             "reader": {"file": f"assets/Reader-{release}.js"},
@@ -80,7 +80,7 @@ def test_open_tab_can_import_previous_reader_until_next_distinct_release(tmp_pat
         sync_assets(build, app, logos=logos)
         assert (app / "index.html").read_text() == release
         assert (app / "assets/Reader-bbbbbbbb.js").read_text() == "bbbbbbbb"
-        if release == "bbbbbbbb":
+        if release in ("bbbbbbbb", "cccccccc"):
             assert all((app / name).read_bytes() == original[name] for name in old)
         else:
             assert not any((app / name).exists() for name in old)
@@ -88,9 +88,10 @@ def test_open_tab_can_import_previous_reader_until_next_distinct_release(tmp_pat
     assert (app / "assets/Math-BQhdFMY1.woff2").is_file()
 
 
-def test_invalid_bundle_history_cannot_replace_entrypoint(tmp_path):
+@pytest.mark.parametrize("slot", ["current", "previous", "twoBack"])
+def test_invalid_bundle_history_cannot_replace_entrypoint(tmp_path, slot):
     build, app, logos = _fixture(tmp_path)
-    _write(app.parent / "workbench-bundles.json", json.dumps({"current": ["../bad-12345678.js"]}))
+    _write(app.parent / "workbench-bundles.json", json.dumps({slot: ["../bad-12345678.js"]}))
     with pytest.raises(ValueError, match="bundle history"):
         sync_assets(build, app, logos=logos)
     assert (app / "index.html").read_text() == "old html"

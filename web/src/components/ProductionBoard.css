@@ -1,44 +1,16 @@
 .production-board {
-  --ds-canvas: #ffffff;
-  --ds-section: #ffffff;
-  --ds-panel-solid: #ffffff;
-  --ds-panel: #ffffff;
-  --ds-card: #ffffff;
-  --ds-border: rgba(22, 19, 15, 0.18);
-  --ds-border-2: rgba(22, 19, 15, 0.34);
-  --ds-hair: rgba(22, 19, 15, 0.1);
-  --ds-chip: rgba(22, 19, 15, 0.05);
-  --ds-ink-line: #16130f;
-  --ds-fill-1: rgba(22, 19, 15, 0.04);
-  --ds-fill-2: rgba(22, 19, 15, 0.02);
-  --ds-fill-3: rgba(22, 19, 15, 0.06);
-  --ds-text: #16130f;
-  --ds-text-2: #4a453d;
-  --ds-text-3: #6f685e;
-  --ds-on-dark: #faf7f0;
-  --ds-accent: #2458b5;
-  --ds-accent-soft: rgba(36, 88, 181, 0.1);
-  --ds-accent-border: rgba(36, 88, 181, 0.42);
-  --ds-accent-faint: rgba(36, 88, 181, 0.06);
-  --ds-accent-bright: #2458b5;
-  --ds-accent-deep: #193d7f;
-  --ds-good: #1f7a45;
-  --ds-warn: #a06600;
-  --ds-crit: #c22f2a;
-  --ds-radius-sm: 8px;
-  --ds-radius: 12px;
-  --ds-radius-lg: 18px;
-  --ds-radius-xl: 22px;
+  /* Surfaces and typography inherit the same theme as the reader and sidebar. */
+  --board-action: #245ee2;
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   min-height: 0;
   overflow: auto;
-  color: var(--ds-text);
-  background: #fff;
+  color: var(--ink);
+  background: var(--reader);
   border-radius: var(--radius);
-  font-family: "Host Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--sans);
   box-shadow:
     inset 0 0 0 1px var(--glass-rim),
     0 1px 2px rgba(20, 20, 30, 0.05),
@@ -1890,63 +1862,8 @@
   }
 }
 
-/* ------------------------------------------------------------------
-   Workbench skin: the board follows the app's light/dark tokens instead
-   of its original standalone palette. Appended rules win by cascade.
-   ------------------------------------------------------------------ */
-.production-board {
-  --ink: #17263e;
-  --ink-link: #34445c;
-  --ink-sub: #5c6d86;
-  --reader-muted: #5c6d86;
-  --card: #f8fafd;
-  --field: #c0cfe2;
-  --rule: #e1e7f0;
-  --rule-strong: #cfd9e8;
-  --hover: #eaf0f8;
-  --accent: #245ee2;
-  --ds-canvas: var(--reader);
-  --ds-section: var(--card);
-  --ds-panel-solid: var(--card);
-  --ds-panel: var(--card);
-  --ds-card: var(--card);
-  --ds-border: var(--rule-strong);
-  --ds-border-2: var(--rule-strong);
-  --ds-hair: var(--rule);
-  --ds-chip: var(--hover);
-  --ds-ink-line: var(--ink);
-  --ds-fill-1: var(--hover);
-  --ds-fill-2: var(--hover);
-  --ds-fill-3: var(--hover);
-  --ds-text: var(--ink);
-  --ds-text-2: var(--ink-link);
-  --ds-text-3: var(--ink-sub);
-  --ds-on-dark: var(--reader);
-  --ds-accent: var(--accent);
-  --ds-accent-soft: var(--sel);
-  --ds-accent-border: var(--sel);
-  --ds-accent-faint: var(--hover);
-  --ds-accent-bright: var(--accent);
-  --ds-accent-deep: var(--accent);
-  --ds-good: var(--presence);
-  --ds-warn: #a06600;
-  --ds-crit: #c22f2a;
-  background: var(--reader);
-  color: var(--ink);
-  font-family: var(--sans);
-}
 :root[data-theme="dark"] .production-board {
-  --ink: #e0ebff;
-  --ink-link: #c5d3e5;
-  --ink-sub: #9cacc4;
-  --reader-muted: #9cacc4;
-  --reader: #101620;
-  --card: #171f2c;
-  --field: #394660;
-  --rule: #263449;
-  --rule-strong: #394a61;
-  --hover: #202e41;
-  --accent: #88b8ff;
+  --board-action: #88b8ff;
 }
 .production-board .industry-page {
   color: inherit;
@@ -1961,7 +1878,7 @@
 .production-board .industry-nav button {
   padding: 9px 18px;
   border-radius: 10px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-size: 12px;
   font-weight: 500;
   transition: background 0.18s ease, color 0.18s ease;
@@ -1997,7 +1914,7 @@
   letter-spacing: -0.02em;
 }
 .production-board .industry-card-head p {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-weight: 400;
 }
 .production-board .industry-card-head h2 a:focus-visible {
@@ -2014,16 +1931,16 @@
 }
 .production-board .industry-card-foot {
   border-top: 1px solid var(--rule);
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-tabs,
 .production-board .industry-time-buttons {
   border: 1px solid transparent;
-  background: var(--hover);
+  background: var(--key);
 }
 .production-board .industry-tabs button,
 .production-board .industry-time-buttons button {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-weight: 500;
 }
 .production-board .industry-tabs button:hover:not(.on),
@@ -2038,10 +1955,10 @@
   box-shadow: 0 1px 4px rgba(17, 17, 17, 0.08);
 }
 .production-board .industry-size-filter {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-size-filter button {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-weight: 500;
 }
 .production-board .industry-size-filter button:hover {
@@ -2080,7 +1997,7 @@
   background: var(--reader);
   border-color: var(--rule);
   border-radius: 8px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-weight: 500;
 }
 .production-board .is-models .industry-compact-field select {
@@ -2130,16 +2047,16 @@ a.industry-rank-value {
   text-underline-offset: 3px;
 }
 a.industry-rank-value:hover {
-  text-decoration-color: var(--accent);
+  text-decoration-color: var(--board-action);
 }
 .industry-rank-model:focus-visible::after,
 a.industry-rank-value:focus-visible {
-  outline: 2px solid var(--ink-sub);
+  outline: 2px solid var(--reader-muted);
   outline-offset: 2px;
   border-radius: 4px;
 }
 .industry-rank-number {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font: 500 11px ui-monospace, SFMono-Regular, Consolas, monospace;
   letter-spacing: .02em;
 }
@@ -2164,7 +2081,7 @@ a.industry-rank-value:focus-visible {
 .industry-rank-track {
   height: 10px;
   border-radius: 3px;
-  background: var(--rule);
+  background: var(--ring-track);
 }
 .industry-rank-fill {
   display: block;
@@ -2190,7 +2107,7 @@ a.industry-rank-value:focus-visible {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -2241,7 +2158,7 @@ a.industry-rank-value:focus-visible {
 }
 .production-board .industry-logo-fallback {
   background: var(--hover);
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-platform-row {
   border-top-color: var(--rule);
@@ -2252,10 +2169,10 @@ a.industry-rank-value:focus-visible {
 }
 .production-board .industry-platform-top a:hover,
 .production-board .industry-card a:hover {
-  color: var(--accent);
+  color: var(--board-action);
 }
 .production-board .industry-platform-desc {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-platform-meta {
   color: var(--ink-meta);
@@ -2300,8 +2217,8 @@ a.industry-rank-value:focus-visible {
 }
 .production-board .pd-filter-row select:focus,
 .production-board .pd-filter-row input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--sel);
+  border-color: var(--board-action);
+  box-shadow: 0 0 0 3px var(--sel-bg);
   outline: none;
 }
 .production-board .pd-funding-table {
@@ -2311,7 +2228,7 @@ a.industry-rank-value:focus-visible {
 .production-board .pd-funding-head {
   font-size: 12px;
   background: var(--hover);
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .pd-funding-row {
   color: var(--ink-link);
@@ -2326,11 +2243,11 @@ a.industry-rank-value:focus-visible {
   color: var(--ink);
 }
 .production-board .pd-funding-row time {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-funding-pager {
   padding-top: 18px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-funding-pager button {
   border-color: var(--rule-strong);
@@ -2342,13 +2259,13 @@ a.industry-rank-value:focus-visible {
 }
 
 .production-board .pd-empty-detail {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .pd-board-loading span {
   background: linear-gradient(
     90deg,
     var(--card) 25%,
-    var(--hover) 50%,
+    var(--key) 50%,
     var(--card) 75%
   );
   background-size: 200% 100%;
@@ -2356,13 +2273,13 @@ a.industry-rank-value:focus-visible {
 .production-board .industry-compact-field {
   border-color: var(--rule-strong);
   background: var(--card);
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .production-board .industry-compact-field select {
   color: var(--ink);
 }
 .production-board .industry-compact-hint {
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 
 /* Keep both translations legible at every board width. */
@@ -2402,7 +2319,7 @@ a.industry-rank-value:focus-visible {
   padding: 15px 20px;
 }
 .production-board .is-ecosystem .industry-head-side button.on {
-  color: var(--accent);
+  color: var(--board-action);
   font-weight: 600;
 }
 .is-ecosystem .industry-head-side {
@@ -2482,7 +2399,7 @@ a.industry-rank-value:focus-visible {
 .pd-no-results {
   padding: 20px;
   font-size: 13px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
   text-align: center;
 }
 @container (max-width: 800px) {

@@ -11,5 +11,5 @@
     0 1px 2px rgba(20, 20, 30, 0.05),
     0 28px 64px -24px var(--glass-drop);
   scrollbar-width: thin;
-  scrollbar-color: #c9ced4 transparent;
+  scrollbar-color: var(--field) transparent;
 }

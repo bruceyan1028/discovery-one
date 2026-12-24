@@ -39,7 +39,7 @@ git status --short -- site/app
 git ls-files --others --ignored --exclude-standard -- site/app/assets
 ```
 
-3. 将 `site/app/index.html`、带哈希的 JS 和 CSS、依赖资源及 `site/workbench-bundles.json` 一起提交。构建保留当前和上一版的脚本与样式，便于更新前已经打开的标签页继续加载阅读器和看板。重复构建同一套资源不会淘汰上一版。仓库默认忽略 `site/*`，新增资源需显式纳入版本管理。核实没有夹带本地预览数据，保留原有快照和媒体。
+3. 将 `site/app/index.html`、带哈希的 JS 和 CSS、依赖资源及 `site/workbench-bundles.json` 一起提交。构建保留当前和前两版的脚本与样式。即使两次 Pages 同步之间多发布了一版 dev，之前打开的标签页仍可加载阅读器和看板。重复构建同一套资源不会淘汰旧版。仓库默认忽略 `site/*`，新增资源需显式纳入版本管理。核实没有夹带本地预览数据，保留原有快照和媒体。
 4. 用根目录 Dockerfile 构建并发布工作台镜像，取得本次构建的实际 SHA-256 摘要。将 `ops/api/Dockerfile` 的 `FROM` 固定到该镜像摘要，再构建并部署 API 组件。检查 dev 采集库连接和 `LIVE_READER_FETCH`。若有持久卷覆盖应用目录，确认实际提供的是本次构建的入口与资源。
 5. 前端与 API 都切到新版本后，运行下方只读验收。若原站读取异常，可临时设置 `LIVE_READER_FETCH=0` 并重启详情服务，保留已有内容。若需要整体回退，工作台和 API 一同切回上个可用版本。
 

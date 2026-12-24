@@ -17,7 +17,7 @@
   padding: 0;
 }
 .pd-products-page :is(button, a):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--board-action);
   outline-offset: -3px;
 }
 .pd-products-page :is(h3, h4, h5, p, dl, dd, ul) {
@@ -41,7 +41,7 @@
   flex-shrink: 0;
   gap: 3px;
   padding: 4px;
-  background: var(--hover);
+  background: var(--key);
   border-radius: 12px;
 }
 .pd-mode-tabs button {
@@ -74,7 +74,7 @@
   height: 40px;
 }
 .pd-product-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--board-action);
 }
 .pd-product-search input {
   min-width: 0;
@@ -133,8 +133,8 @@ button.pd-product-row {
   background: var(--hover);
 }
 .pd-product-row[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) 8%, var(--reader));
-  box-shadow: inset 3px 0 0 var(--accent);
+  background: var(--sel-bg);
+  box-shadow: inset 3px 0 0 var(--board-action);
 }
 .pd-product-row .industry-mini-logo,
 .pd-detail-head .industry-mini-logo {
@@ -310,7 +310,7 @@ button.pd-close-image {
 }
 .pd-gallery-controls button:hover,
 button.pd-close-image:hover {
-  border-color: var(--ink-sub);
+  border-color: var(--reader-muted);
 }
 .pd-products-page dialog {
   margin: auto;
@@ -361,7 +361,7 @@ button.pd-close-image {
 }
 .pd-sources-head a {
   text-decoration: none;
-  color: var(--accent);
+  color: var(--board-action);
   font-size: 13px;
 }
 .pd-sources-head time {
@@ -399,7 +399,7 @@ button.pd-close-image {
   gap: 13px;
 }
 .pd-highlights li::marker {
-  color: var(--accent);
+  color: var(--board-action);
 }
 .pd-highlights strong {
   font-weight: 600;
@@ -418,10 +418,10 @@ button.pd-close-image {
   justify-content: center;
   align-items: center;
   gap: 14px;
-  color: var(--ink-sub);
+  color: var(--reader-muted);
 }
 .pd-product-empty button {
-  color: var(--accent);
+  color: var(--board-action);
 }
 
 @container (max-width: 870px) {
@@ -506,7 +506,7 @@ button.pd-close-image {
   .pd-products-page .pd-detail-head a {
     grid-column: 2;
     justify-self: start;
-    color: var(--accent);
+    color: var(--board-action);
     padding: 0;
     background: transparent;
   }
@@ -536,7 +536,7 @@ button.pd-close-image {
   letter-spacing: .055em;
 }
 .pd-product-row[aria-pressed="true"] .pd-rank {
-  color: var(--accent);
+  color: var(--board-action);
 }
 .pd-edition-market,
 .pd-market-meta,
@@ -551,7 +551,7 @@ button.pd-close-image {
 }
 .pd-edition-market > button,
 .pd-evidence a {
-  color: var(--accent);
+  color: var(--board-action);
   text-decoration: none;
 }
 .pd-edition-market > button:hover,
@@ -565,13 +565,13 @@ button.pd-close-image {
   background: var(--reader);
   border-radius: 18px;
   border: 1px solid var(--rule);
-  box-shadow: 0 18px 72px rgb(7 26 48 / 18%);
+  box-shadow: 0 18px 72px var(--glass-drop);
   font-size: 13px;
   text-align: left;
   padding: 0;
 }
 .pd-method::backdrop {
-  background: rgb(12 23 44 / 35%);
+  background: rgb(0 0 0 / 35%);
 }
 .pd-method > div {
   padding: 22px;
@@ -626,8 +626,8 @@ button.pd-close-image {
   font-weight: 550;
 }
 .pd-hardware-views .on {
-  color: var(--accent);
-  box-shadow: inset 0 -2px var(--accent);
+  color: var(--board-action);
+  box-shadow: inset 0 -2px var(--board-action);
 }
 .pd-market-meta {
   font-size: 11.5px;
@@ -638,7 +638,7 @@ button.pd-close-image {
   gap: 3px 9px;
 }
 .pd-market-meta > span:first-child {
-  color: var(--accent);
+  color: var(--board-action);
   font-weight: 550;
 }
 .pd-evidence {

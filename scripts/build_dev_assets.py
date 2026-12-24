@@ -18,20 +18,21 @@ _FIXED_MARKS = ("artificialanalysis.ai.png", "github.com.svg", "huggingface.co.s
 
 
 def _bundle_history(target: Path, files: dict[Path, Path]) -> tuple[dict[str, list[str]], set[str]]:
-    """An open tab can still request a lazy page after the next deployment."""
+    """Allow a Pages tab to lazy-load after an intervening dev release and the next mirror."""
     history = target.parent / "workbench-bundles.json"
     saved = json.loads(history.read_text(encoding="utf-8")) if history.is_file() else {}
     current = sorted(rel.name for rel in files if rel.parent == Path("assets") and _BUNDLE.fullmatch(rel.name))
     last = saved.get("current", [])
     older = saved.get("previous", [])
-    for names in (last, older):
+    oldest = saved.get("twoBack", [])
+    for names in (last, older, oldest):
         if not isinstance(names, list) or not all(
             isinstance(name, str) and Path(name).name == name and _BUNDLE.fullmatch(name) for name in names
         ):
             raise ValueError("Invalid workbench bundle history")
     # Rebuilding the same assets for a data-only update must not age the old tab out.
-    previous = older if last == current else last
-    return {"current": current, "previous": previous}, set(last + older)
+    previous, two_back = (older, oldest) if last == current else (last, older)
+    return {"current": current, "previous": previous, "twoBack": two_back}, set(last + older + oldest)
 
 
 def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
@@ -84,7 +85,7 @@ def sync_assets(build: Path, target: Path, *, logos: Path = _LOGOS) -> None:
     # Only remove managed assets or superseded chunks of the same name and type.
     # Custom files, fonts and media stay untouched.
     chunks = {match.groups() for rel in files if (match := _BUNDLE.fullmatch(rel.name))}
-    keep = set(history["current"] + history["previous"])
+    keep = {name for names in history.values() for name in names}
     for old in assets.iterdir():
         match = _BUNDLE.fullmatch(old.name)
         if match and old.name not in keep and (old.name in managed or match.groups() in chunks) and old.is_file():
