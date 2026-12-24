@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+
+const vite = await createServer({
+  root: fileURLToPath(new URL("../", import.meta.url)),
+  configFile: false,
+  server: { middlewareMode: true, hmr: false, watch: null },
+});
+after(() => vite.close());
+const { ResearchPanel } = await vite.ssrLoadModule("/src/components/ResearchPanel.tsx");
+const { Result } = await vite.ssrLoadModule("/src/components/ResearchResult.tsx");
+const { NAV } = await vite.ssrLoadModule("/src/content.ts");
+
+test("AI navigation is app-only and leaves every other row reachable", () => {
+  assert.ok(NAV.find((row) => row.id === "ai" && row.appOnly));
+  for (const positions of [
+    NAV.map((row) => row.appY?.open ?? row.yOpen),
+    NAV.map((row) => row.appY?.rail ?? row.yRail),
+  ]) {
+    for (let i = 1; i < positions.length; i++) assert.ok(positions[i] - positions[i - 1] >= 40);
+  }
+});
+
+test("GitHub Pages shows local search, independent history and the same Copilot entry on phones", () => {
+  globalThis.location = { hostname: "example.github.io" };
+  Object.defineProperty(globalThis, "localStorage", {
+    value: {
+      getItem(key) {
+        if (key === "discovery-one.local-search.v1")
+          return JSON.stringify([{ id: "recent", turns: [{ question: "本地的历史问题", answer: "摘要" }] }]);
+        return JSON.stringify([{ id: "private", turns: [{ question: "模型历史问题", answer: "回答" }] }]);
+      },
+    },
+    configurable: true,
+  });
+  const panel = (view, small = false, current) => {
+    globalThis.matchMedia = () => ({ matches: small });
+    return renderToStaticMarkup(
+      createElement(ResearchPanel, { view, current, articles: [], demo: false, navigate: () => {} }),
+    );
+  };
+  const page = panel("page");
+  for (const text of [
+    "今天想研究什么？",
+    "本地检索",
+    "未调用模型",
+    "本地的历史问题",
+    "搜索历史",
+    "Copilot",
+    "返回工作台",
+  ])
+    assert.ok(page.includes(text), text);
+  assert.doesNotMatch(page, /模型历史问题|深度研究|LangGraph|LangSmith/);
+  const phone = panel("page", true);
+  assert.doesNotMatch(phone, /本地的历史问题/);
+  assert.match(phone, /aria-label="对话历史"/);
+  const copilot = panel("copilot");
+  assert.match(copilot, /aria-label="全屏 AI 对话"/);
+  assert.doesNotMatch(copilot, /<dialog/);
+  const reading = panel("copilot", false, { signal_id: "reading", title: "当前样本" });
+  assert.match(reading, /一起读这篇文章/);
+  assert.match(reading, /查看当前文章的摘要和来源/);
+  assert.doesNotMatch(reading, /深度研究|概括这篇文章|LangSmith/);
+  const closed = panel("closed");
+  assert.match(closed, /Copilot/);
+  assert.doesNotMatch(closed, /<textarea/);
+});
+
+test("answer links use verified HTTP sources and diagnostics start collapsed", () => {
+  const turn = {
+    question: "如何比较？",
+    answer: "## 结论\n- **重点** [1] 和 [2] <script>test</script>",
+    trace_id: "11111111-1111-4111-8111-111111111111",
+    research: {
+      steps: [],
+      found: 2,
+      seconds: 1,
+      sources: [
+        {
+          id: 1,
+          title: "安全",
+          url: "https://example.org/one",
+          source: "来源",
+          depth: "摘要",
+          date: "今日",
+          cited: true,
+        },
+        {
+          id: 2,
+          title: "纯文本",
+          url: "javascript:alert(1)",
+          source: "来源",
+          depth: "摘要",
+          date: "今日",
+          cited: true,
+        },
+      ],
+      workflow: { engine: "langgraph", nodes: ["read"], elapsed_ms: { read: 45 } },
+    },
+  };
+  const html = renderToStaticMarkup(createElement(Result, { turn, local: false, onFocusSource: () => {} }));
+  assert.equal(html.match(/href="https:\/\/example.org\/one"/g)?.length, 2);
+  assert.doesNotMatch(html, /javascript:|<script>|<details[^>]* open/);
+  for (const text of [
+    "<h3>结论</h3>",
+    "<strong>重点</strong>",
+    "只问这条资料 [1]",
+    "LangGraph",
+    "45 ms",
+    "LangSmith",
+    turn.trace_id,
+  ])
+    assert.ok(html.includes(text), text);
+});

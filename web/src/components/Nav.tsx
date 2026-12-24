@@ -6,6 +6,7 @@ import s from "./Nav.module.css";
 /** What sits at each row's right: the channels' chevron */
 const RIGHT: Record<NavId, ReactNode> = {
   daily: null,
+  ai: null,
   ov: null,
   insights: null,
   src: null,

@@ -252,6 +252,11 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   };
   /** 频道 is a fold control: any click toggles its list; opening it also picks the board */
   const activateRow = (i: number) => {
+    // AI sits above the board. Keep its selection, scroll position and reader intact.
+    if (NAV[i].id === "ai") {
+      window.dispatchEvent(new Event("discovery-one-ai"));
+      return;
+    }
     if (NAV[i].id === "ch") {
       const wasOpen = chOpen;
       toggleCh();

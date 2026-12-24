@@ -296,6 +296,7 @@ export function ArticleList({
   return (
     <section
       className={s.col}
+      data-part="article-list"
       aria-label={label}
       style={{ width: w }}
       onKeyDown={onKey}

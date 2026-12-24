@@ -81,6 +81,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (e.defaultPrevented || e.isComposing) return;
+  if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
   if (e.key === "d" || e.key === "D") {
     if (!e.metaKey && !e.ctrlKey && !e.altKey) toggleTheme();
   }

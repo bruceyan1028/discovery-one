@@ -193,11 +193,14 @@ See [.env.example](.env.example) for configuration variables and [Feishu setup](
 <a id="api-mcp"></a>
 ## Connect AI assistants and workflows
 
-### Workbench chat
+### AI chat and Copilot
 
-Open **AI 对话** in the lower-right corner of an API-backed workbench. Chat can call read-only tools. Research searches the local corpus, shows its steps and lets you follow up on numbered sources. It uses the existing admin access policy and a streaming Chat Completions model. Conversations stay in this browser. Static mirrors omit the launcher.
+Choose **AI 对话** in the workbench navigation to open the full page (`/app/#/ai`), or open **Copilot** in the lower-right corner to ask questions while reading. Select text before opening Copilot to quote it, or use `@` to add sources. Both views share your draft, streaming answer, and conversation history saved in this browser.
 
-See the [research harness setup and API guide](docs/research-harness.md) (Chinese).
+- **With the API**, configure a streaming Chat Completions model and use the workbench’s existing admin access. Deep research searches the local collection, checks citations, and shows the steps it ran. Choose **只问这条** on a source from the latest answer to restrict a follow-up to that record. Regular chat can use read-only tools to look up briefings and statistics.
+- **On GitHub Pages and static mirrors**, both views offer **本地检索** (local search). The browser matches titles, sources, and summaries in the loaded snapshot and displays up to four excerpts. Queries stay in the browser. Local search uses no model or LangSmith tracing and keeps its history separate from API conversations.
+
+See the [research harness setup, citation scope, and tracing guide](docs/research-harness.md) (Chinese).
 
 ### REST API
 

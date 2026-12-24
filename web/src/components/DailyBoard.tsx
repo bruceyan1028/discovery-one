@@ -112,7 +112,11 @@ type ScoreRow = {
 
 const TONES = ["#c26b4f", "#6b8fc2", "#c2a04f", "#7a9d6b", "#9d6bc2", "#c26b8a"];
 
-export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null; stocks?: Snapshot["stocks"] }) {
+export function DailyBoard({ daily, stocks, onRead }: {
+  daily?: Snapshot["daily"] | null;
+  stocks?: Snapshot["stocks"];
+  onRead?: (id: string | null) => void;
+}) {
   const [market, setMarket] = useState<MarketId>("us");
   const [liveBoards, setLiveBoards] = useState<Partial<Record<MarketId, TencentMarket>>>({});
   const [quoteErrors, setQuoteErrors] = useState<Partial<Record<MarketId, boolean>>>({});
@@ -149,6 +153,10 @@ export function DailyBoard({ daily, stocks }: { daily?: Snapshot["daily"] | null
     };
   }, [market]);
   const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => {
+    onRead?.(openId);
+    return () => onRead?.(null);
+  }, [openId, onRead]);
 
   // the date axis: today on the right, thirty days back on the left
   const [offset, setOffset] = useState(0);

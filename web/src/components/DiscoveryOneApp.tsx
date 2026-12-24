@@ -1,9 +1,9 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
-import { CHANNELS } from "../channels";
+import { ARTICLES, CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
+import { CHANNELS, CHANNEL_ARTICLES } from "../channels";
 import { INSIGHTS_PAGES, type InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
-import { refreshViews, registerArticles, registerViews } from "../library";
+import { findArticle, refreshViews, registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
 import { isGitHubPages } from "../lib/hosting";
 import {
@@ -20,6 +20,7 @@ import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
+import { useResearchView } from "../lib/researchView";
 import { ResearchPanel } from "./ResearchPanel";
 import { Sidebar } from "./Sidebar";
 import { Tip } from "./Tip";
@@ -34,7 +35,11 @@ const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ defaul
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
+const demoArticles = [...ARTICLES, ...CHANNEL_ARTICLES];
+
 export function DiscoveryOneApp() {
+  const { view, navigate, overlay } = useResearchView();
+  const [dailyId, setDailyId] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const navigation = useRef<ReturnType<typeof createInteractive> | null>(null);
   // nothing is open until a real story is clicked: the reading column stays blank
@@ -185,7 +190,13 @@ export function DiscoveryOneApp() {
   };
 
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
-  const current = board === "ch" || board === "ov" ? arts?.find(a => a.id === sel) : undefined;
+  const currentId = board === "daily" ? dailyId
+    : (board === "ch" || board === "ov") && (!compact || reading) ? sel : "";
+  const current = currentId ? findArticle(currentId) : undefined;
+  const archive = useMemo(() => {
+    const articles = arts ?? demoArticles;
+    return current && !articles.some(a => a.id === current.id) ? [current, ...articles] : articles;
+  }, [current, arts]);
   const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
   const platEff = CATS.some((c) => c.id === platformId) ? platformId : DEFAULT_PLATFORM;
@@ -274,7 +285,9 @@ export function DiscoveryOneApp() {
   }, []);
 
   return (
-    <div className={s.app} ref={root} data-ins-page={insightsPage} data-board={board}>
+    <>
+    <div className={s.app} ref={root} data-ins-page={insightsPage} data-board={board}
+      data-docked={view === "copilot" && !overlay || undefined} inert={overlay}>
       <Backdrop />
       <Sidebar
         channels={subChannels}
@@ -312,7 +325,7 @@ export function DiscoveryOneApp() {
       )}
       <Suspense fallback={null}>
         {board === "daily" ? (
-          <DailyBoard daily={data?.daily ?? null} stocks={data?.stocks} />
+          <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
         ) : board === "src" ? (
           <SourcesBoard
             groups={groups}
@@ -358,8 +371,10 @@ export function DiscoveryOneApp() {
           <BoardPlaceholder id={board} />
         )}
       </Suspense>
-      <ResearchPanel current={current && { signal_id: current.id, title: current.title }} />
       <Tip />
     </div>
+    <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
+      current={current && { signal_id: current.id, title: current.title }} />
+    </>
   );
 }

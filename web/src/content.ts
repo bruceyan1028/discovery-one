@@ -1,6 +1,6 @@
 /** Every word on the sidebar: the account, the menu, the rolls, the lab queue and the call to action */
 
-export type NavId = "daily" | "ov" | "ch" | "insights" | "src" | "push" | "settings";
+export type NavId = "daily" | "ai" | "ov" | "ch" | "insights" | "src" | "push" | "settings";
 
 export type NavRow = {
   id: NavId;
@@ -18,12 +18,13 @@ export type NavRow = {
 
 export const NAV: NavRow[] = [
   { id: "daily", label: "日报", tip: "今日 AI 日报", yOpen: 160, yRail: 184 },
-  { id: "ov", label: "平台聚合", tip: "今日更新", yOpen: 200, yRail: 228 },
-  { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
-  { id: "insights", label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
-  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true, appY: { open: 456, rail: 360 } },
-  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 496, yRail: 404, appOnly: true, appY: { open: 496, rail: 404 } },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 536, rail: 448 } },
+  { id: "ai", label: "AI 对话", tip: "独立研究工作区", yOpen: 200, yRail: 228, appOnly: true },
+  { id: "ov", appY: { open: 240, rail: 272 }, label: "平台聚合", tip: "今日更新", yOpen: 200, yRail: 228 },
+  { id: "ch", appY: { open: 280, rail: 316 }, label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
+  { id: "insights", appY: { open: 320, rail: 360 }, label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
+  { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true, appY: { open: 496, rail: 404 } },
+  { id: "push", label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 496, yRail: 404, appOnly: true, appY: { open: 536, rail: 448 } },
+  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 576, rail: 492 } },
 ];
 
 /** 数据看板's four sub-pages, listed under its row in the sidebar */

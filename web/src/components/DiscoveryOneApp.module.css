@@ -94,3 +94,20 @@
     font-weight: 650;
   }
 }
+
+/* Keep the board mounted so docking preserves the active article and its place. */
+.app[data-docked] {
+  right: clamp(350px, 32vw, 410px);
+  gap: 12px;
+  padding: 14px;
+}
+.app[data-docked] [data-part="article-list"] {
+  max-width: clamp(235px, calc(100vw - 970px), 380px);
+}
+@media (min-width: 961px) and (max-width: 1199px) {
+  .app[data-docked] [data-part="side"]:has([data-part="toggle"][aria-expanded="true"]) {
+    position: absolute;
+    z-index: 45;
+    height: calc(100% - 28px);
+  }
+}

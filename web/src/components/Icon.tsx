@@ -1,9 +1,10 @@
 /** The line icons (20 × 20, 1.5 stroke, round caps and joins), drawn in the given colour */
 import type { ReactNode, SVGProps } from "react";
 
-export type Glyph = "daily" | "ov" | "ch" | "src" | "push" | "settings" | "insights" | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
+export type Glyph = "daily" | "ai" | "ov" | "ch" | "src" | "push" | "settings" | "insights" | "trophy" | "star" | "dollar" | "fire" | "download" | "trend-up" | "trend-down";
 
 const GLYPHS: Record<Glyph, ReactNode> = {
+  ai: <path d="M8.8 3.2c.9 4.4 2.4 5.9 6.8 6.8-4.4.9-5.9 2.4-6.8 6.8C7.9 12.4 6.4 10.9 2 10c4.4-.9 5.9-2.4 6.8-6.8ZM15.8 2v4.4M13.6 4.2H18" />,
   daily: (
     <>
       <rect x="3.5" y="3.5" width="13" height="13" rx="2.5" />
