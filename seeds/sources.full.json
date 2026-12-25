@@ -951,7 +951,7 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
-        "date_policy": "strict",
+      "date_policy": "strict",
       "logo": "logos/sources/cohere-blog.png",
       "item_selector": "a[href^='/blog/']",
       "link_selector": "a",
@@ -1040,7 +1040,7 @@
     "config": {
       "content_type": "article",
       "max_items": 20,
-        "date_policy": "strict",
+      "date_policy": "strict",
       "logo": "logos/sources/anthropic-news.png",
       "item_selector": "article[class*=tile]",
       "link_selector": "a[class*=tileLink]",
@@ -1774,6 +1774,116 @@
       "content_type": "article",
       "max_items": 30,
       "logo": "logos/sources/nairametrics.png"
+    }
+  },
+  {
+    "source_id": "wechat-xinzhiyuan",
+    "name": "新智元",
+    "type": "rss",
+    "url": "https://wechat2rss.bestblogs.dev/feed/e531a18b21c34cf787b83ab444eef659d7a980de.xml",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 公众号公开 RSS 目录 · 无需登录；2026-12-25 实时核验通过（10 条，最新 2026-12-24）",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "platform": "wechat"
+    }
+  },
+  {
+    "source_id": "wechat-machineheart",
+    "name": "机器之心",
+    "type": "rss",
+    "url": "https://wechat2rss.bestblogs.dev/feed/8d97af31b0de9e48da74558af128a4673d78c9a3.xml",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 公众号公开 RSS 目录 · 无需登录；2026-12-25 实时核验通过（10 条，最新 2026-12-24）",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "platform": "wechat"
+    }
+  },
+  {
+    "source_id": "wechat-latepost",
+    "name": "晚点LatePost",
+    "type": "rss",
+    "url": "https://wechat2rss.bestblogs.dev/feed/c442206ec9957f3c52f2f40300ca532079538b31.xml",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 公众号公开 RSS 目录 · 无需登录；2026-12-25 实时核验通过（10 条，最新 2026-12-24）",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "platform": "wechat"
+    }
+  },
+  {
+    "source_id": "podcast-ai-daily-brief",
+    "name": "The AI Daily Brief",
+    "type": "rss",
+    "url": "https://anchor.fm/s/f7cac464/podcast/rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-25 实时核验通过（1174 条，最新 2026-12-24，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://www.aidailybrief.com/",
+      "platform": "podcast"
+    }
+  },
+  {
+    "source_id": "podcast-mlst",
+    "name": "Machine Learning Street Talk",
+    "type": "rss",
+    "url": "https://anchor.fm/s/1e4a0eac/podcast/rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-25 实时核验通过（276 条，最新 2026-12-24，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://www.youtube.com/@MachineLearningStreetTalk",
+      "platform": "podcast"
+    }
+  },
+  {
+    "source_id": "podcast-decoder",
+    "name": "Decoder with Nilay Patel",
+    "type": "rss",
+    "url": "https://feeds.megaphone.fm/recodedecode",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-25 实时核验通过（1007 条，最新 2026-12-21，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://www.theverge.com/decoder-podcast-with-nilay-patel",
+      "platform": "podcast"
+    }
+  },
+  {
+    "source_id": "podcast-hard-fork",
+    "name": "Hard Fork",
+    "type": "rss",
+    "url": "https://feeds.simplecast.com/6HKOhNgS",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-25 实时核验通过（4 条，最新 2026-12-18，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://www.nytimes.com/column/hard-fork",
+      "platform": "podcast"
     }
   }
 ]
