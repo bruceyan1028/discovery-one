@@ -27,13 +27,13 @@ export function Queue({ stats }: { stats?: PipelineStats | null }) {
           name: QUEUE[0].name,
           stock: `${stats.sources} 个源 → ${stats.signals} 条信号`,
           time: stats.today ? `今日 +${stats.today}` : `${stats.signals} 条`,
-          phase: stats.running ? "采集运行中" : "已收录",
+          phase: stats.running ? "采集运行中" : "已入库",
         },
         {
           name: QUEUE[1].name,
           stock: `${stats.channels} 个频道 · 日报已生成`,
           time: clock(stats.generatedAt),
-          phase: "已更新",
+          phase: "已评分",
         },
       ]
     : QUEUE.map((job) => ({ name: job.name, stock: job.stock, time: "", phase: job.phase }));
