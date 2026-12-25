@@ -45,7 +45,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const controller = new AbortController();
     const load = async () => {
       const key = encodeURIComponent(id);
-      const urls = [`/api/workbench/data/live-view/${key}`];
+      const urls = [import.meta.env.MODE === "pages" ? `/data/live-views/${key}.json` : `/api/workbench/data/live-view/${key}`];
       let candidate: View | undefined;
       for (const url of urls) {
         if (controller.signal.aborted) return;

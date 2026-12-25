@@ -12,6 +12,7 @@ export const needsToken = (err: unknown) =>
   err instanceof ApiError && (err.status === 401 || err.status === 403);
 
 async function call<T>(path: string, init: RequestInit): Promise<T> {
+  if (import.meta.env.MODE === "pages") throw new ApiError("静态页面没有工作台 API", 0);
   if (!path.startsWith("/api/")) throw new ApiError("接口地址无效", 400);
   const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
