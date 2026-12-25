@@ -45,7 +45,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const load = async () => {
       const key = encodeURIComponent(id);
       const urls: string[] = [];
-      if (!isGitHubPages()) {
+      if (import.meta.env.MODE !== "pages" && !isGitHubPages()) {
         urls.push(`/data/live-view/${key}`);
         if (isArticle) urls.push(`/api/signals/${key}/view`);
       }

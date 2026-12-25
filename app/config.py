@@ -141,7 +141,7 @@ class Settings:
     # Production collection chains ported onto the OSS collectors: Hacker News
     # uses the official Firebase API (no credential), Xiaohongshu is delivered
     # by UDA subscription batches through OBS (token + read-only object creds).
-    uda_api_base: str = "https://uda.modelbest.co"
+    uda_api_base: str = ""
     uda_api_token: str = ""
     uda_subscription_prefix: str = "discovery-one-xhs-"
     uda_batch_bucket: str = "crawl-l0"
@@ -188,7 +188,7 @@ class Settings:
             feishu_chat_id=_env("FEISHU_CHAT_ID"),
             site_dir=_path("SITE_DIR", "site"),
             snapshot_upstream=_env("SNAPSHOT_UPSTREAM"),
-            uda_api_base=_env("UDA_API_BASE", "https://uda.modelbest.co").rstrip("/"),
+            uda_api_base=_env("UDA_API_BASE", "").rstrip("/"),
             uda_api_token=_env("UDA_API_TOKEN"),
             uda_subscription_prefix=_env("UDA_SUBSCRIPTION_PREFIX", "discovery-one-xhs-"),
             uda_batch_bucket=_env("UDA_BATCH_BUCKET", "crawl-l0"),

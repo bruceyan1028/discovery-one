@@ -30,7 +30,7 @@ end open location'''
     subprocess.run(["osacompile", "-o", str(APP), "-e", source], check=True)
     plist = APP / "Contents/Info.plist"
     data = plistlib.loads(plist.read_bytes())
-    data.update(CFBundleIdentifier="co.modelbest.discovery.agent",
+    data.update(CFBundleIdentifier="io.github.bruceyan1028.discovery.agent",
                 CFBundleURLTypes=[{"CFBundleURLSchemes": ["discovery-agent"], "CFBundleTypeRole": "Viewer"}])
     plist.write_bytes(plistlib.dumps(data))
     subprocess.run(["codesign", "--force", "--sign", "-", str(APP)], check=True)

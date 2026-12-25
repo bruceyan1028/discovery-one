@@ -48,7 +48,7 @@ NETWORK_ERRORS = (OSError, HTTPException, ValueError, ElementTree.ParseError)
 
 
 def fetch(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "DiscoveryOne/1.0 (+https://discovery-one.modelbest.co)"})
+    request = urllib.request.Request(url, headers={"User-Agent": "DiscoveryOne/1.0"})
     with urllib.request.urlopen(request, timeout=6) as response:
         data = response.read(1_000_001)
     if not data or len(data) > 1_000_000:

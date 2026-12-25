@@ -19,7 +19,7 @@ function useAudioUrl(url: string | undefined, href: string | undefined, loading:
   const direct = attempt === 0 && url;
   const enabled = !isGitHubPages() && !direct && !loading && href?.startsWith("https://");
   useEffect(() => {
-    if (!enabled || !href) return;
+    if (import.meta.env.MODE === "pages" || !enabled || !href) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     let current = true;

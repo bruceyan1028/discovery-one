@@ -28,7 +28,7 @@ test("AI navigation is app-only and leaves every other row reachable", () => {
   }
 });
 
-test("GitHub Pages shows local search, independent history and the same Copilot entry on phones", () => {
+test("Self-hosted panel on a static host uses local search and separate history on phones", () => {
   globalThis.location = { hostname: "example.github.io" };
   Object.defineProperty(globalThis, "localStorage", {
     value: {

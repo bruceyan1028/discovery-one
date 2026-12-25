@@ -198,7 +198,7 @@ See [.env.example](.env.example) for configuration variables and [Feishu setup](
 Choose **AI 对话** in the workbench navigation to open the full page (append `#/ai` to the workbench URL), or open **Copilot** in the lower-right corner to ask questions while reading. Select text before opening Copilot to quote it, or use `@` to add sources. Both views share your draft, streaming answer, and conversation history saved in this browser.
 
 - **With the API**, configure a streaming Chat Completions model and use the workbench’s existing admin access. Deep research searches the local collection, checks citations, and shows the steps it ran. Choose **只问这条** on a source from the latest answer to restrict a follow-up to that record. Regular chat can use read-only tools to look up briefings and statistics.
-- **On GitHub Pages and static mirrors**, both views offer **本地检索** (local search). The browser matches titles, sources, and summaries in the loaded snapshot and displays up to four excerpts. Queries stay in the browser. Local search uses no model or LangSmith tracing and keeps its history separate from API conversations. The official Pages site also supports [temporary pairing with a signed-in Dev account](docs/research-harness.md) for model-backed answers.
+- **GitHub Pages** is a read-only edition of public stories, channels and dashboards. Interactive features are available in self-hosted installations.
 
 See the [research harness setup, citation scope, and tracing guide](docs/research-harness.md) (Chinese).
 

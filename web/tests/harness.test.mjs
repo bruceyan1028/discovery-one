@@ -255,7 +255,7 @@ test("failed agent turns show a valid trace ID without accepting arbitrary metad
   await assert.rejects(fail("unsafe"), { message: "连接失败" });
 });
 
-test("Dev uses login cookies and Pages requires explicit pairing without cookies", async (t) => {
+test("static sites never send prompts", async (t) => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
   const saved = globalThis.fetch;
   t.after(() => {
@@ -263,32 +263,13 @@ test("Dev uses login cookies and Pages requires explicit pairing without cookies
     if (prior) Object.defineProperty(globalThis, "location", prior);
     else delete globalThis.location;
   });
-  const host = "https://discovery-one-dev.modelbest.co";
-  const visit = (url) => Object.defineProperty(globalThis, "location", {
-    configurable: true, value: new URL(url),
-  });
-  const calls = [];
-  globalThis.fetch = async (url, options) => {
-    calls.push([url, options.credentials, options.headers.Authorization, options.redirect]);
-    return new Response(stream({ type: "done", answer: "好" }), { headers: { "Content-Type": "text/event-stream" } });
-  };
-  const send = (pairing) => harness.ask(
-    { mode: "chat", question: "问", quote: "", mentions: [] }, [],
-    new AbortController().signal, () => {}, undefined, pairing,
-  );
-  visit(host + "/app/#/ai");
-  await send("ignored");
-  assert.deepEqual(calls.pop(), ["/workbench/ai/ask-stream", "same-origin", undefined, "error"]);
-  for (const prefix of ["", "app/"]) {
-    visit("https://bruceyan1028.github.io/discovery-one/" + prefix + "#/ai");
-    await assert.rejects(send(), /请先连接 Dev/);
-    assert.equal(calls.length, 0);
-    await send("test-pair");
-    assert.deepEqual(calls.pop(), [host + "/workbench/ai/ask-stream", "omit", "Bearer test-pair", "error"]);
-  }
+  Object.defineProperty(globalThis, "location", {configurable: true, value: new URL("https://example.github.io/demo/")});
+  globalThis.fetch = () => assert.fail("unexpected request");
+  await assert.rejects(harness.ask({question: "test"}, [], new AbortController().signal, () => {}), /静态页面/);
 });
 
-test("Dev CLI requests never reach the workspace or mix agent history", async (t) => {
+test("Hosted CLI requests never reach the workspace or mix agent history", async (t) => {
+  useHostedOrigin(t);
   const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
   const saved = globalThis.fetch;
   t.after(() => {
@@ -297,7 +278,7 @@ test("Dev CLI requests never reach the workspace or mix agent history", async (t
     else delete globalThis.location;
   });
   Object.defineProperty(globalThis, "location", {
-    configurable: true, value: new URL("https://discovery-one-dev.modelbest.co/app/"),
+    configurable: true, value: new URL("https://workspace.example.org/app/"),
   });
   const signal = new AbortController().signal;
   const prompt = { mode: "chat", question: "问", quote: "", mentions: ["id"] };
@@ -320,10 +301,13 @@ test("Dev CLI requests never reach the workspace or mix agent history", async (t
   assert.doesNotMatch(JSON.stringify(calls), /private|secret/);
 });
 
-function useDevOrigin(t) {
+function useHostedOrigin(t) {
+  const doc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", {configurable:true, value:{ querySelector: () => ({}) }});
+  t.after(() => { if (doc) Object.defineProperty(globalThis, "document", doc); else delete globalThis.document; });
   const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
   Object.defineProperty(globalThis, "location", {
-    configurable: true, value: new URL("https://discovery-one-dev.modelbest.co/app/"),
+    configurable: true, value: new URL("https://workspace.example.org/app/"),
   });
   t.after(() => {
     if (prior) Object.defineProperty(globalThis, "location", prior);
@@ -332,7 +316,7 @@ function useDevOrigin(t) {
 }
 
 test("agent connection verifies the granted session and revokes failed verification", async (t) => {
-  useDevOrigin(t);
+  useHostedOrigin(t);
   const calls = [];
   const token = "a".repeat(43);
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -347,7 +331,7 @@ test("agent connection verifies the granted session and revokes failed verificat
 });
 
 test("citations preserve attachment order without disclosing URLs to the agent", async (t) => {
-  useDevOrigin(t);
+  useHostedOrigin(t);
   t.mock.method(globalThis, "fetch", async (_, options) => {
     assert.doesNotMatch(options.body, /example.com|javascript:/);
     return new Response(stream({type:"done", answer:"资料 [2]"}), {headers: {"Content-Type":"text/event-stream"}});
@@ -364,9 +348,7 @@ test("citations preserve attachment order without disclosing URLs to the agent",
 
 test("model selection and files apply only to the current local turn",async t => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
-  const {module:hosting} = await runnerImport(fileURLToPath(new URL("../src/lib/hosting.ts",import.meta.url)),{configFile:false});
-  Object.defineProperty(globalThis,"location",{configurable:true,value:{origin:hosting.devHost}});
-  t.after(()=>{ if (prior) Object.defineProperty(globalThis,"location",prior); else delete globalThis.location; });
+  useHostedOrigin(t);
   const { module: uploads } = await runnerImport(fileURLToPath(new URL("../src/lib/uploads.ts",import.meta.url)),{configFile:false});
   const file = new File(["temporary"], "note.md");
   assert.throws(()=>uploads.appendFiles([], [new File(["x"],"file.exe")]));

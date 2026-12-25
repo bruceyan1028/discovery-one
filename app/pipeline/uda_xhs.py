@@ -2,7 +2,7 @@
 
 This is the production collection chain for 小红书 ported onto the OSS
 pipeline. 小红书 has no anonymous public listing, so the production system does
-not scrape it: UDA (``https://uda.modelbest.co``) crawls the subscribed accounts
+not scrape it: UDA crawls the subscribed accounts
 daily and publishes one ``records.jsonl`` batch per run into OBS. Discovery One
 lists pending batches, downloads and verifies them, writes the notes through
 the normal collection/dedupe path, and only then acknowledges the batch (an
@@ -65,6 +65,8 @@ def api_request(
     token = settings.uda_api_token.strip()
     if not token:
         raise UdaError("缺少 UDA_API_TOKEN（UDA 订阅源批次消费未配置）")
+    if not settings.uda_api_base.startswith("https://"):
+        raise UdaError("请配置 HTTPS 地址 UDA_API_BASE")
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(
         f"{settings.uda_api_base.rstrip('/')}{path}",

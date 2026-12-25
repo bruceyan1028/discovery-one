@@ -1,6 +1,6 @@
 import type { Upload, ModelChoice } from "./uploads";
 import { agentRequest, type LocalAgent, type Responder } from "./copilot";
-import { devHost, hostedWorkbench, publicWorkbench } from "./hosting";
+import { hostedWorkbench, isGitHubPages } from "./hosting";
 import { ApiError, getAdminToken } from "./api";
 
 export type Source = {
@@ -197,21 +197,17 @@ export async function ask(
   signal: AbortSignal,
   progress: (event: Progress) => void,
   agent?: LocalAgent,
-  pairing = "",
   files: Upload[] = [],
   model = "",
   effort = "",
 ) {
-  if (agent && (publicWorkbench() || hostedWorkbench())) throw new Error("请使用本机助手连接");
-  const remote = publicWorkbench();
-  if (remote && !pairing) throw new Error("请先连接 Dev");
+  if (isGitHubPages()) throw new Error("静态页面不提供对话服务");
   const hosted = hostedWorkbench();
-  const endpoint = remote || hosted
-    ? (remote ? devHost : "") + "/workbench/ai/ask-stream"
-    : agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream";
-  const token = remote ? pairing : hosted ? "" : getAdminToken();
+  if (hosted && agent) throw new Error("请使用本机助手连接");
+  const endpoint = agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream";
+  const token = hosted ? "" : getAdminToken();
   const res = await fetch(endpoint, {
-    credentials: remote ? "omit" : "same-origin",
+    credentials: "same-origin",
     method: "POST",
     signal,
     redirect: "error",

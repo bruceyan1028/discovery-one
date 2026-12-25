@@ -8,7 +8,6 @@ export type Health = {
   workbench?: boolean;
   model_unavailable?: boolean;
   login_required?: boolean;
-  pairing?: boolean;
   harness_enabled?: boolean;
   llm_enabled?: boolean;
   local_agents?: unknown[];

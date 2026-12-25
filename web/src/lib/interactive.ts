@@ -263,7 +263,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   /** 频道 is a fold control: any click toggles its list; opening it also picks the board */
   const activateRow = (i: number) => {
     // Open the research route without replacing the selected article.
-    if (NAV[i].id === "ai") {
+    if (import.meta.env.MODE !== "pages" && NAV[i].id === "ai") {
       if (matchMedia("(max-width: 760px)").matches) onCollapse();
       window.dispatchEvent(new Event("discovery-one-ai"));
       return;
@@ -343,7 +343,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   listen(toggle, "pointerleave", () => (hoverToggle = false));
   /** the avatar is the second door into 设置 */
   const settingsIdx = NAV.findIndex((n) => n.id === "settings");
-  if (settingsIdx >= 0) {
+  if (import.meta.env.MODE !== "pages" && settingsIdx >= 0) {
     listen(avatar, "click", () => pick("nav", settingsIdx));
     keyActivate(avatar, () => pick("nav", settingsIdx));
     avatar.setAttribute("role", "button");
@@ -414,10 +414,11 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
     // the "+" and the call to action keep to the card's bottom; on shorter windows the queue slides up to meet them
     const openPlus = Math.max(H - 124, 596);
     const openCta = openPlus + 60;
-    const lastRowEnd = Math.max(...NAV.map((_, i) => yOf(i))) + 40;
+    const tail = insIdx === NAV.length - 1 ? INSIGHTS_GAP : 0;
+    const lastRowEnd = Math.max(...NAV.map((_, i) => yOf(i))) + 40 + tail;
     // The scroll layer follows the rows as they fold onto the rail, so its
     // height (and the footer link pinned to its bottom) stays continuous.
-    const visualLastRowEnd = Math.max(...NAV.map((_, i) => lerp(yOf(i), navRail(i), c))) + 40;
+    const visualLastRowEnd = Math.max(...NAV.map((_, i) => lerp(yOf(i), navRail(i), c))) + 40 + tail * (1 - c);
     const footerSpace = starVisible ? 16 + 34 + 12 : 18;
     const menuHeight = Math.max(H, visualLastRowEnd + footerSpace);
     if (Math.abs(menuHeight - menuContent.clientHeight) > 0.5) {

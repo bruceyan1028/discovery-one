@@ -116,50 +116,15 @@ make export    # 不抓取，只按现有数据库重建工作台快照
 | | 公共展示站（维护者） | 用户自部署（开源使用者） |
 | --- | --- | --- |
 | 运行位置 | GitHub Actions + Pages | 用户自己的机器 / 服务器 |
-| 数据来源 | dev 公开快照与独立采集 | 用户自己的 `data/discovery.db` |
+| 数据来源 | 只读公开快照 | 用户自己的 `data/discovery.db` |
 | 密钥位置 | 仓库 Settings → Actions Secrets/Variables | 用户自己的 `.env`（已在 `.gitignore`） |
 | 同步方式 | 每日同步、推送触发构建、手动发布 | `worker --loop` + `DAILY_CRON` |
 
-### 公共展示站（维护者视角）
+### 公共展示站
 
-维护者使用 [pages-dev-snapshot.yml](../.github/workflows/pages-dev-snapshot.yml) 每天在北京时间 11:17 同步 dev 公开页面、看板和频道归档。定时任务最多等待两小时，确认当天的日报已进入公开快照。手动运行可立即同步当前版本。运行机器需在线并能访问 dev。
+[Pages 工作流](../.github/workflows/pages.yml) 用专用阅读界面展示公开快照。每次发布前校验文章、详情、频道与日报引用，并扫描静态文件。失败时保留上次发布。快照不写回 Git 仓库。
 
-发布前会核对文章总数、频道条目和日报引用。首屏包含各频道最新几篇文章，其余内容按平台分批加载。同步失败时保留已发布的页面。
-
-维护者的同步任务在运行机器的 `~/.cache/discovery-one/pages/reader-views-v1.json` 中暂存当前公开文章的有效正文。文章 ID、平台、链接、标题和发布时间都一致时，才会复用已核对的正文。最近 72 小时的文章、热门条目和日报推荐会重新读取。其余归档分批复核，每周覆盖一次。抓取失败时尽量保留上次的正文，标记为受限、付费或需登录的内容会跳过复用。已离开当前公开列表的文章会从缓存移除。
-
-[pages.yml](../.github/workflows/pages.yml) 可独立运行采集管线。
-
-- `push` 到 `main`（`app/`、`web/`、`seeds/`、`sql/` 等路径变化）会自动重跑管线。维护者仓库的自动发布还会对比线上版本，文章总数或任一频道条目数缩水、日报日期倒退或核对失败时，保留线上归档。
-- 每天 00:17 UTC（08:17 北京时间）定时重跑一次。
-- 手动触发 `pages.yml` 会直接发布独立采集结果，适合首次部署或使用自己的信源。
-
-> 本仓库的 `build` 任务运行在维护者的 self-hosted runner 上（标签
-> `self-hosted, macOS, ARM64, discovery-one`），因为模型与部分信源只在维护者内网可达。
-> 你不是维护者时，把 `pages.yml` 的 `runs-on` 改回 `ubuntu-latest`，并换用公网模型端点。
-> self-hosted runner 只在定时或推送时启动任务；机器不在线时任务会排队等待。
-> macOS 上还需安装 GNU tar（`brew install gnu-tar`）：`upload-pages-artifact` 在上传
-> 步骤调用 `gtar`，GitHub 托管的 macOS runner 预装了它，自建 runner 默认没有。
-
-密钥只放在 Actions 里，不写进代码、`.env.example` 或页面：
-
-```bash
-gh secret set LLM_API_KEY --repo OWNER/REPO
-gh variable set LLM_BASE_URL --repo OWNER/REPO
-gh variable set LLM_MODEL --repo OWNER/REPO
-gh secret set JINA_API_KEY --repo OWNER/REPO
-gh secret set X_BEARER_TOKEN --repo OWNER/REPO
-gh secret set YOUTUBE_API_KEY --repo OWNER/REPO
-```
-
-没有模型时，标题翻译、AI 摘要和评分榜都为空；没有 X / YouTube token 时，这两类信源记
-`auth` 错误并跳过。新快照只导出推送渠道标识、名称与开关。升级前务必[迁移历史配置和备份](delivery-security.md)，重新生成旧快照。
-fork 的仓库默认不启用定时工作流，需要到 Actions 页手动启用。
-
-每次运行的成本由 `ANALYZE_BUDGET`、`TRANSLATE_BUDGET`、`SCORING_BUDGET` 控制：规则分析
-覆盖全部信号，模型只处理最新的预算内条目（Pages 工作流默认 200 / 60 / 200）。本地常开
-部署可以把它们调大，让历史条目也获得翻译和评分。模型调用按 `LLM_CONCURRENCY`（默认 6）并发执行；采集与正文抓取分别按
-`COLLECT_CONCURRENCY`、`READER_CONCURRENCY`（默认 4）并发，数据库写入仍保持单线程。
+在 Actions Secrets 中配置 `READER_FEED_URL` 与 `READER_FEED_KEY`。仅下载步骤读取这两个值，禁止将它们放入前端环境变量、构建日志或发布目录。发布任务只接受主分支版本。
 
 ### 用户自部署
 

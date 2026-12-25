@@ -19,7 +19,7 @@ import {
 import { CopilotShelf } from "./CopilotShelf";
 import { CopilotResize } from "./CopilotResize";
 import { WorkbenchAccess } from "./WorkbenchAccess";
-import { hostedWorkbench, isGitHubPages, publicWorkbench } from "../lib/hosting";
+import { hostedWorkbench, isGitHubPages } from "../lib/hosting";
 import {
   ask,
   bridgeAnswer,
@@ -97,7 +97,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const drafts = useRef(new Map<HistoryScope, Draft>());
   const [store] = useState(createThreadStore);
   const [health, setHealth] = useState<Health | null>(isGitHubPages() ? {} : null);
-  const [pairing, setPairing] = useState("");
 
   const [offline, setOffline] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -195,7 +194,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     if (hostedWorkbench()) {
       let initialized = false;
       const refresh = () => {
-        void fetch("/workbench/ai/health", { cache: "no-store", redirect: "error" })
+        void fetch("/api/health", { cache: "no-store", redirect: "error" })
           .then((response) => {
             if (response.status === 401 || response.status === 403) return { workbench:true, login_required:true };
             if (!response.ok) throw new Error();
@@ -245,12 +244,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   const items = useMemo(() => {
     if (keyword === undefined || busy || available === null) return [];
-    if (!available || publicWorkbench() || hostedWorkbench()) return localMentions(articles, keyword);
+    if (!available || isGitHubPages() || hostedWorkbench()) return localMentions(articles, keyword);
     return matches?.keyword === keyword ? matches.items : [];
   }, [available, keyword, busy, matches, articles]);
 
   useEffect(() => {
-    if (publicWorkbench() || hostedWorkbench() || !available || keyword === undefined || busy) return;
+    if (isGitHubPages() || hostedWorkbench() || !available || keyword === undefined || busy) return;
     let alive = true;
     const timer = setTimeout(() => {
       void apiGet<{ signals: Item[] }>("/api/signals?compact=true&limit=6&q=" + encodeURIComponent(keyword))
@@ -332,19 +331,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   function persist(next: Thread[]) {
     setThreads(next);
     if (!store.save(scope, next)) setNotice(unsaved);
-  }
-
-  function connectPages(code: string) {
-    if (!publicWorkbench() || busy) return;
-    setPairing(code);
-    setFiles([]);
-    setHealth(code ? { workbench: true, harness_enabled: true, llm_enabled: true } : {});
-    setThreads(store.load(code ? "workspace" : "local"));
-    setId("");
-    setNotice("");
-    setFilter("");
-    setChoice(undefined);
-    setDrawerView(undefined);
   }
 
   function switchTo(next: Responder) {
@@ -535,7 +521,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             prompt, turns, articles, model, effort, files: uploads, protocol, progress,
           })
         : available
-        ? await ask(prompt, turns, controller.signal, progress, agent, pairing, uploads, model, effort)
+        ? await ask(prompt, turns, controller.signal, progress, agent, uploads, model, effort)
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
@@ -552,10 +538,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setMentions([]);
     } catch (err) {
       if (bridge && err instanceof Error && /授权|无法连接/.test(err.message)) setVerified("");
-      if (needsToken(err) && publicWorkbench()) {
-        setPairing("");
-        setNotice("连接码已过期，请重新连接 Dev。");
-      } else if (needsToken(err) && hostedWorkbench()) {
+      if (needsToken(err) && hostedWorkbench()) {
         setHealth((old) => ({ ...old, login_required: true }));
         setNotice("请重新登录飞书。");
       } else if (needsToken(err)) {
@@ -952,7 +935,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         </div>
       )}
       {health?.model_unavailable && <small className={s.disclosure}>账号模型暂不可用，仍可连接本机助手</small>}
-      {health && (!bridge || health.login_required) && <WorkbenchAccess health={health} busy={busy} connected={!!pairing} onConnect={connectPages} />}
+      {health && (!bridge || health.login_required) && <WorkbenchAccess health={health} />}
       {available && !health?.login_required && (
         <small className={s.disclosure}>
           {agent ? (

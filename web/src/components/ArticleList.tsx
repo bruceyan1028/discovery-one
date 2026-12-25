@@ -207,10 +207,10 @@ export function ArticleList({
   if (!channelMode || !articles) rows.sort((a, b) => a.age - b.age);
   const emptyText = channelMode
     ? channels.length === 0
-      ? "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"
+      ? import.meta.env.MODE === "pages" ? "暂无频道" : "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"
       : unreadOnly ? "这里已经全部读完了" : win ? "该时间段没有新文章" : "这个频道暂时没有文章"
     : cats.length === 0
-      ? "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
+      ? import.meta.env.MODE === "pages" ? "暂无平台内容" : "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
       : "这里已经全部读完了";
   const winIdx = Math.max(0, WINDOWS.findIndex((w) => w.h === win));
 

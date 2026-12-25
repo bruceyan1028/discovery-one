@@ -229,6 +229,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, [snapshotDate, days]);
   // open the board on the newest day with collected items
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") return;
     let alive = true;
     apiGet<Board | { live: false }>("/api/board")
       .then((d) => {
@@ -252,6 +253,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, []);
   // the selected day's board, straight from the collection database
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") { setApiState("absent"); return; }
     let alive = true;
     setBoard(null);
     setApiState("loading");

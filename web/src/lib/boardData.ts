@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { isGitHubPages } from "./hosting";
 
 const paths = {
-  dashboard: ["/api/boards/dashboard", "dashboard"],
-  industry: ["/api/boards/industry", "industry"],
-  software: ["/api/products", "products"],
-  hardware: ["/api/hardware", "hardware"],
+  dashboard: [import.meta.env.MODE === "pages" ? "" : "/api/boards/dashboard", "dashboard"],
+  industry: [import.meta.env.MODE === "pages" ? "" : "/api/boards/industry", "industry"],
+  software: [import.meta.env.MODE === "pages" ? "" : "/api/products", "products"],
+  hardware: [import.meta.env.MODE === "pages" ? "" : "/api/hardware", "hardware"],
 } as const;
 type Kind = keyof typeof paths;
 type Origin = "collection" | "cached" | "snapshot";
@@ -27,7 +27,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
   const [api, name] = paths[kind];
   const file = `data/boards/${name}.json`;
-  const urls = isGitHubPages() ? [`./${file}`] : [`/data/live-boards/${kind}.json`, api, `./${file}`, `../${file}`];
+  const urls = import.meta.env.MODE === "pages" || isGitHubPages() ? [`./${file}`] : [`/data/live-boards/${kind}.json`, api, `./${file}`, `../${file}`];
   for (const url of urls) {
     signal.throwIfAborted();
     try {

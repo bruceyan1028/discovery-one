@@ -391,7 +391,7 @@ VALUES ('example-rss', 'Example', 'rss', 'https://example.com/feed', 'media', 1,
 ## 10. 小红书：UDA 订阅源批次（生产链路）
 
 小红书匿名主页已跳登录、签名路线会被服务端拒绝，因此与生产一致：不做站内采集，
-账号由 UDA（`https://uda.modelbest.co`）的订阅源通道按天采集，把每轮结果写成
+账号由 UDA（通过 `UDA_API_BASE` 配置 HTTPS 地址）的订阅源通道按天采集，把每轮结果写成
 `records.jsonl` 批次放在 OBS（桶 `crawl-l0`，前缀 `discovery-one/`）。本仓库负责取数、
 入库和回执：
 

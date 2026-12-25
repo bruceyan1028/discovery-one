@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import local_agents as agents
 
-ORIGIN = "https://discovery-one-dev.modelbest.co"
+ORIGIN = os.getenv("DISCOVERY_WORKSPACE_ORIGIN", "http://127.0.0.1:8080").rstrip("/")
 ORIGINS = {ORIGIN}
 PORT = 18743
 

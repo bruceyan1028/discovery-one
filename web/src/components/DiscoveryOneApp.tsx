@@ -5,7 +5,7 @@ import { INSIGHTS_PAGES, type InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
 import { findArticle, refreshViews, registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
-import { isGitHubPages } from "../lib/hosting";
+import { isGitHubPages, readingEdition } from "../lib/hosting";
 import {
   completeFeeds,
   loadSnapshot,
@@ -31,9 +31,9 @@ import s from "./DiscoveryOneApp.module.css";
 // secondary boards load on demand so their code stays off the critical path
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
-const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
-const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
-const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
+const PushBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
+const SettingsBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const SourcesBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
 const demoArticles = [...ARTICLES, ...CHANNEL_ARTICLES];
@@ -71,7 +71,7 @@ export function DiscoveryOneApp() {
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
   useEffect(() => {
-    if (isGitHubPages()) return;
+    if (readingEdition || isGitHubPages()) return;
     let alive = true;
     const tick = async () => {
       try {
@@ -230,7 +230,7 @@ export function DiscoveryOneApp() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: string }>).detail;
-      if (!d?.id) return;
+      if (!d?.id || (readingEdition && !["daily", "ov", "ch", "insights"].includes(d.id))) return;
       setBoard(d.id);
       if (compact && d.id !== "ch") window.dispatchEvent(new Event("discovery-one-collapse"));
       setReading(false);
@@ -292,7 +292,7 @@ export function DiscoveryOneApp() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: CatId }>).detail;
-      if (!d?.id) return;
+      if (!d?.id || !CATS.some((cat) => cat.id === d.id)) return;
       setBoard("ov");
       setReading(false);
       setPlatformId(d.id);
@@ -306,7 +306,7 @@ export function DiscoveryOneApp() {
     <div className={s.app} ref={root} data-ins-page={insightsPage}
       data-board={view === "page" ? "ai" : board}
       data-podcast={podcastOpen || undefined}
-      data-docked={(view === "copilot" && !overlay) || undefined}>
+      data-docked={!readingEdition && (view === "copilot" && !overlay) || undefined}>
       <Backdrop />
       <div className={s.workspace} inert={overlay}>
         <Sidebar
@@ -351,7 +351,7 @@ export function DiscoveryOneApp() {
           <Suspense fallback={null}>
             {board === "daily" ? (
               <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
-            ) : board === "src" ? (
+            ) : !readingEdition && board === "src" ? (
               <SourcesBoard
                 groups={groups}
                 intros={intros}
@@ -359,11 +359,11 @@ export function DiscoveryOneApp() {
                 onToggleGroup={toggleGroup}
                 onSubscribe={subscribe}
               />
-            ) : board === "push" ? (
+            ) : !readingEdition && board === "push" ? (
               <PushBoard snap={data} />
             ) : board === "insights" ? (
               <InsightsBoard page={insightsPage} />
-            ) : board === "settings" ? (
+            ) : !readingEdition && board === "settings" ? (
               <SettingsBoard />
             ) : board === "ov" || board === "ch" ? (
               <>
@@ -414,8 +414,8 @@ export function DiscoveryOneApp() {
           setSel(id);
           setReading(true);
         }} />
-      <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
-        current={current && { signal_id: current.id, title: current.title }} />
+      {import.meta.env.MODE !== "pages" && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
+        current={current && { signal_id: current.id, title: current.title }} />}
     </div>
   );
 }

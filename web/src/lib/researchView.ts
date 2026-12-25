@@ -1,7 +1,8 @@
+import { readingEdition } from "./hosting";
 import { useCallback, useEffect, useState } from "react";
 
 export type ResearchView = "closed" | "copilot" | "page";
-const aiPage = () => location.hash === "#/ai";
+const aiPage = () => !readingEdition && location.hash === "#/ai";
 const small = "(max-width: 960px)";
 
 // A page visit creates one history entry. Docking changes only the surrounding
@@ -36,6 +37,7 @@ export function useResearchView() {
   );
 
   useEffect(() => {
+    if (readingEdition) return;
     const open = () => navigate("page");
     const sync = () => setView(aiPage() ? "page" : history.state?.docked ? "copilot" : "closed");
     const media = matchMedia(small);

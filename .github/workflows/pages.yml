@@ -1,145 +1,63 @@
 name: pages
-
-# Publish the workbench as a static GitHub Pages site.
-#
-# This is the stateless "newspaper" mode: every run collects from scratch,
-# builds one snapshot and deploys it. Rolling history, channel trends and the
-# weekly brief stay shallow here; run the worker on a host if you need those.
-#
-# Forked repositories have scheduled workflows disabled by default — enable the
-# workflow under the Actions tab, and add the collection secrets in Settings.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "app/**"
-      - "web/**"
-      - "seeds/**"
-      - "sql/**"
-      - "pyproject.toml"
-      - ".github/workflows/pages.yml"
-  workflow_dispatch:
+      - web/**
+      - scripts/reading_edition.py
+      - scripts/pages_*.py
+      - scripts/scan_release.sh
+      - .github/workflows/pages.yml
+      - app/board_logos/**
   schedule:
-    # 00:17 UTC = 08:17 Asia/Shanghai
-    - cron: "17 0 * * *"
+    - cron: '17 3,7,11 * * *'
 
 permissions:
   contents: read
-
 concurrency:
-  group: pages-collection
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   build:
-    # runs on the maintainer's Mac so the pipeline can reach the internal LLM
-    # and source endpoints; the Mac must be awake for a run to start
-    if: github.ref == 'refs/heads/main' && github.repository == 'bruceyan1028/discovery-one'
-    runs-on: [self-hosted, macOS, ARM64, discovery-one]
-    env:
-      PYTHON: python3.13
-      DEMO_MODE: "0"
-      TZ: Asia/Shanghai
-      SOURCES_FILE: seeds/sources.full.json
-      CHANNELS_FILE: seeds/channels.full.json
-      DATA_FILE: seeds/data.full.json
-      # delivery is off for a public page; add the keys only where you want push
-      # bound model spend for a stateless daily run: rules cover everything,
-      # the newest signals get title/summary enrichment and translated views
-      ANALYZE_BUDGET: "200"
-      TRANSLATE_BUDGET: "60"
-      SCORING_BUDGET: "200"
-      LLM_CONCURRENCY: "6"
-      COLLECT_CONCURRENCY: "4"
-      READER_CONCURRENCY: "4"
-      PAPERS_MIN_SIGNAL: "65"
-      # Jina is unreachable from this runner; fail these sources fast
-      JINA_TIMEOUT: "8"
-      # a native crash (PDFium, PIL) prints its Python stack instead of dying silently
-      PYTHONFAULTHANDLER: "1"
-      LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
-      LLM_MODEL: ${{ vars.LLM_MODEL }}
-    outputs:
-      publish: ${{ steps.archive.outputs.publish }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Use the runner's local network configuration for GitHub
-        run: |
-          python3 - <<'PY'
-          import os, urllib.parse, urllib.request
-          value = urllib.request.getproxies().get("https", "")
-          proxy = urllib.parse.urlsplit(value)
-          if (proxy.scheme in {"http", "https"} and proxy.hostname in {"localhost", "127.0.0.1", "::1"}
-                  and proxy.port and not proxy.username and not proxy.password):
-              with open(os.environ["GITHUB_ENV"], "a") as env:
-                  print(f"HTTPS_PROXY={proxy.scheme}://{proxy.netloc}", file=env)
-                  print("GIT_CONFIG_COUNT=1", file=env)
-                  print("GIT_CONFIG_KEY_0=http.https://github.com.proxy", file=env)
-                  print(f"GIT_CONFIG_VALUE_0={proxy.scheme}://{proxy.netloc}", file=env)
-          PY
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Toolchain
-        # this runner is the maintainer's Mac; use the Homebrew toolchain
-        # instead of actions/setup-* (their hosted-toolcache paths differ)
-        run: |
-          python3.13 --version
-          node --version
-          npm --version
-      - name: Install
-        run: |
-          python3.13 -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip
-          .venv/bin/pip install -e .
-      - name: Seed sources and channels
-        run: .venv/bin/python -m app.cli seed --no-signals
-      - name: Build workbench
-        run: |
-          cd web
-          npm ci
-          D1_REFRESH_HARDWARE=1 PYTHON="$GITHUB_WORKSPACE/.venv/bin/python" npm run build
-      - name: Assemble site
-        run: |
-          rm -rf site/app
-          mkdir -p site/app
-          cp -R web/dist/. site/app/
-      - name: Run one pipeline cycle
-        env:
-          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-          JINA_API_KEY: ${{ secrets.JINA_API_KEY }}
-          X_BEARER_TOKEN: ${{ secrets.X_BEARER_TOKEN }}
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: .venv/bin/python -m app.cli run
-      - name: Keep the rolling mirror when a fresh collection has less history
-        id: archive
-        run: |
-          publish=true
-          if [[ "$GITHUB_REPOSITORY" == "bruceyan1028/discovery-one" && "$GITHUB_EVENT_NAME" != workflow_dispatch ]]; then
-            publish=$(python3.13 scripts/pages_archive.py site/app/data/discovery-one.json \
-              "https://bruceyan1028.github.io/discovery-one/data/discovery-one.json")
-          fi
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
-          if [[ "$publish" == false ]]; then
-            echo "Keeping the rolling channel archive. The independent collection completed." >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Validate public artifact
-        if: steps.archive.outputs.publish == 'true'
-        run: bash scripts/scan_release.sh site/app
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
-        if: steps.archive.outputs.publish == 'true'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          path: site/app
-
+          node-version: 24
+          package-manager-cache: false
+      - name: Build reading interface
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          node --test tests/*.test.mjs
+          ./node_modules/.bin/tsc -b
+          ./node_modules/.bin/vite build --mode pages
+          rm -rf dist/data
+          mkdir -p dist/assets/board-logos
+          cp ../app/board_logos/{artificialanalysis.ai.png,github.com.svg,huggingface.co.svg} dist/assets/board-logos/
+      - name: Prepare public edition
+        env:
+          READER_FEED_URL: ${{ secrets.READER_FEED_URL }}
+          READER_FEED_KEY: ${{ secrets.READER_FEED_KEY }}
+        run: python3 -m scripts.reading_edition web/dist
+      - name: Check public files
+        run: bash scripts/scan_release.sh web/dist
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: web/dist
   deploy:
+    needs: build
+    runs-on: ubuntu-latest
     permissions:
       pages: write
       id-token: write
-    needs: build
-    if: needs.build.outputs.publish == 'true'
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
