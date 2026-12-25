@@ -12,6 +12,7 @@ type Geo = { w: number; h: number; chips: Anchor[]; sinks: Anchor[] };
 type Props = {
   groups: SourceGroup[];
   today: number;
+  daily?: {hot: unknown[]; top: unknown[]};
   subs: number;
   /** the names of the subscribed channels, shown on the 频道 card */
   channelLabels: string[];
@@ -25,7 +26,7 @@ type Props = {
 const STRANDS = [-7, -5, -3, -1, 1, 3, 5, 7];
 
 /** 平台信号源 as a map: the platforms on the left, strands flowing into the 日报 and 频道 cards on the right */
-export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle, onToggleGroup }: Props) {
+export function SourceFlow({ daily, groups, today, subs, channelLabels, query, onToggle, onToggleGroup }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const chipEls = useRef<(HTMLButtonElement | null)[]>([]);
   const sinkEls = useRef<(HTMLButtonElement | null)[]>([]);
@@ -306,7 +307,7 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
           <span className={s.sinkRows}>
             <span>
               <i>AI 热点</i>
-              <b>{HOT.length}</b>
+              <b>{daily?.hot.length ?? HOT.length}</b>
             </span>
             <span>
               <i>AI 概念股</i>
@@ -314,7 +315,7 @@ export function SourceFlow({ groups, today, subs, channelLabels, query, onToggle
             </span>
             <span>
               <i>AI 评分榜</i>
-              <b>{TOP.length}</b>
+              <b>{daily?.top.length ?? TOP.length}</b>
             </span>
           </span>
           <span className={s.sinkNote}>每日按 AI 评分重新排序</span>

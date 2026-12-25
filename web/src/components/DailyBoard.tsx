@@ -495,7 +495,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
             今日精选
             <span className={s.pickNote}>AI 评分最高的 {picks.length} 条 · 缓慢自动滚动 · 悬停暂停</span>
           </div>
-          <DailyPicks items={picks} onOpen={openPick} />
+          {picks.length || import.meta.env.MODE !== "pages" ? <DailyPicks items={picks} onOpen={openPick} /> : <p className={s.emptyBody}>暂无匹配的精选文章，可调整订阅或在个人设置中查看全站日报。</p>}
         </div>
 
         <div className={s.block}>

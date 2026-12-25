@@ -1183,3 +1183,27 @@
 .segBtn { cursor:pointer; padding:4px 8px; background:var(--figure); border-radius:8px; font-size:12px; color:var(--reader-muted); }
 .stat .statText { max-width:190px; overflow:hidden; text-overflow:ellipsis; }
 .banner[role="status"] { position:sticky; top:0; z-index:3; background:var(--reader); font:13px/1.5 var(--sans); color:var(--reader-soft); }
+
+.personal {
+  display: grid;
+  gap: 16px;
+  max-width: 800px;
+  color: var(--reader-ink);
+  font: 13px/1.6 var(--sans);
+}
+.personal section {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid var(--rule);
+  background: linear-gradient(var(--col-top),var(--col-bottom));
+}
+.personal h3, .personal p { margin: 0; }
+.personal p { color: var(--reader-muted); }
+.personal summary { cursor: pointer; }
+.personal ol { max-height: 240px; overflow: auto; }
+.personal footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.personal button { background: var(--sel-bg); color: var(--reader-ink); font-size: 12px; height: 32px; }
+.personal button:disabled { opacity: .5; cursor: default; }
+.personal .fLabel { font-size: 12px; }

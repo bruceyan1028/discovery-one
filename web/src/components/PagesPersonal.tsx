@@ -1,21 +1,159 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Article } from "../articles";
 import { configure, model, deliver, setWebhook, webhook } from "../lib/pages";
 import { getMode, setMode, type Mode } from "../lib/theme";
 import s from "./SettingsBoard.module.css";
 
-type Props = { articles?: Article[] };
-type PushConfig = { endpoint: string; token: string; enabled: boolean; title: string };
-const pushKey = "d1:pages:push";
-const prefsKey = "d1:pages:preferences";
-function read<T>(key:string, fallback:T):T { try { return JSON.parse(localStorage.getItem(key) || "") ?? fallback; } catch { return fallback; } }
-function write(key:string, value:unknown) { localStorage.setItem(key, JSON.stringify(value)); }
-export function PagesPersonal({ articles }: Props) {
-  const push = !!articles; const [tab,setTab] = useState(push ? "push" : "settings"); const [notice,setNotice] = useState(""); const [busy,setBusy] = useState(false); const rows=articles??[]; const text=rows.map(a=>`${a.title}\n${a.url}`).join("\n\n");
-  const [cfg,setCfg]=useState<PushConfig>(()=>read(pushKey,{endpoint:webhook,token:"",enabled:false,title:"Discovery One 订阅日报"})); const [base,setBase]=useState(model?.base??""); const [name,setName]=useState(model?.name??""); const [key,setKey]=useState(""); const pref=read(prefsKey,{language:"zh-CN",digest:true,notify:false}); const [language,setLanguage]=useState(pref.language); const [digest,setDigest]=useState(pref.digest); const [notify,setNotify]=useState(pref.notify); const [logs,setLogs]=useState<string[]>(()=>read("d1:pages:push-log",[]));
-  const run=async(fn:()=>string|Promise<string>)=>{setBusy(true);try{setNotice(await fn())}catch(e){setNotice(e instanceof Error?e.message:"操作失败")}finally{setBusy(false)}}; const field=(label:string,value:string,set:(v:string)=>void,secret=false)=><label className={s.f}><span className={s.fLabel}>{label}</span><input className={s.input} type={secret?"password":"text"} value={value} onChange={e=>set(e.target.value)}/></label>; const addLog=(line:string)=>{const next=[`${new Date().toLocaleString()} · ${line}`,...logs].slice(0,20);setLogs(next);write("d1:pages:push-log",next)};
-  const saveCfg=()=>{const endpoint=cfg.endpoint.trim();if(endpoint)setWebhook(endpoint);else setWebhook("");write(pushKey,{...cfg,endpoint});return "推送配置已保存"}; const send=async()=>{if(!text)return "当前没有可推送文章";if(!cfg.endpoint.trim())return "请先填写 Webhook 地址";const response=await deliver(cfg.endpoint.trim(),{title:cfg.title,generated_at:new Date().toISOString(),articles:rows.map(a=>({id:a.id,title:a.title,url:a.url,summary:a.summary}))},AbortSignal.timeout(15000),cfg.token.trim()||undefined);addLog(`Webhook HTTP ${response.status}`);return "接收端已响应，请在目标渠道确认送达"}; const saveModel=()=>{configure({base:base.trim(),name:name.trim(),key:key.trim()});setKey("");return "模型已启用，AI 对话和订阅推荐会使用它"}; const clearModel=()=>{configure();setBase("");setName("");setKey("");return "已切回本地检索"}; const savePrefs=()=>{write(prefsKey,{language,digest,notify});return "偏好设置已保存"}; useEffect(()=>{if(push)setTab("push")},[push]);
-  return <main className={s.board}><header className={s.head}><div className={s.headLeft}><span className={s.headTitle}>Discovery One</span><h1 className={s.h1}>{push?"推送":"个人设置"}</h1></div></header><div className={s.scroll}><nav style={{display:"flex",gap:8,marginBottom:18}} aria-label="个人设置分区">{(push?["push","settings"]:["settings","push"]).map(t=><button key={t} type="button" className={s.defaultBtn} aria-current={tab===t?"page":undefined} onClick={()=>setTab(t)}>{t==="push"?"推送中心":"个人设置"}</button>)}</nav>{notice&&<div className={s.banner} role="status">{notice}</div>}
-  {tab==="push"?<section className={s.section} style={{maxWidth:820}}><h3>订阅日报推送</h3><p className={s.baseHint}>GitHub Pages 没有后台定时任务。这里支持浏览器手动发送、Webhook Bearer 鉴权、发送记录和浏览器通知。邮件、飞书、钉钉等渠道请填写你自己的 HTTPS 网关地址。</p>{field("Webhook HTTPS 地址",cfg.endpoint,v=>setCfg({...cfg,endpoint:v}))}{field("Bearer Token（仅本次会话）",cfg.token,v=>setCfg({...cfg,token:v}),true)}{field("日报标题",cfg.title,v=>setCfg({...cfg,title:v}))}<label className={s.f}><span className={s.fLabel}>启用浏览器提醒</span><input type="checkbox" checked={cfg.enabled} onChange={e=>setCfg({...cfg,enabled:e.target.checked})}/></label><div className={s.cFoot}><button className={s.defaultBtn} disabled={busy} onClick={()=>void run(saveCfg)}>保存配置</button><button className={s.defaultBtn} disabled={busy||!text} onClick={()=>void run(send)}>立即推送（{rows.length} 条）</button><button className={s.defaultBtn} onClick={()=>{setCfg({endpoint:"",token:"",enabled:false,title:"Discovery One 订阅日报"});setWebhook("");write(pushKey,{});setNotice("已清除推送配置")}}>清除</button></div><h3>推送记录</h3>{logs.length?<ul>{logs.map((x,i)=><li key={i}>{x}</li>)}</ul>:<p className={s.baseHint}>尚无发送记录</p>}<h3>浏览器通知</h3><button className={s.defaultBtn} disabled={!text||busy} onClick={()=>void run(async()=>{if(!(typeof Notification!=="undefined")||await Notification.requestPermission()!=="granted")return "浏览器未允许通知";new Notification(cfg.title,{body:rows.slice(0,5).map(a=>a.title).join("\n")});return "已显示浏览器通知"})}>显示本次日报</button></section>
-  :<section className={s.section} style={{maxWidth:820}}><h3>外观与偏好</h3><select className={s.select} value={getMode()} aria-label="主题" onChange={e=>setMode(e.target.value as Mode)}><option value="system">自动</option><option value="light">浅色</option><option value="dark">深色</option></select><label className={s.f}><span className={s.fLabel}>界面语言</span><select className={s.select} value={language} onChange={e=>setLanguage(e.target.value)}><option value="zh-CN">简体中文</option><option value="en-US">English</option></select></label><label className={s.f}><span className={s.fLabel}>日报纳入我的订阅</span><input type="checkbox" checked={digest} onChange={e=>setDigest(e.target.checked)}/></label><label className={s.f}><span className={s.fLabel}>允许浏览器通知</span><input type="checkbox" checked={notify} onChange={e=>setNotify(e.target.checked)}/></label><button className={s.defaultBtn} onClick={()=>void run(savePrefs)}>保存偏好</button><h3>个人模型</h3><p className={s.baseHint}>模型密钥仅保存在当前页面内存，不写入 localStorage。模型会参与 AI 对话、订阅推荐和摘要请求。</p><div className={s.fields}>{field("HTTPS 基础地址（含 /v1）",base,v=>{setBase(v);setKey("")})}{field("模型 ID",name,setName)}{field("API Key",key,setKey,true)}</div><div className={s.cFoot}><button className={s.defaultBtn} disabled={busy||!base||!name||!key} onClick={()=>void run(saveModel)}>启用模型</button><button className={s.defaultBtn} onClick={()=>void run(clearModel)}>清除模型</button></div><p>{model?`当前模型 · ${model.name}`:"当前使用本地检索"}</p></section>}</div></main>;
+type Props = { articles?: Article[]; loading?: boolean; personal?: boolean; changePersonal?:(value:boolean)=>void };
+const providers = [
+  ["自定义", ""],
+  ["OpenAI", "https://api.openai.com/v1"],
+  ["DeepSeek", "https://api.deepseek.com/v1"],
+  ["Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"],
+];
+let bearer = "";
+let enabled = false;
+const logKey = "d1:pages:push-log";
+function history():string[] {
+  try {
+    const rows = JSON.parse(localStorage.getItem(logKey) || "[]");
+    if(Array.isArray(rows)) return rows.filter(x=>typeof x==="string").slice(0,20);
+  } catch { /* storage unavailable */ }
+  return [];
+}
+
+export function PagesPersonal({articles, loading, personal, changePersonal}:Props) {
+  const [base,setBase] = useState(model?.base ?? "");
+  const [name,setName] = useState(model?.name ?? "");
+  const [key,setKey] = useState("");
+  const [hook,setHook] = useState(webhook);
+  const [token,setToken] = useState(bearer);
+  const [active,setActive] = useState(enabled);
+  const [title,setTitle] = useState(()=>{
+    try {return localStorage.getItem("d1:pages:title") || "Discovery One 订阅日报";} catch {return "Discovery One 订阅日报";}
+  });
+  const [logs,setLogs] = useState(history);
+  const [notice,setNotice] = useState("");
+  const [busy,setBusy] = useState(false);
+  const rows = articles ?? [];
+  const text = rows.map(a=>[a.title,a.url].filter(Boolean).join("\n")).join("\n\n");
+  const changed = hook!==webhook || token!==bearer;
+  async function run(action: () => string | Promise<string>) {
+    setBusy(true);
+    try { setNotice(await action()); }
+    catch(e) { setNotice(e instanceof Error ? e.message : "操作失败"); }
+    finally { setBusy(false); }
+  }
+  function record(message:string) {
+    const next = [new Date().toLocaleString()+" · "+message,...logs].slice(0,20);
+    setLogs(next);
+    try { localStorage.setItem(logKey, JSON.stringify(next)); } catch { /* session only */ }
+  }
+  async function send(test:boolean) {
+    const label = test?"测试":"日报";
+    if(!confirm("确认发送"+label+"至 "+new URL(webhook).origin+"？")) return "已取消";
+    try {
+      const response = await deliver(webhook,test ? {text:"Discovery One 推送测试",test:true} : {
+        title, text, generated_at:new Date().toISOString(),
+        articles:rows.map(({id,title,url,summary,source})=>({id,title,url,summary,source})),
+      },AbortSignal.timeout(20000),bearer);
+      const result = await response.json().catch(()=>null);
+      if(result?.ok===false || Number(result?.code ?? result?.errcode ?? 0)!==0) throw Error("接收端报告失败");
+      record(label+" · HTTP "+response.status);
+      return "接收端已响应，请在目标渠道确认送达";
+    } catch(e) {record(label+" · 失败或未确认");throw e;}
+  }
+  const button = (label:string, action:()=>string | Promise<string>, disabled=false) =>
+    <button type="button" className={s.defaultBtn} disabled={busy || disabled} onClick={()=>void run(action)}>{label}</button>;
+  const field = (label:string,value:string,set:(next:string)=>void,secret=false) =>
+    <label className={s.f}><span className={s.fLabel}>{label}</span>
+      <input className={s.input} autoComplete="off" type={secret?"password":"text"} value={value}
+        onChange={e=>set(e.target.value)} /></label>;
+  const editBase = (value:string)=>{setBase(value);setKey("");};
+  return <main className={s.board}>
+    <header className={s.head}><div className={s.headLeft}>
+      <span className={s.headTitle}>{articles?"Delivery":"Personal settings"}</span>
+      <h1 className={s.h1}>{articles?"推送":"个人设置"}</h1>
+    </div></header>
+    <div className={s.scroll}>
+      {notice && <div className={s.banner} role="status">{notice}</div>}
+      <div className={s.personal}>
+      {articles ? <>
+        <section>
+          <h3>订阅日报 · 最近 24 小时</h3>
+          <details><summary>{loading?"正在读取信源…":"预览全部 "+rows.length+" 条"}</summary>
+            <ol>{rows.map(a=><li key={a.id}>{a.title}</li>)}</ol>
+          </details>
+          {!loading && !rows.length && <p>当前没有匹配的文章，请检查频道和信源订阅。</p>}
+          <footer>
+            {button("复制摘要",async()=>{await navigator.clipboard.writeText(text);return "已复制";},!text || loading)}
+            {button("浏览器通知",async()=>{
+              if (!("Notification" in window) || await Notification.requestPermission() !== "granted") return "当前浏览器未允许通知";
+              new Notification(title,{body:rows.length+" 条更新 · "+rows[0].title});
+              record("已请求浏览器通知");
+              return "已请求浏览器显示通知";
+            },!text || loading)}
+          </footer>
+        </section>
+        <section>
+          <h3>通用 Webhook · {active?"已启用":"已关闭"}</h3>
+          <p>地址和令牌仅在当前页面内存中保留。接收端需支持跨域 POST，日报包含标题、摘要和链接。定时任务与 SMTP 需自托管服务。</p>
+          {field("日报标题",title,setTitle)}
+          {field("HTTPS Endpoint",hook,v=>{setHook(v);setToken("");},true)}
+          {field("Bearer Token（可选）",token,setToken,true)}
+          <footer>
+            {button("保存并启用",()=>{
+              setWebhook(hook.trim());setHook(webhook);
+              bearer=token.trim();setToken(bearer);enabled=true;setActive(true);
+              try {localStorage.setItem("d1:pages:title",title);} catch {return "已启用，标题仅本页有效";}
+              return "本页已启用 "+new URL(webhook).origin;
+            },!hook.trim()||!title.trim())}
+            {button("关闭",()=>{enabled=false;setActive(false);return "渠道已关闭";},!active)}
+            {button("清除",()=>{
+              setHook("");setToken("");setWebhook("");bearer="";enabled=false;setActive(false);
+              setTitle("Discovery One 订阅日报");localStorage.removeItem("d1:pages:title");return "配置已清除";
+            })}
+            {button("发送测试",()=>send(true),!active||changed)}
+            {button("立即推送",()=>send(false),!active||changed||!text||loading)}
+          </footer>
+        </section>
+        <section><h3>推送记录</h3>
+          {logs.length?<>{logs.map((line,i)=><p key={i}>{line}</p>)}
+          {button("清空记录",()=>{localStorage.removeItem(logKey);setLogs([]);return "记录已清空";})}</>:<p>尚无发送记录</p>}
+        </section>
+      </> : <>
+        <section><h3>偏好设置</h3>
+          <label>主题 <select className={s.select} defaultValue={getMode()} onChange={e=>setMode(e.target.value as Mode)}>
+            <option value="system">自动</option><option value="light">浅色</option><option value="dark">深色</option>
+          </select></label>
+          <label><input type="checkbox" checked={personal} onChange={e=>{
+            const next=e.target.checked;
+            void run(()=>{localStorage.setItem("d1:pages:personal",next?"on":"off");changePersonal?.(next);return "日报偏好已保存";});
+          }}/> 日报精选和评分榜只显示订阅内容</label>
+        </section>
+        <section><h3>模型与链路</h3>
+          <p>使用 OpenAI 兼容协议。仅本页有效，请使用可信、支持跨域的接口。对话会发送问题、最近六轮对话、引用和相关摘要。自动订阅会发送兴趣与目录。</p>
+          <label>服务商 <select className={s.select} value={providers.find(p=>p[1]===base)?.[1] ?? ""} onChange={e=>editBase(e.target.value)}>
+            {providers.map(([label,url])=><option key={label} value={url}>{label}</option>)}
+          </select></label>
+          {field("HTTPS 基础地址（含 /v1 等路径）",base,editBase)}
+          {field("模型 ID",name,setName)}
+          {field("API Key",key,setKey,true)}
+          <footer>
+            {button("启用模型",()=>{configure({base:base.trim(),name:name.trim(),key:key.trim()});setKey("");return "模型已启用";},!key.trim()||!name.trim()||!base.trim())}
+            {button("测试当前模型",async()=>{
+              if(!model) throw Error("请先启用模型");
+              const response=await deliver(model.base.replace(/\/+$/,"")+"/chat/completions",
+                {model:model.name,messages:[{role:"user",content:"Reply OK"}]},AbortSignal.timeout(30000),model.key);
+              if(!(await response.json()).choices?.[0]?.message?.content) throw Error("模型回复无效");
+              return "模型测试通过";
+            },!model)}
+            {button("清除模型",()=>{configure();editBase("");setName("");return "已切回本地检索";})}
+          </footer>
+          <p>{model ? "当前模型 · "+model.name+" · "+new URL(model.base).origin : "当前使用本地检索"}</p>
+        </section>
+      </>}
+      </div>
+    </div>
+  </main>;
 }

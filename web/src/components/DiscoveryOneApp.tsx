@@ -194,10 +194,20 @@ export function DiscoveryOneApp() {
     return current && !articles.some(a => a.id === current.id) ? [current, ...articles] : articles;
   }, [current, arts]);
   const subChannels = useMemo(() => chans.filter(c => intros.some(i => i.id === c.id && i.on)), [chans, intros]);
+  const [personal, setPersonal] = useState(() => {
+    try { return localStorage.getItem("d1:pages:personal") !== "off"; } catch { return true; }
+  });
   const digest = useMemo(() => {
     const ids = new Set(subChannels.flatMap(c => c.items));
-    return (arts ?? []).filter(a => ids.has(a.id)).sort((a,b)=>a.age-b.age).slice(0,5);
-  }, [arts, subChannels]);
+    const allChannels = subChannels.length === chans.length && chans.length > 0;
+    return (arts ?? []).filter(a => allChannels || ids.has(a.id)).sort((a,b)=>a.age-b.age);
+  }, [arts, subChannels, chans]);
+  const daily = useMemo(() => {
+    if (!data || !pages || !personal || data.partial) return data?.daily;
+    const ids = new Set(digest.map(a=>a.id));
+    const top = data.daily.top.filter(t=>ids.has(t.id));
+    return {...data.daily, top, hot:data.daily.hot.filter(t=>ids.has(t.id))};
+  }, [data, digest, personal]);
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
   const platEff = CATS.some((c) => c.id === platformId) ? platformId : DEFAULT_PLATFORM;
 
@@ -342,10 +352,12 @@ export function DiscoveryOneApp() {
                 正在同步工作台内容… <button onClick={() => location.reload()}>重新加载</button>
               </main>
             ) : board === "daily" ? (
-              <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
+              <DailyBoard onRead={setDailyId} daily={daily ?? null} stocks={data?.stocks} />
             ) : board === "src" ? (
               <SourcesBoard
                 groups={groups}
+                daily={daily}
+                loading={pages && data.partial}
                 intros={intros}
                 onToggle={toggleSource}
                 onToggleGroup={toggleGroup}
@@ -360,9 +372,9 @@ export function DiscoveryOneApp() {
                 ])}
               />
             ) : pages && board === "push" ? (
-              <Personal key="push" articles={digest} />
+              <Personal key="push" articles={digest.filter(a=>a.age < 24)} loading={data.partial} />
             ) : pages && board === "settings" ? (
-              <Personal key="settings" />
+              <Personal key="settings" personal={personal} changePersonal={setPersonal} />
             ) : board === "push" ? (
               <PushBoard snap={data} focusMcp={mcpRequested && view === "closed"} onMcpFocus={() => setMcpRequested(false)} />
             ) : board === "insights" ? (

@@ -40,3 +40,15 @@ test("personal model uses the selected HTTPS endpoint and webhook never inherits
   assert.equal(requests[1][1].redirect,"error");
   assert.equal(requests[1][1].credentials,"omit");
 });
+
+test("subscription model cannot add unknown IDs or silently clear the selection", async t => {
+  globalThis.window = new EventTarget();
+  t.after(()=>{pages.configure(); delete globalThis.window;});
+  pages.configure({base:"https://model.example.org/v1",name:"example",key:"fixture"});
+  let plan = {channels:["news","unknown"],sources:["a","a","unknown"]};
+  t.mock.method(globalThis,"fetch",async ()=>Response.json({choices:[{message:{content:JSON.stringify(plan)}}]}));
+  const suggest = ()=>pages.recommend("news",[{id:"news",label:"News"}],[{id:"a",name:"A"}]);
+  assert.deepEqual(await suggest(),{channels:["news"],sources:["a"]});
+  plan = {channels:[],sources:[]};
+  await assert.rejects(suggest(),/有效频道/);
+});

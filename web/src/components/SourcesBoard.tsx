@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { model, recommend } from "../lib/pages";
+import type { Snapshot } from "../data/snapshot";
 import { apiPost } from "../lib/api";
 import { CATS, type CatId } from "../articles";
 import { matchSource, matchText, type ChannelIntro, type SourceGroup } from "../sources";
@@ -14,6 +16,8 @@ export type Selection = { channels: string[]; sources: string[] };
 type Props = {
   onApply: (plan: Selection) => void;
   saving: boolean;
+  daily?: Snapshot["daily"];
+  loading?: boolean;
   groups: SourceGroup[];
   intros: ChannelIntro[];
   onToggle: (cat: CatId, id: string) => void;
@@ -22,7 +26,7 @@ type Props = {
 };
 
 /** 订阅: the channels you can follow at the top, then each platform's feeds. The app owns what is on. */
-export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscribe, onApply, saving }: Props) {
+export function SourcesBoard({ daily, loading, groups, intros, onToggle, onToggleGroup, onSubscribe, onApply, saving }: Props) {
   const [interests, setInterests] = useState("");
   const [plan, setPlan] = useState<Selection>();
   const [busy, setBusy] = useState(false);
@@ -33,6 +37,10 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
     setPlan(undefined);
     try {
       if (import.meta.env.MODE === "pages") {
+        if (interests.trim() && model) {
+          setPlan(await recommend(interests, intros, all));
+          return;
+        }
         const terms = interests.trim().toLowerCase().split(/[，、,\s]+/).filter(Boolean);
         const channels = intros.filter(c=>!terms.length || terms.some(t=>matchText(c.label+" "+(c.blurb||""),t)));
         const sources = all.filter(x=>!terms.length || terms.some(t=>matchSource(x,t)));
@@ -56,14 +64,14 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
   const q = query.trim().toLowerCase();
   const visibleGroups = q ? groups.map(g => ({...g, items: g.items.filter(x => matchSource(x, q) || matchText(CATS.find(c=>c.id===g.cat)?.label || "", q))})) : groups;
   const channelLabels = intros.filter((c) => c.on).map((c) => c.label);
-  const hitCount = q
-    ? groups.reduce((n, g) => {
-        const sources = g.items.filter((x) => matchSource(x, q)).length;
-        const label = CATS.find((c) => c.id === g.cat);
-        const byLabel = label && matchText(label.label, q) ? 1 : 0;
-        return n + Math.max(sources, byLabel);
-      }, 0)
-    : 0;
+  const matches = new Set(visibleGroups.flatMap(g=>g.items.map(x=>x.id)));
+  const hitCount = matches.size;
+  const selected = intros.filter(c=>c.on).map(c=>c.id);
+  function bulk(on: boolean, cat?: CatId) {
+    const target = cat ? new Set(visibleGroups.find(g=>g.cat===cat)?.items.map(x=>x.id)) : matches;
+    onApply({channels:selected, sources:all.filter(x=>target.has(x.id)?on:x.on).map(x=>x.id)});
+  }
+  const pages = import.meta.env.MODE === "pages";
 
   return (
     <div className={s.board}>
@@ -96,7 +104,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
       <div className={s.scroll}>
         <div className={s.auto}>
           <strong>自动配置订阅</strong>
-          <p>{import.meta.env.MODE === "pages" ? "按频道和信源名称匹配，未匹配的类别保持原选择。留空可全选。订阅保存在当前浏览器。" : "输入关注方向，由账号模型搭配频道和信源。留空使用系统推荐，无需调用模型。"}</p>
+          <p>{import.meta.env.MODE === "pages" ? "留空可恢复全部订阅。填写方向后，已启用的个人模型会收到方向、频道和信源名称，未启用时按名称本地匹配。" : "输入关注方向，由账号模型搭配频道和信源。留空使用系统推荐，无需调用模型。"}</p>
           <div>
             <input
               aria-label="关注方向"
@@ -109,7 +117,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
                 setPlan(undefined);
               }}
             />
-            <button type="button" className={s.subBtn} onClick={() => void suggest()} disabled={busy || saving}>
+            <button type="button" className={s.subBtn} onClick={() => void suggest()} disabled={loading || busy || saving}>
               {busy ? "生成中…" : interests.trim() ? "生成方案" : "预览推荐"}
             </button>
           </div>
@@ -157,6 +165,9 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
             <i />
             频道
             <span className={s.hint}>订阅后在频道列表中显示</span>
+            {pages && <button className={s.subBtn} disabled={loading || saving} onClick={()=>onApply({
+              channels:subs===intros.length?[]:intros.map(c=>c.id), sources:all.filter(x=>x.on).map(x=>x.id)
+            })}>{subs===intros.length?"取消全部频道":"订阅全部频道"}</button>}
           </div>
           <div className={s.chRow}>
             {intros.map((c) => (
@@ -233,17 +244,18 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
             <span className={s.hint}>
               {q ? `命中 ${hitCount} 个信号源` : `已收录 ${today} 条 · 点开平台接入具体来源`}
             </span>
-            <button type="button" className={s.clear} onClick={() => groups.forEach(g => { if (g.items.some(x => !x.on)) onToggleGroup(g.cat); })}>全选</button>
-            <button type="button" className={s.clear} onClick={() => groups.forEach(g => { if (g.items.some(x => x.on)) onToggleGroup(g.cat); })}>清空</button>
+            {pages && [true,false].map(on=><button key={String(on)} className={s.subBtn}
+              disabled={loading || saving || !hitCount} onClick={()=>bulk(on)}>{on?"全选":"清空"}{q?"匹配项":""}</button>)}
           </div>
           <SourceFlow
-            groups={visibleGroups}
+            groups={pages ? visibleGroups : groups}
+            daily={daily}
             today={today}
             subs={subs}
             channelLabels={channelLabels}
             query={query}
             onToggle={onToggle}
-            onToggleGroup={onToggleGroup}
+            onToggleGroup={pages ? cat=>bulk(!visibleGroups.find(g=>g.cat===cat)?.items.every(i=>i.on),cat) : onToggleGroup}
           />
         </section>
       </div>
