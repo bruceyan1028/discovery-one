@@ -20,8 +20,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  edition:
+    if: github.ref == 'refs/heads/main' && github.repository == 'bruceyan1028/discovery-one'
+    runs-on: [self-hosted, macOS, ARM64, discovery-one]
+    timeout-minutes: 10
+    steps:
+      - name: Use the runner's local network configuration for GitHub
+        run: |
+          python3 - <<'PY'
+          import os, urllib.parse, urllib.request
+          value = urllib.request.getproxies().get("https", "")
+          proxy = urllib.parse.urlsplit(value)
+          if (proxy.scheme in {"http", "https"} and proxy.hostname in {"localhost", "127.0.0.1", "::1"}
+                  and proxy.port and not proxy.username and not proxy.password):
+              with open(os.environ["GITHUB_ENV"], "a") as env:
+                  print(f"https_proxy={proxy.scheme}://{proxy.netloc}", file=env)
+                  print(f"HTTPS_PROXY={proxy.scheme}://{proxy.netloc}", file=env)
+                  print("GIT_CONFIG_COUNT=1", file=env)
+                  print("GIT_CONFIG_KEY_0=http.https://github.com.proxy", file=env)
+                  print(f"GIT_CONFIG_VALUE_0={proxy.scheme}://{proxy.netloc}", file=env)
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Prepare an empty staging directory
+        run: |
+          mkdir reading
+          touch reading/index.html
+      - name: Prepare public edition
+        env:
+          READER_FEED_URL: ${{ secrets.READER_FEED_URL }}
+          READER_FEED_KEY: ${{ secrets.READER_FEED_KEY }}
+        run: python3.13 -m scripts.reading_edition reading
+      - name: Scan reading files
+        run: bash scripts/scan_release.sh reading
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: reading-files
+          path: |
+            reading/data
+            reading/app
+          retention-days: 1
+          if-no-files-found: error
   build:
-    if: github.ref == 'refs/heads/main'
+    needs: edition
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -42,11 +85,12 @@ jobs:
           rm -rf dist/data
           mkdir -p dist/assets/board-logos
           cp ../app/board_logos/{artificialanalysis.ai.png,github.com.svg,huggingface.co.svg} dist/assets/board-logos/
-      - name: Prepare public edition
-        env:
-          READER_FEED_URL: ${{ secrets.READER_FEED_URL }}
-          READER_FEED_KEY: ${{ secrets.READER_FEED_KEY }}
-        run: python3 -m scripts.reading_edition web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: reading-files
+          path: web/dist
+      - name: Verify the assembled edition
+        run: python3 -m scripts.reading_edition --validate web/dist
       - name: Check public files
         run: bash scripts/scan_release.sh web/dist
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5

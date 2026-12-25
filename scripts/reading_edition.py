@@ -120,19 +120,27 @@ def publish(blob, target, host, key):
         save(data / "boards" / (name + ".json"), board)
     (target / "app").mkdir()
     (target / "app/index.html").write_text('<!doctype html><meta http-equiv="refresh" content="0; url=../">')
+    validate(target, host, key)
+
+
+def validate(target, host=None, key=None):
     protect(target)
     for file in target.rglob("*"):
         if file.suffix in {".json", ".js", ".css", ".html", ".svg", ".txt"}:
             text = file.read_text(encoding="utf-8")
             if file.suffix == ".js" and re.search(r'#/ai|/api/(?!qt/)|discovery-one-ai|discovery-one.adminToken|/data/live-boards|推送 & 接口|AI 对话', text):
                 raise ValueError("unexpected client integration")
-            inspect(text, host, key)
+            if host and key:
+                inspect(text, host, key)
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--validate":
+        validate(Path(sys.argv[2]))
+        sys.exit(0)
     try:
         url = os.environ["READER_FEED_URL"].strip()
         key = os.environ["READER_FEED_KEY"].strip()
         publish(fetch(url, key), Path(sys.argv[1]), urlsplit(url).hostname, key)
-    except Exception:
-        sys.exit("Could not verify the reading edition. The previous publication was retained.")
+    except Exception as exc:
+        sys.exit(f"Reading edition unavailable ({type(exc).__name__}). Previous publication retained.")
