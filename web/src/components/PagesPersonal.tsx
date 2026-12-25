@@ -1,84 +1,21 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Article } from "../articles";
 import { configure, model, deliver, setWebhook, webhook } from "../lib/pages";
 import { getMode, setMode, type Mode } from "../lib/theme";
 import s from "./SettingsBoard.module.css";
 
-export function PagesPersonal({ articles }: { articles?: Article[] }) {
-  const [base,setBase] = useState(model?.base ?? "");
-  const [name,setName] = useState(model?.name ?? "");
-  const [key,setKey] = useState("");
-  const [hook,setHook] = useState(webhook);
-  const [notice,setNotice] = useState("");
-  const [busy,setBusy] = useState(false);
-  const rows = articles ?? [];
-  const text = rows.map(a => a.title + "\n" + a.url).join("\n\n");
-  async function run(action: () => string | Promise<string>) {
-    setBusy(true);
-    try { setNotice(await action()); }
-    catch(e) { setNotice(e instanceof Error ? e.message : "操作失败"); }
-    finally { setBusy(false); }
-  }
-  const button = (label:string, action:()=>string | Promise<string>, disabled=false) =>
-    <button type="button" className={s.defaultBtn} disabled={busy || disabled} onClick={()=>void run(action)}>{label}</button>;
-  const field = (label:string,value:string,set:(next:string)=>void,secret=false) =>
-    <label className={s.f}><span className={s.fLabel}>{label}</span>
-      <input className={s.input} autoComplete="off" type={secret?"password":"text"} value={value}
-        onChange={e=>set(e.target.value)} /></label>;
-  return <main className={s.board}>
-    <header className={s.head}><div className={s.headLeft}>
-      <span className={s.headTitle}>{articles?"Delivery":"Personal settings"}</span>
-      <h1 className={s.h1}>{articles?"推送":"个人设置"}</h1>
-    </div></header>
-    <div className={s.scroll}>
-      {notice && <div className={s.banner} role="status">{notice}</div>}
-      <section className={s.section} style={{maxWidth:760,color:"var(--reader-ink)",lineHeight:1.65}}>
-        {articles ? <>
-          <h3>订阅摘要 · {rows.length} 条</h3>
-          {!rows.length && <p>当前没有匹配的文章，请检查频道和信源订阅。</p>}
-          <ol>{rows.map(a=><li key={a.id}>{a.title}</li>)}</ol>
-          <p className={s.baseHint}>手动发送以上标题和原文链接。定时推送、邮件和无需跨域支持的机器人需使用自托管服务。</p>
-          <div className={s.cFoot}>
-            {button("复制摘要",async()=>{await navigator.clipboard.writeText(text);return "已复制";},!text)}
-            {button("浏览器通知",async()=>{
-              if (!("Notification" in window) || await Notification.requestPermission() !== "granted") return "当前浏览器未允许通知";
-              new Notification("Discovery One",{body:rows.map(a=>a.title).join("\n")});
-              return "已请求浏览器显示通知";
-            },!text)}
-          </div>
-          <h3>Webhook</h3>
-          <p className={s.baseHint}>仅本页有效。接收端需支持浏览器跨域 POST 和 JSON 的 text 字段。</p>
-          {field("HTTPS 接收地址",hook,setHook,true)}
-          <div className={s.cFoot}>
-            {button("清除",()=>{setHook("");setWebhook("");return "地址已清除";})}
-            {button("立即推送",async()=>{
-              setWebhook(hook.trim());
-              if (!confirm("确认将上述标题和原文链接发送至 " + new URL(webhook).origin + "？")) return "已取消";
-              const response=await deliver(webhook,{text},AbortSignal.timeout(15000));
-              const result=await response.json().catch(()=>null);
-              if(result?.ok===false || Number(result?.code ?? result?.errcode ?? 0)!==0) return "接收端报告失败";
-              return "接收端已响应 HTTP " + response.status + "，请在目标渠道确认送达";
-            },!text || !hook.trim())}
-          </div>
-        </> : <>
-          <h3>外观</h3>
-          <select className={s.select} aria-label="主题" defaultValue={getMode()} onChange={e=>setMode(e.target.value as Mode)}>
-            <option value="system">自动</option><option value="light">浅色</option><option value="dark">深色</option>
-          </select>
-          <h3>个人模型 · OpenAI 兼容接口</h3>
-          <p className={s.baseHint}>仅在当前页面内存中保留，刷新即清除。请使用可信、支持跨域的服务和限额密钥。发送时浏览器将问题、最近六轮对话、引用及相关摘要直发给所选服务。历史记录保存在此浏览器。</p>
-          <div className={s.fields}>
-            {field("HTTPS 基础地址（含 /v1 等路径）",base,v=>{setBase(v);setKey("");})}
-            {field("模型 ID",name,setName)}
-            {field("API Key",key,setKey,true)}
-          </div>
-          <div className={s.cFoot}>
-            {button("清除模型",()=>{configure();setBase("");setName("");setKey("");return "已切回本地检索";})}
-            {button("启用模型",()=>{configure({base:base.trim(),name:name.trim(),key:key.trim()});setKey("");return "已启用，可前往 AI 对话";},!key.trim()||!name.trim()||!base.trim())}
-          </div>
-          <p>{model ? "当前模型 · "+model.name+" · "+new URL(model.base).origin : "当前使用本地检索，未调用模型"}</p>
-        </>}
-      </section>
-    </div>
-  </main>;
+type Props = { articles?: Article[] };
+type PushConfig = { endpoint: string; token: string; enabled: boolean; title: string };
+const pushKey = "d1:pages:push";
+const prefsKey = "d1:pages:preferences";
+function read<T>(key:string, fallback:T):T { try { return JSON.parse(localStorage.getItem(key) || "") ?? fallback; } catch { return fallback; } }
+function write(key:string, value:unknown) { localStorage.setItem(key, JSON.stringify(value)); }
+export function PagesPersonal({ articles }: Props) {
+  const push = !!articles; const [tab,setTab] = useState(push ? "push" : "settings"); const [notice,setNotice] = useState(""); const [busy,setBusy] = useState(false); const rows=articles??[]; const text=rows.map(a=>`${a.title}\n${a.url}`).join("\n\n");
+  const [cfg,setCfg]=useState<PushConfig>(()=>read(pushKey,{endpoint:webhook,token:"",enabled:false,title:"Discovery One 订阅日报"})); const [base,setBase]=useState(model?.base??""); const [name,setName]=useState(model?.name??""); const [key,setKey]=useState(""); const pref=read(prefsKey,{language:"zh-CN",digest:true,notify:false}); const [language,setLanguage]=useState(pref.language); const [digest,setDigest]=useState(pref.digest); const [notify,setNotify]=useState(pref.notify); const [logs,setLogs]=useState<string[]>(()=>read("d1:pages:push-log",[]));
+  const run=async(fn:()=>string|Promise<string>)=>{setBusy(true);try{setNotice(await fn())}catch(e){setNotice(e instanceof Error?e.message:"操作失败")}finally{setBusy(false)}}; const field=(label:string,value:string,set:(v:string)=>void,secret=false)=><label className={s.f}><span className={s.fLabel}>{label}</span><input className={s.input} type={secret?"password":"text"} value={value} onChange={e=>set(e.target.value)}/></label>; const addLog=(line:string)=>{const next=[`${new Date().toLocaleString()} · ${line}`,...logs].slice(0,20);setLogs(next);write("d1:pages:push-log",next)};
+  const saveCfg=()=>{const endpoint=cfg.endpoint.trim();if(endpoint)setWebhook(endpoint);else setWebhook("");write(pushKey,{...cfg,endpoint});return "推送配置已保存"}; const send=async()=>{if(!text)return "当前没有可推送文章";if(!cfg.endpoint.trim())return "请先填写 Webhook 地址";const response=await deliver(cfg.endpoint.trim(),{title:cfg.title,generated_at:new Date().toISOString(),articles:rows.map(a=>({id:a.id,title:a.title,url:a.url,summary:a.summary}))},AbortSignal.timeout(15000),cfg.token.trim()||undefined);addLog(`Webhook HTTP ${response.status}`);return "接收端已响应，请在目标渠道确认送达"}; const saveModel=()=>{configure({base:base.trim(),name:name.trim(),key:key.trim()});setKey("");return "模型已启用，AI 对话和订阅推荐会使用它"}; const clearModel=()=>{configure();setBase("");setName("");setKey("");return "已切回本地检索"}; const savePrefs=()=>{write(prefsKey,{language,digest,notify});return "偏好设置已保存"}; useEffect(()=>{if(push)setTab("push")},[push]);
+  return <main className={s.board}><header className={s.head}><div className={s.headLeft}><span className={s.headTitle}>Discovery One</span><h1 className={s.h1}>{push?"推送":"个人设置"}</h1></div></header><div className={s.scroll}><nav style={{display:"flex",gap:8,marginBottom:18}} aria-label="个人设置分区">{(push?["push","settings"]:["settings","push"]).map(t=><button key={t} type="button" className={s.defaultBtn} aria-current={tab===t?"page":undefined} onClick={()=>setTab(t)}>{t==="push"?"推送中心":"个人设置"}</button>)}</nav>{notice&&<div className={s.banner} role="status">{notice}</div>}
+  {tab==="push"?<section className={s.section} style={{maxWidth:820}}><h3>订阅日报推送</h3><p className={s.baseHint}>GitHub Pages 没有后台定时任务。这里支持浏览器手动发送、Webhook Bearer 鉴权、发送记录和浏览器通知。邮件、飞书、钉钉等渠道请填写你自己的 HTTPS 网关地址。</p>{field("Webhook HTTPS 地址",cfg.endpoint,v=>setCfg({...cfg,endpoint:v}))}{field("Bearer Token（仅本次会话）",cfg.token,v=>setCfg({...cfg,token:v}),true)}{field("日报标题",cfg.title,v=>setCfg({...cfg,title:v}))}<label className={s.f}><span className={s.fLabel}>启用浏览器提醒</span><input type="checkbox" checked={cfg.enabled} onChange={e=>setCfg({...cfg,enabled:e.target.checked})}/></label><div className={s.cFoot}><button className={s.defaultBtn} disabled={busy} onClick={()=>void run(saveCfg)}>保存配置</button><button className={s.defaultBtn} disabled={busy||!text} onClick={()=>void run(send)}>立即推送（{rows.length} 条）</button><button className={s.defaultBtn} onClick={()=>{setCfg({endpoint:"",token:"",enabled:false,title:"Discovery One 订阅日报"});setWebhook("");write(pushKey,{});setNotice("已清除推送配置")}}>清除</button></div><h3>推送记录</h3>{logs.length?<ul>{logs.map((x,i)=><li key={i}>{x}</li>)}</ul>:<p className={s.baseHint}>尚无发送记录</p>}<h3>浏览器通知</h3><button className={s.defaultBtn} disabled={!text||busy} onClick={()=>void run(async()=>{if(!(typeof Notification!=="undefined")||await Notification.requestPermission()!=="granted")return "浏览器未允许通知";new Notification(cfg.title,{body:rows.slice(0,5).map(a=>a.title).join("\n")});return "已显示浏览器通知"})}>显示本次日报</button></section>
+  :<section className={s.section} style={{maxWidth:820}}><h3>外观与偏好</h3><select className={s.select} value={getMode()} aria-label="主题" onChange={e=>setMode(e.target.value as Mode)}><option value="system">自动</option><option value="light">浅色</option><option value="dark">深色</option></select><label className={s.f}><span className={s.fLabel}>界面语言</span><select className={s.select} value={language} onChange={e=>setLanguage(e.target.value)}><option value="zh-CN">简体中文</option><option value="en-US">English</option></select></label><label className={s.f}><span className={s.fLabel}>日报纳入我的订阅</span><input type="checkbox" checked={digest} onChange={e=>setDigest(e.target.checked)}/></label><label className={s.f}><span className={s.fLabel}>允许浏览器通知</span><input type="checkbox" checked={notify} onChange={e=>setNotify(e.target.checked)}/></label><button className={s.defaultBtn} onClick={()=>void run(savePrefs)}>保存偏好</button><h3>个人模型</h3><p className={s.baseHint}>模型密钥仅保存在当前页面内存，不写入 localStorage。模型会参与 AI 对话、订阅推荐和摘要请求。</p><div className={s.fields}>{field("HTTPS 基础地址（含 /v1）",base,v=>{setBase(v);setKey("")})}{field("模型 ID",name,setName)}{field("API Key",key,setKey,true)}</div><div className={s.cFoot}><button className={s.defaultBtn} disabled={busy||!base||!name||!key} onClick={()=>void run(saveModel)}>启用模型</button><button className={s.defaultBtn} onClick={()=>void run(clearModel)}>清除模型</button></div><p>{model?`当前模型 · ${model.name}`:"当前使用本地检索"}</p></section>}</div></main>;
 }

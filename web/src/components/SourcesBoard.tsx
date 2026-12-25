@@ -54,6 +54,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
   const today = all.reduce((n, x) => n + (x.on ? x.count : 0), 0);
   const subs = intros.filter((c) => c.on).length;
   const q = query.trim().toLowerCase();
+  const visibleGroups = q ? groups.map(g => ({...g, items: g.items.filter(x => matchSource(x, q) || matchText(CATS.find(c=>c.id===g.cat)?.label || "", q))})) : groups;
   const channelLabels = intros.filter((c) => c.on).map((c) => c.label);
   const hitCount = q
     ? groups.reduce((n, g) => {
@@ -232,9 +233,11 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
             <span className={s.hint}>
               {q ? `命中 ${hitCount} 个信号源` : `已收录 ${today} 条 · 点开平台接入具体来源`}
             </span>
+            <button type="button" className={s.clear} onClick={() => groups.forEach(g => { if (g.items.some(x => !x.on)) onToggleGroup(g.cat); })}>全选</button>
+            <button type="button" className={s.clear} onClick={() => groups.forEach(g => { if (g.items.some(x => x.on)) onToggleGroup(g.cat); })}>清空</button>
           </div>
           <SourceFlow
-            groups={groups}
+            groups={visibleGroups}
             today={today}
             subs={subs}
             channelLabels={channelLabels}
