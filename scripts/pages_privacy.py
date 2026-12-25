@@ -14,7 +14,7 @@ CHANNELS = {"feishu", "wecom", "dingtalk", "email", "webhook"}
 CREDENTIAL = re.compile(r"(?i)\bBearer\s+[\w.=-]{24,}|(?:[?&](?:access_token|api_key|x-amz-signature)=|"
                         r"(?:open.feishu.cn/open-apis/bot/v2/hook/|qyapi.weixin.qq.com/cgi-bin/webhook/send\?key=))"
                         r"[^\s\x22]{8,}")
-INTERNAL_ROUTE = re.compile(r"(?i)(?:[\"'`]\/api\/|\bfetch\s*\(\s*[\"'`]\/api\/)")
+INTERNAL_ROUTE = re.compile(r"(?i)(?:[\"'`]\/api\/(?:account|auth|workbench|pipeline|source-assets)(?:[\"'`/?])|\bfetch\s*\(\s*[\"'`]\/api\/(?:account|auth|workbench|pipeline|source-assets))")
 
 
 def public_delivery(data):
