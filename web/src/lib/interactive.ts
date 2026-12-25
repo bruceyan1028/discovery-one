@@ -34,7 +34,7 @@ const navRail = (i: number) => NAV[i].appY?.rail ?? NAV[i].yRail;
 
 export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; collapsed?: boolean }) {
   const q = <T extends El = HTMLElement>(part: string, root: Element = stage) =>
-    root.querySelector<T>(`[data-part="${part}"]`)!;
+    root.querySelector<T>(`[data-part="${part}"]`) ?? document.createElement("div") as T;
   const qa = <T extends El = HTMLElement>(part: string) => [...stage.querySelectorAll<T>(`[data-part="${part}"]`)];
 
   const side = q("side");
