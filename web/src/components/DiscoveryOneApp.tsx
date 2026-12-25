@@ -1,4 +1,3 @@
-const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
@@ -21,7 +20,7 @@ import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
-import { useResearchView as useHostedResearchView } from "../lib/researchView";
+import { useResearchView } from "../lib/researchView";
 import { Sidebar } from "./Sidebar";
 import { MiniPodcast } from "./reader/PodcastPlayer";
 import { Tip } from "./Tip";
@@ -29,15 +28,12 @@ import s from "./DiscoveryOneApp.module.css";
 
 // first paint is the daily board; the reader (and its math renderer) and the
 // secondary boards load on demand so their code stays off the critical path
-const useResearchView: typeof useHostedResearchView = import.meta.env.MODE === "pages"
-  ? () => ({ view: "closed", navigate: () => {}, overlay: false })
-  : useHostedResearchView;
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
-const ResearchPanel = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
-const PushBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
-const SettingsBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
-const SourcesBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
+const ResearchPanel = lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
+const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
+const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
 
@@ -62,42 +58,12 @@ export function DiscoveryOneApp() {
   // the live snapshot, when the page is served (or built) with one
   const [data, setData] = useState<Snapshot | null>(null);
   const dataRef = useRef<Snapshot | null>(null);
-  // dev serves the collection database over /api/pipeline/live; when present
-  // the sidebar's pipeline card follows a running job without a rebuild
-  const [live, setLive] = useState<{
-    signals: number;
-    signals_today: number;
-    sources: number;
-    last_write: string | null;
-    running: boolean;
-  } | null>(null);
   const arts = useMemo<Article[] | null>(() => {
     if (!data) return null;
     const blocked = new Set(groups.flatMap(g => g.items.filter(x => !x.on).flatMap(x => [x.id,x.name])));
     return toArticles({...data, articles:data.articles.filter(a => !blocked.has(a.source_id ?? "") && !blocked.has(a.source))});
   }, [data,groups]);
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
-
-  useEffect(() => {
-    if (import.meta.env.MODE === "pages") return;
-    let alive = true;
-    const tick = async () => {
-      try {
-        const res = await fetch(INTERNAL_API + "/pipeline/live", { cache: "no-store" });
-        if (!res.ok) return;
-        const payload = await res.json();
-        if (alive && payload && payload.live) setLive(payload);
-      } catch {
-        // static deployments have no API: keep the snapshot figures
-      }
-    };
-    void tick();
-    const timer = setInterval(tick, 15000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, []);
 
   // The collector runs independently of this tab. Keep the subscribed channel,
   // source switches and current reader in place when a newer snapshot arrives.
@@ -118,12 +84,6 @@ export function DiscoveryOneApp() {
         setIntros(toIntros(snap));
         if (snap.channels[0]) setChannelId(snap.channels[0].id);
       } else {
-        setGroups((old) => {
-          const switches = new Map(old.flatMap(g => g.items.map(x => [x.id, x.on] as const)));
-          return toGroups(snap).map(g => ({
-            ...g, items: g.items.map(x => ({ ...x, on: switches.get(x.id) ?? x.on })),
-          }));
-        });
         setIntros((old) => toIntros(snap).map((c) => ({
           ...c, on: old.find((row) => row.id === c.id)?.on ?? c.on,
         })));
@@ -332,19 +292,6 @@ export function DiscoveryOneApp() {
       <div className={s.workspace} inert={overlay}>
         <Sidebar
           channels={subChannels}
-          pipeline={
-            data
-              ? {
-                  signals: live?.signals ?? data.counts.signals,
-                  sources: live?.sources ?? data.counts.sources,
-                  channels: data.counts.channels,
-                  generatedAt: data.generated_at,
-                  today: live?.signals_today,
-                  running: live?.running,
-                  lastWrite: live?.last_write ?? null,
-                }
-              : null
-          }
         />
         {view === "page" && (
           <button className={s.dismissAI} type="button" aria-label="关闭导航菜单"
@@ -377,7 +324,7 @@ export function DiscoveryOneApp() {
               </main>
             ) : board === "daily" ? (
               <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
-            ) : import.meta.env.MODE !== "pages" && board === "src" ? (
+            ) : board === "src" ? (
               <SourcesBoard
                 groups={groups}
                 intros={intros}
@@ -445,7 +392,7 @@ export function DiscoveryOneApp() {
           setSel(id);
           setReading(true);
         }} />
-      {import.meta.env.MODE !== "pages" && data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
+      {data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
         onMcp={() => {
           if (view === "copilot") navigate("closed");
           navigation.current?.selectBoard("push");

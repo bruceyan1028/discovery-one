@@ -1,8 +1,7 @@
 import { CHANNELS, type Channel } from "../channels";
-import { INSIGHTS_PAGES, NAV, TEXT } from "../content";
+import { INSIGHTS_PAGES, NAV } from "../content";
 import { ChannelIcon } from "./ChannelIcon";
 import { Nav } from "./Nav";
-import { Queue, type PipelineStats } from "./Queue";
 import { Top } from "./Top";
 import s from "./Sidebar.module.css";
 
@@ -25,13 +24,10 @@ function Perforations() {
 export function Sidebar({
   demo = false,
   channels = CHANNELS,
-  pipeline,
 }: {
   demo?: boolean;
   /** the subscribed channels only: the fold lists what the boards will actually show */
   channels?: Channel[];
-  /** live snapshot figures for the pipeline card */
-  pipeline?: PipelineStats | null;
 }) {
   // the app boards are kept out of the scripted demo
   const rows = demo ? NAV.filter((r) => !r.appOnly) : NAV;
@@ -44,13 +40,6 @@ export function Sidebar({
         <Perforations />
         {/* the menu head's words are gone; the node stays so the layout engine keeps its anchors */}
         <div className={s.head} data-part="menuHead" aria-hidden />
-        <div className={s.head} data-part="queueHead">
-          {TEXT.queue}
-          <b>{TEXT.queueCount}</b>
-          <span className={s.note} data-part="queueNote">
-            {TEXT.queueNote}
-          </span>
-        </div>
         <div className={s.menuScroll} data-part="menuScroll">
           <div className={s.menuContent} data-part="menuContent">
             <Nav
@@ -84,7 +73,6 @@ export function Sidebar({
                 <div className={s.subCount}>{c.items.length}</div>
               </div>
             ))}
-            <Queue stats={pipeline} />
             <a
               className={s.ghStar}
               data-part="ghStar"
