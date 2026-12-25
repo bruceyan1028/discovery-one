@@ -1,6 +1,26 @@
 import { apiGet, apiPost } from "./lib/api";
 
-export type Profile = { id: string; name: string; label: string; base_url: string; requires_api_key?: boolean };
+export const protocols = {
+  chat: "OpenAI Chat Completions",
+  anthropic: "Anthropic Messages",
+  responses: "OpenAI Responses",
+  gemini: "Gemini",
+};
+export type Protocol = keyof typeof protocols;
+
+export function requestUrl(base: string, protocol: Protocol, model: string) {
+  if (!base) return "";
+  if (protocol === "gemini") {
+    const root = base.replace(/\/(v1|v1beta(?:\/openai)?)$/, "");
+    const id = encodeURIComponent(model.trim().replace(/^models\//, "")) || "{model}";
+    return root + "/v1beta/models/" + id + ":generateContent";
+  }
+  const suffix = { chat: "chat/completions", anthropic: "messages", responses: "responses" }[protocol];
+  const needsVersion = (protocol !== "chat" && /^https:\/\/[^/]+$/.test(base));
+  return base + (needsVersion ? "/v1/" : "/") + suffix;
+}
+
+export type Profile = { protocol?: Protocol; id: string; name: string; label: string; base_url: string; requires_api_key?: boolean };
 export type ModelPanel = { default_profile: string; profiles: Profile[]; routes: Record<string, string> };
 export const routes = [
   ["chat", "站内对话"],
@@ -48,7 +68,7 @@ export const providers = [
     name: "企业网关",
     mark: "·",
     tone: "#6b7280",
-    baseUrl: "https://llm-center.modelbest.co/v1",
+    baseUrl: "",
   },
 ];
 
@@ -69,3 +89,22 @@ export const loadDependencies = () => apiGet<{ groups: DependencyGroup[] }>("/ap
 
 export const saveDependencies = (values: Record<string, string | null>) =>
   apiPost<{ groups: DependencyGroup[] }>("/api/settings/dependencies", { values });
+
+// Keep the production form layout when no account configuration API is available.
+function dependency(key:string,label:string,placeholder=""):DependencyItem {
+  return {key,label,placeholder,secret:!placeholder,set:false,value:"",masked:""};
+}
+
+export const disconnectedGroups:DependencyGroup[]=[
+  {label:"采集与检索",items:[
+    dependency("jina_base","Jina 基础地址","https://r.jina.ai"),
+    dependency("jina_api_key","Jina API Key"),
+    dependency("x_api_base","X API 地址","https://api.x.com/2"),
+    dependency("x_bearer_token","X Bearer Token"),
+    dependency("youtube_api_key","YouTube API Key"),
+  ]},
+  {label:"行情",items:[
+    dependency("stock_api_base","股票行情接口","https://qt.gtimg.cn"),
+    dependency("stock_api_key","行情接口 Key（可选）"),
+  ]},
+];

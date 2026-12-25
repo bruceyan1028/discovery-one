@@ -52,3 +52,50 @@ test("subscription model cannot add unknown IDs or silently clear the selection"
   plan = {channels:[],sources:[]};
   await assert.rejects(suggest(),/有效频道/);
 });
+
+test("Pages model cards route tasks, keep secrets private and clean up deleted profiles",async t=>{
+  const seen=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    seen.push([url.href,init.headers]);
+    if(url.pathname.endsWith("/messages"))return Response.json({content:[{text:"summary"}]});
+    if(url.pathname.endsWith("/responses"))return Response.json({output:[{content:[{text:"translated"}]}]});
+    return Response.json({candidates:[{content:{parts:[{text:"answer"}]}}]});
+  });
+  for(const protocol of ["anthropic","responses","gemini"]){
+    const panel=await pages.changeModel("model",{protocol,provider:protocol,model:"sample",base_url:"https://example.org/v1",api_key:"fixture"});
+    assert.ok(!JSON.stringify(panel).includes("fixture"));
+  }
+  await pages.changeModel("routes",{task:"translate",profile:"responses"});
+  const article={title:"title",summary:"description"};
+  assert.equal(await pages.readerTask("summary",article),"summary");
+  assert.equal(await pages.readerTask("translate",article),"translated");
+  await pages.changeModel("model/test",{profile:"gemini"});
+  assert.equal(seen[0][1]["x-api-key"],"fixture");
+  assert.equal(seen[1][1].Authorization,"Bearer fixture");
+  assert.equal(seen[2][1]["x-goog-api-key"],"fixture");
+  assert.equal(seen[2][0],"https://example.org/v1beta/models/sample:generateContent");
+  await assert.rejects(pages.changeModel("model",{provider:"gemini",base_url:"https://other.example.org",model:"sample"}));
+  for(const provider of ["anthropic","responses","gemini"]) await pages.changeModel("model",{action:"delete",provider});
+  assert.deepEqual(pages.modelPanel(),{default_profile:"",profiles:[],routes:{}});
+});
+
+test("changing Webhook endpoint clears credentials and disables delivery",async t=>{
+  const {module:d}=await runnerImport(fileURLToPath(new URL("../src/lib/pagesDelivery.ts",import.meta.url)),{configFile:false});
+  const edit=changes=>d.editDelivery("webhook",changes).channels[0];
+  assert.throws(()=>d.editDelivery("email",{enabled:true}));
+  assert.throws(()=>edit({enabled:true}));
+  edit({config:{endpoint:"https://example.org/a"}});
+  const state=edit({config:{token:"fixture"},enabled:true});
+  assert.ok(!JSON.stringify(state).includes("fixture"));
+  const changed=edit({config:{endpoint:"https://example.org/b"}});
+  assert.equal(changed.enabled,false);
+  assert.equal(changed.config.token,undefined);
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    assert.equal(init.headers.Authorization,undefined);
+    return Response.json({ok:false});
+  });
+  globalThis.confirm=()=>true;
+  t.after(()=>delete globalThis.confirm);
+  await assert.rejects(d.sendDelivery([],true),/失败/);
+  assert.equal(d.deliveryPanel().logs[0].status,"failed");
+});

@@ -1,3 +1,4 @@
+import { readerTask } from "../lib/pages";
 const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { apiPost } from "../lib/api";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -279,20 +280,24 @@ function ReaderBody({
     setPending(true);
     setPersonal("正在读取…");
     try {
+      if (import.meta.env.MODE === "pages") {
+        setPersonal(await readerTask(task,findArticle(aid)));
+        return;
+      }
       const response = await apiPost<{text:string}>("/api/reader/" + task, { id: aid });
       setPersonal(response.text || "未获得内容");
     } catch (e) { setPersonal(e instanceof Error ? e.message : "读取失败"); }
     finally { setPending(false); }
   }
-  const personalTools = import.meta.env.MODE === "pages" ? null : (
+  const personalTools = (
     <details className={s.personal}>
       <summary>个人阅读工具</summary>
       <div>
-        <button type="button" disabled={pending} onClick={() => void readWith("original")}>读取原文</button>
+        <button type="button" disabled={pending || import.meta.env.MODE==="pages"} onClick={() => void readWith("original")}>读取原文</button>
         <button type="button" disabled={pending} onClick={() => void readWith("summary")}>AI 摘要</button>
         {v.kind !== "hn" && <button type="button" disabled={pending} onClick={() => void readWith("translate")}>翻译</button>}
       </div>
-      <small>{v.kind === "hn"
+      <small>{import.meta.env.MODE==="pages" ? "原文服务未连接。摘要和翻译会发送标题与简介给所选模型。" : v.kind === "hn"
         ? "中英对照由站点翻译服务处理公开投稿和讨论摘录，不使用个人密钥。AI 摘要会发送标题与简介给账号所选模型。"
         : "原文由个人 X、YouTube 或 Jina 接口读取。摘要和翻译会发送标题与简介给账号所选模型。"}</small>
       {personal && <p role="status">{personal}</p>}

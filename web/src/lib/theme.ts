@@ -62,28 +62,30 @@ export function setMode(m: Mode, save = true) {
 /** the D key flips between the two explicit modes */
 export const toggleTheme = () => setMode(getTheme() === "dark" ? "light" : "dark");
 
-// older versions kept a picked theme in localStorage (it would override the clock forever): drop it once
-try {
-  localStorage.removeItem(LEGACY);
-} catch {
-  /* storage blocked: nothing to clean */
-}
-mode = storedMode() ?? "system";
-paint();
-
-/** in the automatic mode, keep the page with the clock: every minute, and whenever it comes back on screen */
-const syncClock = () => {
-  if (mode === "system") paint();
-};
-setInterval(syncClock, 60_000);
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") syncClock();
-});
-
-window.addEventListener("keydown", (e) => {
-  if (e.defaultPrevented || e.isComposing) return;
-  if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
-  if (e.key === "d" || e.key === "D") {
-    if (!e.metaKey && !e.ctrlKey && !e.altKey) toggleTheme();
+if (typeof document !== "undefined") {
+  // older versions kept a picked theme in localStorage (it would override the clock forever): drop it once
+  try {
+    localStorage.removeItem(LEGACY);
+  } catch {
+    /* storage blocked: nothing to clean */
   }
-});
+  mode = storedMode() ?? "system";
+  paint();
+
+  /** in the automatic mode, keep the page with the clock: every minute, and whenever it comes back on screen */
+  const syncClock = () => {
+    if (mode === "system") paint();
+  };
+  setInterval(syncClock, 60_000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncClock();
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.matches("input, textarea, select"))) return;
+    if (e.key === "d" || e.key === "D") {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) toggleTheme();
+    }
+  });
+}

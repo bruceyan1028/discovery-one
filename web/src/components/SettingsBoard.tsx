@@ -1,7 +1,10 @@
+import { modelPanel, changeModel } from "../lib/pages";
+import { readingEdition } from "../lib/hosting";
+import { getMode, setMode, type Mode } from "../lib/theme";
 import { useEffect, useState } from "react";
 import { signOut } from "../lib/account";
 import { apiGet, apiPost } from "../lib/api";
-import { providers, routes, type ModelPanel, type Profile } from "../settings";
+import { protocols, requestUrl, type Protocol, providers, routes, type ModelPanel, type Profile } from "../settings";
 import { SystemConfig } from "./SystemConfig";
 import s from "./SettingsBoard.module.css";
 
@@ -35,12 +38,14 @@ export function ModelCard({
   const savedUrl = current?.base_url ?? provider.baseUrl;
   const [url, setUrl] = useState(savedUrl);
   const [model, setModel] = useState(current?.label ?? "");
+  const savedProtocol = current?.protocol ?? (!current && provider.id === "anthropic" ? "anthropic" : "chat");
+  const [protocol, setProtocol] = useState<Protocol>(savedProtocol);
   const [key, setKey] = useState("");
   const customName = provider.id.startsWith("cm-");
   const base = normalizeBase(url);
   const changedUrl = base !== normalizeBase(savedUrl);
   const needsKey = !current || current.requires_api_key || changedUrl;
-  const dirty = !!key.trim() || changedUrl || name !== provider.name || (current?.label ?? "") !== model;
+  const dirty = protocol !== savedProtocol || !!key.trim() || changedUrl || name !== provider.name || (current?.label ?? "") !== model;
   const updateUrl = (next: string) => {
     if (normalizeBase(next) !== base) setKey("");
     setUrl(next);
@@ -69,16 +74,25 @@ export function ModelCard({
         </span>
         <span className={s.cName}>
           {name || "自定义模型"}
-          <i>OpenAI 兼容接口</i>
+          <i>{protocols[protocol]}</i>
         </span>
         {isDefault && <span className={s.defaultTag}>默认</span>}
         {current && <span className={s.live}>{dirty ? "未保存" : current.requires_api_key ? "系统提供" : "已保存"}</span>}
       </header>
       <div className={s.fields}>
         {customName && field("名称", name, setName, "服务名称")}
+        <label className={s.f}>
+          <span className={s.fLabel}>模型协议</span>
+          <select className={s.input} value={protocol} disabled={busy}
+            onChange={(event) => setProtocol(event.target.value as Protocol)}>
+            {Object.entries(protocols).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+          </select>
+        </label>
         {field("API 地址", url, updateUrl, "https://…/v1")}
         {field("模型 ID", model, setModel, "输入服务商提供的模型 ID")}
-        {field("API Key", key, setKey, needsKey ? "输入个人 API Key" : "已加密保存 · 留空保持不变", true)}
+        {base && <div className={s.endpoint}>请求地址 <code>{requestUrl(base, protocol, model)}</code></div>}
+        {protocol !== "chat" && <span className={s.endpoint}>整段返回回答，暂不支持模型直接调用工作台工具。</span>}
+        {field("API Key", key, setKey, needsKey ? "输入个人 API Key" : readingEdition ? "本页已保存 · 留空保持不变" : "已加密保存 · 留空保持不变", true)}
         {current && needsKey && (
           <span className={s.addressHint} role="status">
             {changedUrl ? "更换地址后，请重新输入该地址的 API Key。" : "修改系统提供的配置时，请填写个人 API Key。"}
@@ -124,8 +138,8 @@ export function ModelCard({
             if (
               await submit(
                 "model",
-                { provider: provider.id, name, model, base_url: base, api_key: key },
-                "已加密保存到当前账号",
+                { provider: provider.id, name, model, protocol, base_url: base, api_key: key },
+                readingEdition ? "已保存到当前页面，刷新后清除" : "已加密保存到当前账号",
               )
             ) {
               setKey("");
@@ -140,14 +154,15 @@ export function ModelCard({
   );
 }
 
-export function SettingsBoard() {
+export function SettingsBoard({personal, changePersonal}:{personal?:boolean;changePersonal?:(value:boolean)=>void}) {
   const [tab, setTab] = useState("system");
-  const [panel, setPanel] = useState<ModelPanel>();
+  const [panel, setPanel] = useState<ModelPanel | undefined>(()=>readingEdition ? modelPanel() : undefined);
   const [draft, setDraft] = useState<Provider>();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
+    if (readingEdition) return;
     void apiGet<ModelPanel>("/api/settings/model")
       .then((p) => {
         if (alive) setPanel(p);
@@ -163,9 +178,9 @@ export function SettingsBoard() {
     setBusy(true);
     setNote(path.endsWith("/test") ? "正在调用已保存的模型…" : "正在保存…");
     try {
-      const next = await apiPost<ModelPanel>("/api/settings/" + path, data);
-      if (next.profiles) {
-        setPanel(next);
+      const next = readingEdition ? await changeModel(path, data) : await apiPost<ModelPanel>("/api/settings/" + path, data);
+      if (next.profiles && next.routes && next.default_profile !== undefined) {
+        setPanel({profiles:next.profiles,routes:next.routes,default_profile:next.default_profile});
         window.dispatchEvent(new Event("discovery-model-saved"));
       }
       setNote(success);
@@ -194,11 +209,12 @@ export function SettingsBoard() {
             <button
               type="button"
               className={s.segBtn}
-              onClick={() => void signOut().catch(() => alert("退出失败，请重试"))}
+              disabled={readingEdition}
+              onClick={readingEdition ? undefined : () => void signOut().catch(() => alert("退出失败，请重试"))}
             >
               退出登录
             </button>
-            <span className={s.headNote}>仅当前飞书账号可用，密钥加密保存</span>
+            <span className={s.headNote}>{readingEdition ? "未连接账号 · 模型及密钥仅本页有效，刷新后清除" : "仅当前飞书账号可用，密钥加密保存"}</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -251,13 +267,13 @@ export function SettingsBoard() {
                 ＋ 添加自定义模型
               </button>
             </div>
-            <p className={s.baseHint}>填写兼容 OpenAI 的 HTTPS 基础地址，系统会自动追加 /chat/completions。</p>
+            <p className={s.baseHint}>按模型详情页选择协议，系统会按协议生成请求地址。{readingEdition && "仅使用可信、支持跨域的服务。对话会发送问题、最近六轮对话、引用和相关摘要。"}</p>
             <div className={s.grid}>
               {cards.map((provider) => {
                 const row = rows.find((r) => r.id === provider.id);
                 return (
                   <ModelCard
-                    key={provider.id + (row?.label ?? "") + (row?.base_url ?? "")}
+                    key={provider.id + (row?.protocol ?? "") + (row?.label ?? "") + (row?.base_url ?? "")}
                     provider={provider}
                     current={row}
                     submit={submit}
@@ -277,6 +293,21 @@ export function SettingsBoard() {
               按任务选择模型<span className={s.hint}>对话框中手动选择的模型优先</span>
             </div>
             <div className={s.prefCard}>
+              {readingEdition && <>
+                <div className={s.prefRow}>
+                  <label className={s.prefText} htmlFor="theme"><b>主题</b></label>
+                  <select id="theme" className={s.select} defaultValue={getMode()} onChange={e=>setMode(e.target.value as Mode)}>
+                    <option value="system">自动</option><option value="light">浅色</option><option value="dark">深色</option>
+                  </select>
+                </div>
+                <label className={s.prefRow}><span className={s.prefText}><b>日报只显示订阅内容</b></span>
+                  <input type="checkbox" checked={personal} onChange={e=>{
+                    const next=e.target.checked;
+                    try { localStorage.setItem("d1:pages:personal",next?"on":"off");changePersonal?.(next); }
+                    catch {setNote("浏览器无法保存日报偏好");}
+                  }}/>
+                </label>
+              </>}
               {routes.map(([id, label]) => (
                 <div key={id} className={s.prefRow}>
                   <span className={s.prefText}>

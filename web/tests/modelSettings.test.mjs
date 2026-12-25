@@ -23,7 +23,8 @@ test("each preset has an editable API address and displays the saved override", 
     const current = { ...provider, base_url: "https://example.org/proxy/v1", label: "custom-id" };
     const saved = render(current);
     assert.ok(saved.includes(current.base_url));
-    assert.ok(!saved.includes(provider.baseUrl));
+    if (provider.baseUrl) assert.ok(!saved.includes(provider.baseUrl));
+    else assert.match(blank, /placeholder="https:\/\/…\/v1"/);
     assert.doesNotMatch(saved, /<input[^>]*(readonly|disabled)/i);
     assert.match(saved, /留空保持不变/);
     assert.doesNotMatch(render({ ...current, requires_api_key: true }), /留空保持不变/);

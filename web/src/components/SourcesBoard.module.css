@@ -373,4 +373,3 @@
 .auto .subBtn { width:auto; flex:none; padding:7px 15px; margin:0 4px 0 0; height:auto; }
 .auto section { border-top:1px solid var(--rule); margin-top:14px; padding-top:12px; }
 .auto summary { cursor:pointer; margin-bottom:8px; }
-.blockHead { flex-wrap: wrap; }

@@ -1,4 +1,4 @@
-import { chat, model } from "../lib/pages";
+import { chat, model, modelPanel } from "../lib/pages";
 import { appendFiles, encodeFiles, fileTypes } from "../lib/uploads";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Article } from "../articles";
@@ -138,7 +138,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
     if (import.meta.env.MODE === "pages" || isGitHubPages()) {
       const refresh = () => {
         active.current?.abort();
-        setHealth(model ? {harness_enabled:true,llm_enabled:true} : {});
+        setHealth({workbench:true,harness_enabled:!!model,llm_enabled:!!model,...modelPanel()});
+        setChosen(model ? "workspace" : "local");
+        setProfile("");
         setThreads(store.load(model ? "workspace" : "local"));
         setId("");
         setText("");
@@ -441,7 +443,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
       };
       const result = available
         ? import.meta.env.MODE === "pages"
-          ? await chat(articles, prompt, turns, controller.signal)
+          ? await chat(articles, prompt, turns, controller.signal, effectiveProfile)
           : await ask(prompt, turns, controller.signal, progress, uploads, effectiveProfile)
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
@@ -677,11 +679,11 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
           </select>
         </div>}
         <div className={s.toolbar}>
-          {available && !isGitHubPages() && <>
+          {available && <>
             <input ref={picker} type="file" multiple hidden accept={fileTypes}
               onChange={e => { attach(e.target.files); e.target.value = ""; }} />
-            <button className={s.upload} type="button" onClick={() => picker.current?.click()} disabled={busy}
-              aria-label="添加附件" title="上传、拖入或粘贴图片和文档 · 最多 5 个，共 6 MB">
+            <button className={s.upload} type="button" onClick={() => picker.current?.click()} disabled={busy || isGitHubPages()}
+              aria-label="添加附件" title={isGitHubPages()?"附件服务未连接":"上传、拖入或粘贴图片和文档 · 最多 5 个，共 6 MB"}>
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M20 11 11 20a6 6 0 1 1-8-9l9-9a4.3 4.3 0 0 1 6 6l-9 9a2 2 0 1 1-3-3l8-8"/></svg>
             </button>
           </>}
@@ -731,7 +733,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
                 <Glyph name="search" size={16} />
                 本地检索
               </span>
-              <span className={s.info}>{demo ? "示例索引" : "快照索引"} · {isGitHubPages() ? "在个人设置中启用模型" : "未调用模型"}</span>
+              <span className={s.info}>{demo ? "示例索引" : "快照索引"} · {isGitHubPages() ? "在设置中启用模型" : "未调用模型"}</span>
             </>
           )}
           {busy ? (
@@ -792,7 +794,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
         <small className={s.disclosure}>
           {files.length ? "附件随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : (
             <>
-              {model ? model.name + " · " + new URL(model.base).origin : simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
+              {model ? (profiles.find(p=>p.id===effectiveProfile)?.label ?? model.name) + " · " + new URL(modelPanel().profiles.find(p=>p.id===effectiveProfile)?.base_url ?? model.base).origin : simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
             </>
           )}
         </small>

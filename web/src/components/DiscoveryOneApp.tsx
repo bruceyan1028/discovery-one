@@ -28,14 +28,13 @@ import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
 
 const pages = import.meta.env.MODE === "pages";
-const Personal = lazy(() => import("./PagesPersonal").then(m => ({ default: m.PagesPersonal })));
 // first paint is the daily board; the reader (and its math renderer) and the
 // secondary boards load on demand so their code stays off the critical path
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
 const ResearchPanel = lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
-const PushBoard = pages ? Personal : lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
-const SettingsBoard = pages ? Personal : lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
+const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
@@ -371,16 +370,12 @@ export function DiscoveryOneApp() {
                   ...intros.map(c=>["channel:"+c.id,plan.channels.includes(c.id)] as [string,boolean]),
                 ])}
               />
-            ) : pages && board === "push" ? (
-              <Personal key="push" articles={digest.filter(a=>a.age < 24)} loading={data.partial} />
-            ) : pages && board === "settings" ? (
-              <Personal key="settings" personal={personal} changePersonal={setPersonal} />
             ) : board === "push" ? (
-              <PushBoard snap={data} focusMcp={mcpRequested && view === "closed"} onMcpFocus={() => setMcpRequested(false)} />
+              <PushBoard articles={pages && !data.partial ? digest.filter(a=>a.age < 24) : undefined} snap={data} focusMcp={mcpRequested && view === "closed"} onMcpFocus={() => setMcpRequested(false)} />
             ) : board === "insights" ? (
               <InsightsBoard page={insightsPage} />
             ) : board === "settings" ? (
-              <SettingsBoard />
+              <SettingsBoard personal={personal} changePersonal={setPersonal} />
             ) : board === "ov" || board === "ch" ? (
               <>
                 <ArticleList

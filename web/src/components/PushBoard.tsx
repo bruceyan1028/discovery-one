@@ -1,3 +1,6 @@
+import { readingEdition } from "../lib/hosting";
+import type { Article } from "../articles";
+import { dailyTitle, deliveryPanel, digestText, editDelivery, sendDelivery } from "../lib/pagesDelivery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Snapshot } from "../data/snapshot";
 import { apiGet, apiPost, needsToken } from "../lib/api";
@@ -141,7 +144,8 @@ type Clients = Record<string, { id: string; last: string }[]>;
 const origin = () => (typeof window === "undefined" ? "" : window.location.origin);
 
 /** 推送 & 接口: outbound channels with their real config, and the inbound MCP / Skill endpoints */
-export function PushBoard({ snap, focusMcp, onMcpFocus }: {
+export function PushBoard({ articles, snap, focusMcp, onMcpFocus }: {
+  articles?: Article[];
   snap: Snapshot | null;
   focusMcp: boolean;
   onMcpFocus: () => void;
@@ -154,6 +158,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
     onMcpFocus();
   }, [focusMcp, onMcpFocus]);
 
+  const [title,setTitle] = useState(dailyTitle);
   const [states, setStates] = useState<Record<string, DeliveryState>>(emptyStates);
   const [clients, setClients] = useState<Clients>({});
   const [issued, setIssued] = useState<Record<string, string>>({});
@@ -187,6 +192,14 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
 
   const loadPanel = useCallback(async () => {
     try {
+      if (readingEdition) {
+        const panel=deliveryPanel();
+        applyPanel(panel.channels);
+        setLogs(panel.logs);
+        setLive(true);
+        setSendEnabled(true);
+        return;
+      }
       const panel = await apiGet<{ channels: DeliveryState[]; send_enabled: boolean; clients: Clients }>(
         "/api/delivery",
       );
@@ -213,14 +226,17 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
     return () => window.clearTimeout(cancel);
   }, [loadPanel]);
 
+  async function saveConfig(id:string, changes:{enabled?:boolean;config?:Record<string,string|null>}) {
+    return readingEdition ? editDelivery(id,changes) :
+      apiPost<{channels:DeliveryState[]}>("/api/delivery/"+id+"/config",changes);
+  }
+
   const toggle = async (def: DeliveryChannelDef) => {
     const cur = states[def.id];
     const next = !cur.enabled;
     setBusy(def.id);
     try {
-      const panel = await apiPost<{ channels: DeliveryState[] }>(`/api/delivery/${def.id}/config`, {
-        enabled: next,
-      });
+      const panel = await saveConfig(def.id,{enabled:next});
       applyPanel(panel.channels);
       setLive(true);
     } catch (err) {
@@ -237,13 +253,14 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
     const value = editing[draftKey]!;
     setSaving(draftKey);
     try {
-      const panel = await apiPost<{ channels: DeliveryState[] }>(`/api/delivery/${def.id}/config`, {
+      const panel = await saveConfig(def.id, {
         config: { [key]: value },
       });
       applyPanel(panel.channels);
       setEditing((m) => {
         const next = { ...m };
         delete next[draftKey];
+        if (readingEdition && key==="endpoint") delete next["webhook:token"];
         return next;
       });
       setLive(true);
@@ -257,10 +274,10 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
   };
 
   async function clearChannel(channel: DeliveryChannelDef) {
-    if (!confirm("关闭渠道并删除该账号保存的全部渠道配置？")) return;
+    if (!confirm(readingEdition ? "关闭并清除本页渠道配置？" : "关闭渠道并删除该账号保存的全部渠道配置？")) return;
     setSaving(channel.id);
     try {
-      const panel = await apiPost<{ channels: DeliveryState[] }>("/api/delivery/" + channel.id + "/config", {
+      const panel = await saveConfig(channel.id, {
         enabled: false,
         config: Object.fromEntries(channel.fields.map((f) => [f.key, null])),
       });
@@ -301,6 +318,11 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
   const sendTest = async (def: DeliveryChannelDef) => {
     setBusy(def.id);
     try {
+      if (readingEdition) {
+        const message=await sendDelivery(articles,true);
+        if (message) flash(message);
+        return;
+      }
       const result = await apiPost<{ status: string; detail?: string }>(`/api/delivery/${def.id}/test`);
       const ok = result.status === "ok";
       flash(ok ? `${def.name} 测试发送成功` : `${def.name} 发送失败：${result.detail ?? ""}`.slice(0, 80));
@@ -317,6 +339,11 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
     if (!enabled.length || pushing) return;
     setPushing(true);
     try {
+      if (readingEdition) {
+        const message=await sendDelivery(articles,false);
+        if (message) flash(message);
+        return;
+      }
       const result = await apiPost<{ results: { channel: string; status: string }[] }>("/api/delivery/push");
       const ok = result.results.filter((r) => r.status === "ok").length;
       const duplicate = result.results.filter((r) => r.status === "duplicate").length;
@@ -393,7 +420,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
           </div>
           <div className={s.statDiv} />
           <div className={s.stat}>
-            <b className={s.statText}>{live ? "个人账号" : tokenNeeded ? "请登录" : "未连接"}</b>
+            <b className={s.statText}>{readingEdition ? "当前页面" : live ? "个人账号" : tokenNeeded ? "请登录" : "未连接"}</b>
             <span>配置来源</span>
           </div>
         </div>
@@ -405,7 +432,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
             <i />
             推送渠道
             <span className={s.hint}>
-              {live
+              {readingEdition ? "邮件和定时服务未连接 · Webhook 仅本页有效" : live
                 ? sendEnabled
                   ? "测试与推送会真实发送"
                   : "当前仅可保存配置，生产发送尚未开启"
@@ -416,11 +443,11 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
           {tokenNeeded && <p role="status">请重新登录飞书后管理个人渠道。</p>}
 
           <div className={s.toolsRow}>
-            <span className={s.hint}>启用后每天 10:30 起发送个人订阅日报 · 北京时间 · 手动与定时每天合计一次</span>
+            <span className={s.hint}>{readingEdition ? "手动推送最近 24 小时的订阅 · 更换 Endpoint 后需重新填写令牌并启用" : "启用后每天 10:30 起发送个人订阅日报 · 北京时间 · 手动与定时每天合计一次"}</span>
             <button
               type="button"
               className={s.pushNow}
-              disabled={!live || !sendEnabled || !enabled.length || pushing}
+              disabled={!live || !sendEnabled || !enabled.length || pushing || (readingEdition && (!articles?.length || !!saving || !!busy || !!Object.keys(editing).length))}
               onClick={pushNow}
             >
               {pushing ? "推送中…" : "推送今日日报"}
@@ -457,13 +484,13 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                     aria-checked={state.enabled}
                     aria-label={`${state.enabled ? "停用" : "启用"}${ch.name}`}
                     className={state.enabled ? `${s.switch} ${s.switchOn}` : s.switch}
-                    disabled={!live || !!busy || !!saving}
+                    disabled={(readingEdition && (ch.id==="email" || pushing)) || !live || !!busy || !!saving}
                     onClick={() => void toggle(ch)}
                   >
                     <i />
                   </button>
                 </header>
-                <p className={s.desc}>{ch.desc}</p>
+                <p className={s.desc}>{readingEdition && ch.id==="email" ? ch.desc+" 邮件服务未连接。" : ch.desc}</p>
                 <div className={s.fields}>
                   {ch.fields.map((f) => {
                     const key = `${ch.id}-${f.key}`;
@@ -505,7 +532,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                               className={s.iconBtn}
                               aria-label="保存"
                               title="保存"
-                              disabled={saving === draftKey}
+                              disabled={!!saving || pushing}
                               onClick={() => void saveField(ch, f.key)}
                             >
                               <span className={s.copied}>{saving === draftKey ? "…" : "保存"}</span>
@@ -517,7 +544,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                                 className={s.iconBtn}
                                 aria-label={`编辑${f.label}`}
                                 title={`编辑${f.label}`}
-                                disabled={!live}
+                                disabled={(readingEdition && (ch.id==="email" || pushing)) || !live}
                                 onClick={() => setEditing((m) => ({ ...m, [draftKey]: "" }))}
                               >
                                 {pencilIcon}
@@ -546,7 +573,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                     <button
                       type="button"
                       className={s.test}
-                      disabled={!live || !!saving || !!busy}
+                      disabled={(readingEdition && (ch.id==="email" || pushing)) || !live || !!saving || !!busy}
                       onClick={() => void clearChannel(ch)}
                     >
                       清除配置
@@ -555,7 +582,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                   <button
                     type="button"
                     className={s.test}
-                    disabled={!live || !sendEnabled || !!busy || !!saving}
+                    disabled={(readingEdition && (ch.id==="email" || pushing || !state.config.endpoint || !!Object.keys(editing).length)) || !live || !sendEnabled || !!busy || !!saving}
                     onClick={() => void sendTest(ch)}
                   >
                     {busy === ch.id ? "发送中…" : "发送测试"}
@@ -565,6 +592,25 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
             ))}
           </div>
 
+          {readingEdition && <details className={s.desc}>
+            <summary>{articles ? "预览订阅日报 · "+articles.length+" 条" : "正在读取信源…"}</summary>
+            <div className={s.toolsRow}>
+              <input className={s.editInput} aria-label="日报标题" value={title} onChange={e=>setTitle(e.target.value)}/>
+              <button className={s.test} disabled={!title.trim()} onClick={()=>{
+                try {localStorage.setItem("d1:pages:title",title);flash("标题已保存");} catch {flash("标题未保存");}
+              }}>保存标题</button>
+              <button className={s.test} disabled={!articles?.length} onClick={()=>void copy("digest",digestText(articles??[]))}>
+                {copied==="digest"?"已复制":"复制摘要"}
+              </button>
+              <button className={s.test} disabled={!articles?.length} onClick={async()=>{
+                try {
+                  if (!("Notification" in window) || await Notification.requestPermission()!=="granted") return flash("通知未授权");
+                  new Notification(dailyTitle(),{body:articles?.[0].title});
+                } catch {flash("浏览器不支持通知");}
+              }}>浏览器通知</button>
+            </div>
+            <ol>{articles?.map(a=><li key={a.id}>{a.title}</li>)}</ol>
+          </details>}
           {logs.length > 0 && (
             <div className={s.logStrip}>
               {logs.slice(0, 6).map((log) => (
@@ -587,7 +633,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
           <div className={s.connect}>
             {["mcp", "skill"].map((kind) => {
               const mcp = kind === "mcp";
-              const endpoint = origin() + (mcp ? "/mcp" : "/api/skill/manifest");
+              const endpoint = readingEdition ? "服务未连接" : origin() + (mcp ? "/mcp" : "/api/skill/manifest");
               const active = clients[kind] ?? [];
               const token = issued[kind];
               return (
@@ -616,6 +662,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                       </code>
                       <button
                         className={s.iconBtn}
+                        disabled={readingEdition}
                         aria-label={"复制 " + kind + " 地址"}
                         onClick={() => void copy(kind, endpoint)}
                       >
@@ -629,11 +676,11 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                       <p>生成个人令牌并妥善保存。将下方地址添加为远程 MCP 服务器，认证方式选择 Bearer，填入令牌。</p>
                       <p>使用命令行时，先在客户端的运行环境中设置 DISCOVERY_ONE_MCP_TOKEN 为个人令牌，再复制对应命令到终端执行。命令不含令牌。</p>
                       <div className={s.issued}>
-                        <button className={s.test} onClick={() => void copy("codex-mcp",
+                        <button className={s.test} disabled={readingEdition} onClick={() => void copy("codex-mcp",
                           `codex mcp add discovery-one --url ${endpoint} --bearer-token-env-var DISCOVERY_ONE_MCP_TOKEN`)}>
                           {copied === "codex-mcp" ? "已复制" : "复制 Codex 命令"}
                         </button>
-                        <button className={s.test} onClick={() => void copy("claude-mcp",
+                        <button className={s.test} disabled={readingEdition} onClick={() => void copy("claude-mcp",
                           `claude mcp add --transport http discovery-one ${endpoint} --header 'Authorization: Bearer \${DISCOVERY_ONE_MCP_TOKEN}'`)}>
                           {copied === "claude-mcp" ? "已复制" : "复制 Claude Code 命令"}
                         </button>
@@ -698,13 +745,13 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
                   )}
                   <footer className={s.cFoot}>
                     {!mcp && (
-                      <button className={s.test} disabled={!live} onClick={downloadSkill}>
+                      <button className={s.test} disabled={readingEdition || !live} onClick={downloadSkill}>
                         下载 SKILL.md
                       </button>
                     )}
                     <button
                       className={s.pushNow}
-                      disabled={!live || !!busy || !!token}
+                      disabled={readingEdition || !live || !!busy || !!token}
                       onClick={() => void manage(kind)}
                     >
                       {active.length ? "新增令牌" : "启用并生成令牌"}
@@ -735,7 +782,7 @@ export function PushBoard({ snap, focusMcp, onMcpFocus }: {
             ))}
           </div>
         </section>
-        <p className={s.note}>个人密钥加密保存。外部接口令牌仅在创建时返回，撤销后立即失效。</p>
+        <p className={s.note}>{readingEdition ? "刷新后清除 Webhook 地址和令牌。MCP、Skill 与平台渠道尚未连接。" : "个人密钥加密保存。外部接口令牌仅在创建时返回，撤销后立即失效。"}</p>
       </div>
 
       {toast && <div className={s.toast}>{toast}</div>}

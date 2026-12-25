@@ -80,7 +80,7 @@ export function SourcesBoard({ daily, loading, groups, intros, onToggle, onToggl
           <div className={s.headTitle}>Subscriptions</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>订阅</h1>
-            <span className={s.headNote}>管理平台聚合、频道与推送范围</span>
+            <span className={s.headNote}>管理聚合页、个人推送与外部接口的内容范围</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -164,10 +164,7 @@ export function SourcesBoard({ daily, loading, groups, intros, onToggle, onToggl
           <div className={s.blockHead}>
             <i />
             频道
-            <span className={s.hint}>订阅后在频道列表中显示</span>
-            {pages && <button className={s.subBtn} disabled={loading || saving} onClick={()=>onApply({
-              channels:subs===intros.length?[]:intros.map(c=>c.id), sources:all.filter(x=>x.on).map(x=>x.id)
-            })}>{subs===intros.length?"取消全部频道":"订阅全部频道"}</button>}
+            <span className={s.hint}>订阅后优先进入日报与聚合页</span>
           </div>
           <div className={s.chRow}>
             {intros.map((c) => (
@@ -244,8 +241,6 @@ export function SourcesBoard({ daily, loading, groups, intros, onToggle, onToggl
             <span className={s.hint}>
               {q ? `命中 ${hitCount} 个信号源` : `已收录 ${today} 条 · 点开平台接入具体来源`}
             </span>
-            {pages && [true,false].map(on=><button key={String(on)} className={s.subBtn}
-              disabled={loading || saving || !hitCount} onClick={()=>bulk(on)}>{on?"全选":"清空"}{q?"匹配项":""}</button>)}
           </div>
           <SourceFlow
             groups={pages ? visibleGroups : groups}
@@ -257,6 +252,14 @@ export function SourcesBoard({ daily, loading, groups, intros, onToggle, onToggl
             onToggle={onToggle}
             onToggleGroup={pages ? cat=>bulk(!visibleGroups.find(g=>g.cat===cat)?.items.every(i=>i.on),cat) : onToggleGroup}
           />
+          {pages && <details style={{marginTop:16,color:"var(--reader-ink)",fontSize:12}}>
+            <summary>批量管理订阅</summary>
+            {pages && <button className={s.subBtn} disabled={loading || saving} onClick={()=>onApply({
+              channels:subs===intros.length?[]:intros.map(c=>c.id), sources:all.filter(x=>x.on).map(x=>x.id)
+            })}>{subs===intros.length?"取消全部频道":"订阅全部频道"}</button>}
+            {pages && [true,false].map(on=><button key={String(on)} className={s.subBtn}
+              disabled={loading || saving || !hitCount} onClick={()=>bulk(on)}>{on?"全选":"清空"}{q?"匹配项":""}</button>)}
+          </details>}
         </section>
       </div>
     </div>

@@ -1,5 +1,6 @@
+import { readingEdition } from "../lib/hosting";
 import { useEffect, useState } from "react";
-import { loadDependencies, saveDependencies, type DependencyGroup } from "../settings";
+import { disconnectedGroups, loadDependencies, saveDependencies, type DependencyGroup } from "../settings";
 import s from "./SystemConfig.module.css";
 
 export function SystemConfig() {
@@ -8,6 +9,11 @@ export function SystemConfig() {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   useEffect(() => {
+    if (readingEdition) {
+      setGroups(disconnectedGroups);
+      setNotice("账号服务未连接，暂不能保存系统配置");
+      return;
+    }
     let alive = true;
     void loadDependencies()
       .then((data) => {
@@ -55,7 +61,7 @@ export function SystemConfig() {
                   type={item.secret ? "password" : "url"}
                   autoComplete="off"
                   className={s.input}
-                  disabled={saving}
+                  disabled={readingEdition || saving}
                   value={draft[item.key] ?? item.value}
                   placeholder={
                     item.secret && item.set ? "已加密保存 · 留空保持不变" : item.placeholder || "未配置"
@@ -65,7 +71,7 @@ export function SystemConfig() {
                 {item.set && (item.secret || item.value !== item.placeholder) && (
                   <button
                     className={s.editBtn}
-                    disabled={saving}
+                    disabled={readingEdition || saving}
                     onClick={() => {
                       if (confirm("确认清除该配置？")) void save({ [item.key]: null });
                     }}
@@ -81,7 +87,7 @@ export function SystemConfig() {
       <div className={s.actions}>
         <button
           className={s.primary}
-          disabled={saving || !Object.keys(draft).length}
+          disabled={readingEdition || saving || !Object.keys(draft).length}
           onClick={() => void save(draft)}
         >
           {saving ? "保存中…" : "保存个人配置"}
