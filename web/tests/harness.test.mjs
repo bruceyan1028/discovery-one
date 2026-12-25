@@ -123,9 +123,13 @@ test("bounded history sends record identifiers without URLs or article text", ()
     research: { sources: [{ id: 2, recordId: "s", url: "https://example.org" }] },
   }));
   const history = harness.historyFor(turns, "research");
-  assert.equal(harness.historyFor(turns, "chat").length, 12);
-  assert.equal(history.length, 4);
-  assert.deepEqual(history[0], { question: "14", answer: "答".repeat(2000), sources: { 2: "s" } });
+  assert.equal(harness.historyFor([...turns, ...turns].map(t => ({ ...t, answer: "短" }))).length, 30);
+  const large = harness.historyFor(turns.map(t => ({ ...t, answer: "答".repeat(10000) })));
+  assert.equal(large.length, 5);
+  assert.equal(large.at(-1).answer.length, 8000);
+  assert.deepEqual(harness.historyFor(turns, "chat"), history);
+  assert.equal(history.length, 18);
+  assert.deepEqual(history[0], { question: "0", answer: "答".repeat(2100), sources: { 2: "s" } });
 });
 
 test("focusing a different source keeps the question and replaces only the shortcut", () => {
@@ -384,4 +388,26 @@ test("model selection and files apply only to the current local turn",async t =>
   assert.equal(calls[0].files[0].name,"note.md");
   const history=harness.historyFor([{...prompt,answer:"ok",attachmentNames:["note.md"]}],"chat");
   assert.doesNotMatch(JSON.stringify(history),/note.md|T0s=/);
+});
+
+test("resume only a local conversation from the selected provider and a compatible bridge", async () => {
+  const session_id = "11111111-1111-4111-8111-111111111111";
+  const resume_token = "b".repeat(32);
+  const frame = { type: "done", answer: "答", native: { session_id, resume_token } };
+  const native = await harness.readAnswer(stream(frame), () => {}, true);
+  assert.deepEqual(native.native, frame.native);
+  assert.equal((await harness.readAnswer(stream(frame), () => {})).native, undefined);
+  const prompt = { question: "继续", mode: "chat", mentions: [], quote: "" };
+  const turn = { ...prompt, ...native, responder: "claude" };
+  const payload = copilot.agentRequest("claude", prompt, [turn]);
+  assert.equal(payload.resume_token, resume_token);
+  assert.doesNotMatch(JSON.stringify(payload), /session_id/);
+  assert.equal(copilot.agentRequest("codex", prompt, [turn]).resume_token, undefined);
+  assert.equal(copilot.agentRequest("claude", prompt, [turn], 2).resume_token, undefined);
+  assert.equal(copilot.agentRequest("claude", prompt, []).resume_token, undefined);
+  assert.deepEqual(harness.requestFor(prompt, [turn]).history, []);
+  assert.match(harness.resumeCommand(turn), /claude --resume 11111111-/);
+  assert.match(harness.resumeCommand({ ...turn, responder: "codex" }), /codex resume 11111111-/);
+  assert.equal(harness.resumeCommand({ ...turn, native: { session_id: "invalid && input" } }), undefined);
+  assert.equal(harness.toolLabel("web_search"), "搜索网页");
 });

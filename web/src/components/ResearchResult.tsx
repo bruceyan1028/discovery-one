@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   traceId,
+  resumeCommand,
   toolLabel,
   researchDuration,
   workflowPath,
@@ -107,6 +108,8 @@ type Props = {
 export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props) {
   const report = turn.research;
   const trace = traceId(turn.trace_id);
+  const command = resumeCommand(turn);
+  const [copyLabel, setCopyLabel] = useState("复制命令");
   const [copied, setCopied] = useState("");
   useEffect(() => {
     if (!copied) return;
@@ -141,8 +144,8 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
         <details className={s.details}>
           <summary>
             <Glyph name="down" size={15} />
-            {local ? "检索过程" : "研究过程"} · 找到 {report.found} 条，{local ? "摘录" : "核对"}{" "}
-            {report.sources.length} 条 ·{" "}
+            {local ? "检索过程" : "研究过程"} · {report.web_found ? "网页 " + report.web_found + " 条 · " : ""}
+            站内 {report.found} 条，{local ? "摘录" : "核对"} {report.sources.length} 条 ·{" "}
             {report.seconds === 0 && !report.workflow?.elapsed_ms
               ? "不足 0.1 秒"
               : researchDuration(report.seconds * 1000)}
@@ -151,7 +154,7 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           <Steps steps={report.steps} />
         </details>
       )}
-      {!report && turn.responder !== "claude" && turn.responder !== "codex" && (workflowPath(turn.workflow) || !!turn.tools?.length) && (
+      {!report && (turn.tools?.length || (!command && workflowPath(turn.workflow))) && (
         <details className={s.details}>
           <summary>
             <Glyph name="down" size={15} />
@@ -194,8 +197,10 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           </div>
         </section>
       )}
-      {turn.responder === "codex" || turn.responder === "claude"
-        ? <Suspense fallback={<div className={s.answer}>{turn.answer}</div>}><AgentAnswer text={turn.answer} citations={turn.citations} /></Suspense>
+      {!local && turn.responder
+        ? <Suspense fallback={<div className={s.answer}>{turn.answer}</div>}>
+            <AgentAnswer text={turn.answer} citations={turn.citations ?? report?.sources} showReferences={!report} />
+          </Suspense>
         : <AnswerBody text={turn.answer} sources={report?.sources} />}
       <div className={s.actions}>
         <button onClick={() => void copy()}>
@@ -207,6 +212,24 @@ export function Result({ turn, onFocusSource, onEdit, onFollowUp, local }: Props
           编辑问题
         </button>
       </div>
+      {command && turn.responder && (
+        <details className={s.details} onToggle={({ currentTarget }) => {
+          if (currentTarget.open) currentTarget.scrollIntoView({ block: "nearest" });
+          else setCopyLabel("复制命令");
+        }}>
+          <summary><Glyph name="down" size={15} />在 {responderNames[turn.responder]} 中继续</summary>
+          <p>在这台 Mac 的终端运行以下命令，打开同一会话。</p>
+          <code>{command}</code>
+          <button className={s.copyCommand} onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(command);
+              setCopyLabel("已复制命令");
+            } catch {
+              setCopyLabel("请手动复制上方命令");
+            }
+          }} aria-live="polite">{copyLabel}</button>
+        </details>
+      )}
       {trace && (
         <details className={s.details}>
           <summary>

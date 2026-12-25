@@ -68,7 +68,7 @@ class GraphIsolationTest(unittest.TestCase):
                     if advance(stream) is None or worker.submit(advance, stream).result() is None:
                         streams.remove(stream)
 
-        self.assertEqual(turns[0].workflow["nodes"], ["scope", "plan", "search"])
+        self.assertEqual(turns[0].workflow["nodes"], ["scope", "plan", "search", "report", "citations"])
         self.assertEqual(turns[1].workflow["nodes"], ["scope", "read", "report", "citations"])
         self.assertIsNot(graphs[0].checkpointer, graphs[1].checkpointer)
         for graph in graphs:

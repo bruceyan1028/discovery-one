@@ -587,10 +587,16 @@
 .details:not([open]) summary svg {
   transform: rotate(-90deg);
 }
+.details .copyCommand {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .details code {
   display: block;
   padding: 6px 10px;
   user-select: all;
+  overflow-wrap: anywhere;
 }
 .flow,
 .steps {
@@ -1161,6 +1167,7 @@
 [data-agent] .agentAnswer :is(h1,h2,h3,h4) { margin: 1.35em 0 .5em; line-height: 1.45; }
 .agentAnswer > :is(h1,h2,h3,h4):first-child { margin-top: 0; }
 .agentAnswer a { text-decoration: underline; text-underline-offset: 3px; }
+.agentAnswer a + a { margin-inline-start: .35em; }
 .agentAnswer a.reference, .references summary {
   font: 500 12px/1.7 var(--sans);
   background: var(--key);

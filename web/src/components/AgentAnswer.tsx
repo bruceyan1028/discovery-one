@@ -72,7 +72,9 @@ function CodeBlock({ language, value, children }: { language: string; value: str
   </div>;
 }
 
-export function AgentAnswer({ text, citations = [] }: { text: string; citations?: Citation[] }) {
+export function AgentAnswer({ text, citations = [], showReferences = true }: {
+  text: string; citations?: Citation[]; showReferences?: boolean;
+}) {
   const sources = citations.filter((item) => /^https?:\/\//i.test(item.url));
   return (
     <div className={s.agentAnswer}>
@@ -93,7 +95,7 @@ export function AgentAnswer({ text, citations = [] }: { text: string; citations?
             value={code.children[0].value}>{children}</CodeBlock>;
         },
       }}>{text}</Markdown>
-      {sources.length > 0 && <details className={s.references}>
+      {showReferences && sources.length > 0 && <details className={s.references}>
         <summary>本轮资料 · {sources.length}</summary>
         {sources.map((item) => <a key={item.id} href={item.url} target="_blank" rel="noopener noreferrer">
           <small>{item.id} · {item.source}</small>{item.title} ↗

@@ -39,8 +39,8 @@ def build_graph(*, studio=False):
     graph.add_edge(START, "scope")
     graph.add_conditional_edges("scope", _decision, {True: "read", False: "plan"})
     graph.add_edge("plan", "search")
-    graph.add_conditional_edges("search", _decision, {True: "select", False: END})
-    graph.add_conditional_edges("select", _decision, {True: "read", False: END})
+    graph.add_conditional_edges("search", _decision, {True: "select", False: "report"})
+    graph.add_conditional_edges("select", _decision, {True: "read", False: "report"})
     graph.add_edge("read", "report")
     graph.add_edge("report", "citations")
     graph.add_edge("citations", END)
@@ -86,11 +86,10 @@ def _native(run):
     exclusive = yield from _stage(run, "scope")
     if not exclusive:
         yield from _stage(run, "plan")
-        if not (yield from _stage(run, "search")):
-            return
-        if not (yield from _stage(run, "select")):
-            return
-    yield from _stage(run, "read")
+        if (yield from _stage(run, "search")):
+            yield from _stage(run, "select")
+    if run.ids:
+        yield from _stage(run, "read")
     yield from _stage(run, "report")
     yield from _stage(run, "citations")
 

@@ -35,7 +35,12 @@ class BridgeRequest(agents.AgentRequest):
 
 def approve(agent, origin):
     name = {"codex": "Codex", "claude": "Claude Code"}[agent]
-    message = f"允许 {origin} 使用本机 {name} 进行 30 分钟只读问答？将向页面提供模型列表和推理档位，并发送一次 OK 测试。问答和附件使用对应账号额度。"
+    search = "可搜索公开网页，检索词可能发送给 Exa。" if agent == "claude" else "可使用 Codex 联网搜索。"
+    message = (
+        f"允许 {origin} 使用本机 {name} 进行 30 分钟对话？{search}"
+        "本机 CLI 会保存对话及附件内容。页面将获得模型列表、推理档位和会话编号。"
+        "连接会发送一次 OK 测试，使用对应账号额度。"
+    )
     if agent == "claude" and os.getenv("DISCOVERY_CLAUDE_USER_SETTINGS") == "1":
         message += " Claude 将使用你的用户配置。"
     script = f'display dialog "{message}" with title "Discovery One" buttons {{"取消", "允许连接"}} default button 1 cancel button 1 giving up after 60'
@@ -91,7 +96,7 @@ def create_bridge():
             token = secrets.token_urlsafe(32)
             catalog = agents.discover(provider, binary)
             sessions[origin, provider] = (token, binary, time.monotonic() + 1800, catalog)
-            return {"token": token, "protocol": 2, **catalog}
+            return {"token": token, "protocol": 3, **catalog}
         finally:
             pairing.release()
 
@@ -116,7 +121,8 @@ def create_bridge():
                 raise HTTPException(400, "请重新选择本机模型和推理强度")
         signals = [item.model_dump() for item in body.signals]
         turn = agents.AgentRequest(**body.model_dump(exclude={"signals"}))
-        return StreamingResponse(agents.sse(None, None, turn, session[1], signals=signals),
+        return StreamingResponse(agents.sse(None, None, turn, session[1], signals=signals,
+                                            origin=key[0], verify=action == "verify"),
                                  media_type="text/event-stream")
 
     return app

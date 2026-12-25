@@ -61,11 +61,11 @@ def check_path(events, engine, nodes):
     ("replies", "path", "snippet"),
     [
         (['{"queries":["OpenAI"]}', '{"read":[1,1,99]}', "结果[1,9]"], NODES, "结果[1]〔来源未核实〕"),
-        (['{"queries":["NoSuchDemoWord"]}'], NODES[:3], "未找到"),
-        (['{"queries":["OpenAI"]}', '{"read":[]}'], NODES[:4], "关联不足"),
+        (['{"queries":["NoSuchDemoWord"]}', "完成计算"], NODES[:3] + NODES[-2:], "完成计算"),
+        (['{"queries":["OpenAI"]}', '{"read":[]}', "完成写作"], NODES[:4] + NODES[-2:], "完成写作"),
     ],
 )
-def test_engines_match_prompts_results_and_early_exits(client, model, replies, path, snippet):
+def test_engines_match_prompts_results_and_optional_evidence(client, model, replies, path, snippet):
     scripted, prompts = model
     runs = []
     for engine in ("native", "langgraph"):
@@ -166,13 +166,13 @@ def test_graph_traces_nest_under_the_correct_stage_and_preserve_root_metrics(cli
 
 def test_graph_search_failure_is_not_an_empty_result(client, model, monkeypatch):
     replies, prompts = model
-    replies.append('{"queries":["OpenAI"]}')
+    replies.extend(['{"queries":["OpenAI"]}', "继续回答"])
 
     def failed_search(*args):
         raise RuntimeError("private-detail")
 
     monkeypatch.setattr(research_harness, "_search", failed_search)
     events = ask(client, engine="langgraph")
-    assert events[-1]["type"] == "error"
-    assert "暂不可用" in events[-1]["message"]
-    assert len(prompts) == 1 and "private-detail" not in repr(events)
+    assert events[-1]["type"] == "done" and events[-1]["answer"] == "继续回答"
+    assert any(step["status"] == "error" for step in events[-1]["research"]["steps"])
+    assert len(prompts) == 2 and "private-detail" not in repr(events)

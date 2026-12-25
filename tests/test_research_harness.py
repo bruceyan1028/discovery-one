@@ -105,17 +105,18 @@ def test_priority_and_limits(client, gateway):
 
 
 def test_no_hits_vs_failed_search(client, gateway, monkeypatch):
-    gateway.reply("bad plan", '{"queries":["agent"]}')
-    assert "未找到" in ask(client, "noSuchDemoResult")[-1]["answer"]
+    gateway.reply("bad plan", "独立回答", '{"queries":["agent"]}', "仍能回答")
+    assert ask(client, "noSuchDemoResult")[-1]["answer"] == "独立回答"
 
     def fail(*args):
         raise RuntimeError("private detail")
 
     monkeypatch.setattr(rh, "_search", fail)
     events = ask(client)
-    assert "暂不可用" in events[-1]["message"]
-    assert events[-2]["status"] == "error"
-    assert len(gateway.requests) == 2
+    assert events[-1]["answer"] == "仍能回答"
+    assert any(event.get("status") == "error" for event in events)
+    assert "private detail" not in str(events)
+    assert len(gateway.requests) == 4
 
 
 def test_date_filter(seeded_db, settings):
@@ -246,11 +247,11 @@ def test_time_budget(client, gateway, monkeypatch):
 
 
 def test_research_no_relevant_evidence(client, gateway):
-    gateway.reply('{"queries":["OpenAI"]}', '{"read":[]}')
+    gateway.reply('{"queries":["OpenAI"]}', '{"read":[]}', "通用回答")
     done = ask(client)[-1]
     assert done["research"]["found"] > 0 and not done["research"]["sources"]
-    assert "关联不足" in done["answer"]
-    assert len(gateway.requests) == 2
+    assert done["answer"] == "通用回答"
+    assert len(gateway.requests) == 3
 
 
 @pytest.mark.parametrize(

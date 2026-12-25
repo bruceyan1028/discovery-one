@@ -60,7 +60,8 @@ def test_mirror_receives_only_routing_state(mirror):
 
 
 def test_research_preserves_false_decisions(mirror):
-    assert len(list(scripted([("scope", False), ("plan", False), ("search", False)], graph="research"))) == 3
+    stages = ["scope", "plan", "search", "report", "citations"]
+    assert len(list(scripted([(name, False) for name in stages], graph="research"))) == len(stages)
     assert calls(mirror)[2][2]["command"] == {"resume": False}
     assert calls(mirror)[-1][2]["metadata"]["discovery_status"] == "complete"
 

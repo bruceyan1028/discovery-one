@@ -39,7 +39,9 @@ def test_probe_discards_context_and_ask_preserves_raw_markdown(client, monkeypat
     prompts = []
     answer = "    code\n\n  保留空白  \n"
 
-    def invoke(agent, binary, prompt):
+    def invoke(agent, binary, prompt, **options):
+        assert options["verify"] is (not prompts)
+        assert options["web"] is bool(prompts)
         prompts.append(prompt.decode())
         yield None
         return "\n".join(json.dumps(e) for e in [

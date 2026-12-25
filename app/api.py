@@ -410,7 +410,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             if not choice or (body.effort and body.effort not in choice["efforts"]):
                 raise HTTPException(status_code=400, detail="请重新选择模型和推理强度")
         return StreamingResponse(
-            local_agents.sse(db, settings, body, binary),
+            local_agents.sse(db, settings, body, binary, origin=request.headers["origin"]),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )

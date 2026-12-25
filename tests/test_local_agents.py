@@ -112,9 +112,10 @@ def test_isolated_launch_parameters(agent, monkeypatch, tmp_path):
     monkeypatch.setenv("LANGSMITH_API_KEY", "private-key")
     monkeypatch.setenv("HTTPS_PROXY", "private-url")
     monkeypatch.setenv("NO_PROXY", "private-domain, chatgpt.com")
+    (tmp_path / "empty-home").mkdir()
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "empty-home")
     with patch.object(agents.subprocess, "Popen") as popen:
-        agents._launch(agent, f"/synthetic/{agent}", tmp_path)
+        agents._launch(agent, f"/synthetic/{agent}", tmp_path, verify=True)
     args, kwargs = popen.call_args.args[0], popen.call_args.kwargs
     assert args[0] == agents._SANDBOX and not kwargs.get("shell")
     assert kwargs["start_new_session"] and kwargs["stderr"] == subprocess.DEVNULL
@@ -146,7 +147,7 @@ def test_claude_user_settings_opt_in_grants_one_read_only_path(monkeypatch, tmp_
     monkeypatch.setenv("DISCOVERY_CLAUDE_USER_SETTINGS", "1")
     monkeypatch.setattr(Path, "home", lambda: home)
     with patch.object(agents.subprocess, "Popen") as popen, patch.object(Path, "read_text") as read:
-        agents._launch("claude", "/synthetic/claude", scratch)
+        agents._launch("claude", "/synthetic/claude", scratch, verify=True)
         read.assert_not_called()
     args = popen.call_args.args[0]
     assert args[args.index("--settings") + 1] == str(settings)
@@ -160,7 +161,7 @@ def test_claude_user_settings_opt_in_grants_one_read_only_path(monkeypatch, tmp_
 
 def fake_launch(script):
     # Real pipes and real subprocess cleanup, with only a self-contained test program.
-    def launch(agent, binary, tmp):
+    def launch(agent, binary, tmp, **options):
         return subprocess.Popen(
             [sys.executable, "-I", "-B", "-c", script], start_new_session=True, env={}, cwd=tmp,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -194,7 +195,7 @@ def test_cli_success_with_redacted_trace_and_explicit_context(local, agent, monk
     history = [{"question": "private-q", "answer": "private-a"}] * 12
     payload = BODY | {"agent": agent, "mentions": ["demo-001"], "quote": "private-quote", "history": history}
     events = decode(local.post(URL, json=payload, headers=HEADERS))
-    assert [event["type"] for event in events] == ["workflow", "delta", "done"]
+    assert [event["type"] for event in events] == ["workflow", "delta", "notice", "done"]
     done = events[-1]
     assert done["answer"] == events[1]["text"] == text and done["tools"] == []
     assert done["workflow"]["nodes"] == ["chat_model"] and "secret-" not in repr(events)
@@ -205,8 +206,9 @@ def test_cli_success_with_redacted_trace_and_explicit_context(local, agent, monk
     outputs = {call.args[0]: call.kwargs["outputs"] for call in sink.update_run.call_args_list}
     assert outputs[starts[-1]["id"]]["usage_metadata"]["total_tokens"] == 15
     assert "@" not in capture.read_text()
-    prompt = json.loads(capture.read_text().split("\n", 1)[1])
-    assert prompt["history"] == history and prompt["question"] == BODY["question"]
+    question, context = capture.read_text().split("\n\n", 1)
+    prompt = json.loads(context.split("\n", 1)[1])
+    assert prompt["history"] == history and question.replace(r"\u0040", "@") == BODY["question"]
     assert prompt["quote"] == payload["quote"] and len(prompt["signals"]) == 1
     assert prompt["signals"][0]["signal_id"] == "demo-001" and "url" not in prompt["signals"][0]
     launch.assert_called_once()
@@ -233,8 +235,8 @@ def test_timeout_or_close_reaps_process_and_releases_slot(local, settings, seede
     children = []
     launch = fake_launch("import time; time.sleep(60)")
 
-    def start(*args):
-        children.append(launch(*args))
+    def start(*args, **kwargs):
+        children.append(launch(*args, **kwargs))
         return children[-1]
 
     monkeypatch.setattr(agents, "_launch", start)

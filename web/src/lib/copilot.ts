@@ -109,20 +109,22 @@ export function composerMode(view: ResearchView, choice?: Prompt["mode"], draftM
 
 export const modeLabels = { chat: "普通问答", research: "深度研究" };
 export const modeHints = {
-  chat: "直接回答，按需查站内资料或统计",
-  research: "规划检索、比对多篇资料并核对引用编号",
+  chat: "按需用 Exa 搜索网页或查阅站内资料",
+  research: "按需检索 Exa 与站内资料，比较证据并核对来源",
 };
 
 // The workspace and each CLI keep separate threads. A change of provider must
 // never resend the previous provider's messages, citations or diagnostic fields.
-export function agentRequest(agent: LocalAgent, prompt: Prompt, turns: Exchange[]) {
+export function agentRequest(agent: LocalAgent, prompt: Prompt, turns: Exchange[], protocol = 3) {
+  const history = turns.filter((t) => t.responder === agent);
+  const token = history.at(-1)?.native?.resume_token;
   return {
+    ...(protocol >= 3 && token && /^[a-f0-9]{32}$/.test(token) && { resume_token: token }),
     agent,
     question: prompt.question,
     quote: prompt.quote,
     mentions: prompt.mentions,
-    history: turns
-      .filter((t) => t.responder === agent)
+    history: history
       .slice(-12)
       .map(({ question, answer }) => ({
         question,

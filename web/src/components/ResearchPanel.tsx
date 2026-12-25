@@ -30,6 +30,7 @@ import {
   focusDraft,
   toolLabel,
   type Exchange,
+  type Progress,
   type Prompt,
   type Step,
   type Thread,
@@ -452,7 +453,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         setEffort(connection.effort);
         setProtocol(connection.protocol);
         setOffline(false);
-        setNotice(connection.protocol < 2 ? "本机助手需要更新才能选模型和添加附件" :
+        setNotice(connection.protocol < 3 ? "本机助手版本较旧，更新后可联网搜索并续接原生会话" :
           connection.models.length ? "" : "客户端未返回模型列表，本轮使用客户端默认模型");
       }
     } catch (err) {
@@ -509,36 +510,32 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setBusy(true);
     try {
       const uploads = await encodeFiles(files);
+      const progress = (event: Progress) => {
+        if (event.type === "workflow") setFlow(event);
+        if (event.type === "step")
+          setSteps((old) => {
+            const next = [...old];
+            next[event.index] = event;
+            return next;
+          });
+        if (event.type === "delta") setPartial((old) => old + event.text);
+        if (event.type === "notice") setNotice(event.text);
+        if (event.type === "tool") {
+          setPartial("");
+          setSteps((old) => [...old, { label: toolLabel(event.name), status: "running" }]);
+        }
+        if (event.type === "tool_result")
+          setSteps((old) => [
+            ...old.slice(0, -1),
+            { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
+          ]);
+      };
       const result = bridge
-        ? await bridgeAnswer(bridge, verified, controller.signal, { prompt, turns, articles, model, effort, files: uploads })
+        ? await bridgeAnswer(bridge, verified, controller.signal, {
+            prompt, turns, articles, model, effort, files: uploads, protocol, progress,
+          })
         : available
-        ? await ask(
-            prompt,
-            turns,
-            controller.signal,
-            (event) => {
-              if (event.type === "workflow") setFlow(event);
-              if (event.type === "step")
-                setSteps((old) => {
-                  const next = [...old];
-                  next[event.index] = event;
-                  return next;
-                });
-              if (event.type === "delta") setPartial((old) => old + event.text);
-              if (event.type === "notice") setNotice(event.text);
-              if (event.type === "tool") {
-                setPartial("");
-                setSteps((old) => [...old, { label: toolLabel(event.name), status: "running" }]);
-              }
-              if (event.type === "tool_result")
-                setSteps((old) => [
-                  ...old.slice(0, -1),
-                  { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
-                ]);
-            },
-            agent,
-            pairing, uploads, model, effort,
-          )
+        ? await ask(prompt, turns, controller.signal, progress, agent, pairing, uploads, model, effort)
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
@@ -855,7 +852,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           ) : agent ? (
             <span className={s.direct}>
               <Glyph name="shield" size={16} />
-              {responderNames[agent]} · 只读问答
+              {responderNames[agent]} · 本机助手
             </span>
           ) : available ? (
             <div className={s.modes} role="group" aria-label="对话模式">
@@ -958,9 +955,11 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       {health && (!bridge || health.login_required) && <WorkbenchAccess health={health} busy={busy} connected={!!pairing} onConnect={connectPages} />}
       {available && !health?.login_required && (
         <small className={s.disclosure}>
-          {files.length ? "附件只随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : agent ? (
-            "本机只读问答 · 发送所选资料、问题和本会话历史，使用对应账号额度"
-          ) : (
+          {agent ? (
+            bridge && verified && protocol < 3
+              ? "旧版本仅支持资料问答，更新本机助手后可搜索网页并保存会话"
+              : "按需联网搜索 · 对话和附件内容会保存在本机助手中，使用对应账号额度"
+          ) : files.length ? "附件随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : (
             <>
               {simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
             </>
@@ -1034,7 +1033,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                     aria-label={"删除对话 " + thread.turns[0].question}
                     disabled={busy}
                     onClick={() => {
-                      if (!confirm("删除此浏览器中的这段对话？")) return;
+                      if (!confirm(agent ? "删除浏览器中的对话？本机助手中的会话记录会保留。" : "删除此浏览器中的这段对话？")) return;
                       if (thread.id === id) select("");
                       persist(threads.filter((t) => t.id !== thread.id));
                     }}

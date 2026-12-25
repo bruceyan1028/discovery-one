@@ -28,9 +28,10 @@ export type Workflow = {
   elapsed_ms?: Record<string, number>;
   durations_ms?: number[];
 };
-export type Report = { steps: Step[]; sources: Source[]; found: number; seconds: number; workflow?: Workflow };
+export type Report = { steps: Step[]; sources: Source[]; found: number; web_found?: number; seconds: number; workflow?: Workflow };
 export type Citation = { id: number; title: string; source: string; url: string };
 export type Answer = {
+  native?: { session_id: string; resume_token: string };
   citations?: Citation[];
   answer: string;
   research?: Report;
@@ -41,7 +42,7 @@ export type Answer = {
 export type Prompt = { question: string; mode: "chat" | "research"; mentions: string[]; quote: string };
 export type Exchange = Answer & Prompt & { modelLabel?: string; attachmentNames?: string[]; responder?: Responder; simulated?: boolean };
 export type Thread = { id: string; turns: Exchange[] };
-type Progress =
+export type Progress =
   | { type: "delta" | "notice"; text: string }
   | { type: "tool"; name: string }
   | { type: "tool_result"; name: string; ok: boolean }
@@ -62,6 +63,8 @@ const labels: Record<string, string> = {
 };
 
 const toolNames = new Map([
+  ["web_search", "搜索网页"],
+  ["web_fetch", "读取网页"],
   ["search_signals", "检索站内资料"],
   ["get_signal", "阅读资料"],
   ["stats", "查询统计"],
@@ -110,12 +113,30 @@ export function emptyDraft(draft: string) {
   return !draft.trim().replace(sourcePrefix, "");
 }
 
-export function historyFor(turns: Exchange[], mode: Prompt["mode"]) {
-  return turns.slice(mode === "research" ? -4 : -12).map(({ question, answer, research }) => ({
+// Both modes use the same thread. Do not forward native session handles,
+// file data, tool outputs or diagnostic fields to the workspace model.
+export function historyFor(turns: Exchange[]) {
+  const history = turns.slice(-30).map(({ question, answer, research, quote }) => ({
     question,
-    answer: answer.slice(0, 2000),
+    answer: answer.slice(0, 8000),
+    ...(quote && { quote }),
     sources: Object.fromEntries(research?.sources.map((s) => [s.id, s.recordId]) ?? []),
   }));
+  let remaining = 48000;
+  for (let index = history.length - 1; index >= 0; index--) {
+    const turn = history[index];
+    remaining -= turn.question.length + turn.answer.length + (turn.quote?.length ?? 0);
+    if (remaining < 0) return history.slice(index + 1);
+  }
+  return history;
+}
+
+export function resumeCommand(turn: Exchange) {
+  const id = traceId(turn.native?.session_id);
+  if (!id) return;
+  if (turn.responder === "claude") return "cd ~/.discovery-one/claude && claude --resume " + id;
+  if (turn.responder === "codex")
+    return 'cd ~/.discovery-one/codex && CODEX_HOME="$HOME/.discovery-one/codex-home" codex resume ' + id;
 }
 
 export function requestFor(prompt: Prompt, turns: Exchange[]) {
@@ -124,7 +145,7 @@ export function requestFor(prompt: Prompt, turns: Exchange[]) {
     question: prompt.question,
     mentions: prompt.mentions,
     quote: prompt.quote,
-    history: historyFor(turns, prompt.mode),
+    history: historyFor(turns.filter(t => !t.responder || t.responder === "workspace")),
   };
 }
 
@@ -132,6 +153,7 @@ export function requestFor(prompt: Prompt, turns: Exchange[]) {
 export async function readAnswer(
   body: ReadableStream<Uint8Array>,
   progress: (event: Progress) => void,
+  local = false,
 ): Promise<Answer> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -151,6 +173,10 @@ export async function readAnswer(
         }
         if (event.type === "done")
           return {
+            ...(local && event.native && traceId(event.native.session_id) &&
+              /^[a-f0-9]{32}$/.test(event.native.resume_token) && {
+                native: { session_id: event.native.session_id, resume_token: event.native.resume_token },
+              }),
             answer: event.answer,
             research: event.research,
             workflow: event.workflow,
@@ -206,7 +232,7 @@ export async function ask(
   if (!res.body || !res.headers.get("content-type")?.includes("text/event-stream")) {
     throw new Error("需要连接 Discovery One API 才能提问");
   }
-  return readAnswer(res.body, progress);
+  return readAnswer(res.body, progress, !!agent);
 }
 
 const bridgeRoot = "http://127.0.0.1:18743/";
@@ -250,11 +276,11 @@ export async function bridgeAnswer(
   agent: LocalAgent,
   code: string,
   signal: AbortSignal,
-  turn?: { model?: string; effort?: string; files?: Upload[]; prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
+  turn?: { protocol?: number; progress?: (event: Progress) => void; model?: string; effort?: string; files?: Upload[]; prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
 ): Promise<Answer> {
   if (!hostedWorkbench() || !code) throw new Error("请先验证本机助手");
   const request = turn
-    ? agentRequest(agent, turn.prompt, turn.turns)
+    ? agentRequest(agent, turn.prompt, turn.turns, turn.protocol)
     : { agent, question: "只回复 OK", mentions: [] };
   const citations: Citation[] = [];
   const signals = request.mentions.map((id, index) => {
@@ -271,7 +297,7 @@ export async function bridgeAnswer(
   const response = await fetch(bridgeRoot + agent + (turn ? "/ask" : "/verify"), {
     ...localPost,
     headers: { Authorization: "Bearer " + code, "Content-Type": "application/json" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(130000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(turn ? 250000 : 130000)]),
     body: JSON.stringify({ ...request, mentions: [], signals,
       ...(turn?.model && { model: turn.model }), ...(turn?.effort && { effort: turn.effort }),
       ...(turn?.files?.length && { files: turn.files }) }),
@@ -284,7 +310,7 @@ export async function bridgeAnswer(
   if (response.status === 403) throw new Error("请重新授权所选助手");
   if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("text/event-stream"))
     throw new Error("本机助手未能处理请求");
-  const result = await readAnswer(response.body, () => {});
+  const result = await readAnswer(response.body, turn?.progress ?? (() => {}), true);
   if (!result.answer?.trim() || (!turn && result.answer.trim() !== "OK"))
     throw new Error("本机助手未返回预期回答，请重新验证");
   return { ...result, citations };
