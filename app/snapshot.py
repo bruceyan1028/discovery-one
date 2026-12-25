@@ -71,7 +71,7 @@ _VIEW = {
     "video": "video",
     "podcast": "podcast",
     "x": "thread",
-    "hn": "essay",
+    "hn": "hn",
     "xhs": "note",
 }
 

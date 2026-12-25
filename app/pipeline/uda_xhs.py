@@ -344,24 +344,42 @@ def parse_jsonl(payload: bytes) -> tuple[list[dict[str, Any]], str]:
 
 def _first(row: dict[str, Any], *keys: str) -> Any:
     for key in keys:
-        if key in row and row[key] not in (None, ""):
-            return row[key]
+        value = row.get(key)
+        if value not in (None, "", [], {}):
+            return value
     return None
 
 
-def _nested(row: dict[str, Any], *paths: tuple[str, str]) -> Any:
-    for head, tail in paths:
-        value = row.get(head)
-        if isinstance(value, dict) and value.get(tail):
-            return value[tail]
+def _nested(row: dict[str, Any], *paths: tuple[str, ...]) -> Any:
+    for path in paths:
+        value: Any = row
+        for key in path:
+            if not isinstance(value, dict):
+                value = None
+                break
+            value = value.get(key)
+        if value not in (None, "", [], {}):
+            return value
     return None
 
 
 def _int(value: Any) -> int:
-    try:
-        return int(float(value))
-    except (TypeError, ValueError):
+    if isinstance(value, (int, float)):
+        return int(value)
+    text = str(value or "").strip()
+    if not text:
         return 0
+    match = re.match(r"^(\d+(?:\.\d+)?)\s*([万wWkK]?)$", text)
+    if not match:
+        digits = re.sub(r"[^\d]", "", text)
+        return int(digits) if digits else 0
+    number = float(match.group(1))
+    unit = match.group(2).lower()
+    if unit in {"万", "w"}:
+        number *= 10000
+    elif unit == "k":
+        number *= 1000
+    return int(number)
 
 
 def _iso_time(value: Any) -> str:
@@ -424,7 +442,53 @@ def row_to_item(row: dict[str, Any], source: dict[str, Any]) -> RawItem | None:
     metrics_raw = _first(row, "metrics", "public_metrics", "statistics", "interact_info", "interactInfo") or {}
     if not isinstance(metrics_raw, dict):
         metrics_raw = {}
-    metric = lambda *keys: _int(_first(metrics_raw, *keys))  # noqa: E731
+
+    def metric(*keys: str) -> int | None:
+        value = _first(metrics_raw, *keys)
+        return _int(value) if value is not None and re.search(r"\d", str(value)) else None
+
+    note_type = str(_first(row, "content_type", "note_type", "type") or "normal").lower()
+    media_assets = _first(row, "media_assets", "attachments") or {}
+    images = _first(row, "images", "image_list", "imageList") or _nested(media_assets, ("images",)) or []
+    image_urls: list[str] = []
+    for image in images if isinstance(images, list) else []:
+        if isinstance(image, str):
+            image_urls.append(image)
+        elif isinstance(image, dict):
+            url = _first(image, "url_default", "urlDefault", "url")
+            if url:
+                image_urls.append(str(url))
+    # UDA 真实 schema：media 是 [{url, media_type: image|video, order, ...}]
+    videos: list[dict[str, Any]] = []
+    assets = row.get("media")
+    ordered = [item for item in assets if isinstance(item, dict)] if isinstance(assets, list) else []
+    for item in sorted(ordered, key=lambda asset: _int(asset.get("order"))):
+        url = str(_first(item, "playbackUrl", "playback_url", "url") or "")
+        if not url:
+            continue
+        kind = str(item.get("media_type") or "").lower()
+        if kind == "video" or url.lower().split("?")[0].endswith((".mp4", ".m3u8")):
+            videos.append({
+                "id": note_id,
+                "platform": PLATFORM,
+                "url": url,
+                "thumbnailUrl": _first(item, "thumbnail_url", "thumbnailUrl", "cover_url") or "",
+                "durationSec": _int(_first(item, "duration_seconds", "durationSec"))
+                or _int(item.get("duration_ms")) // 1000,
+            })
+        elif kind == "image" or not kind:
+            image_urls.append(url)
+    if isinstance(media_assets, dict) and isinstance(media_assets.get("videos"), list):
+        videos = videos or media_assets["videos"]
+    cover = str(
+        _first(row, "cover_image_url", "cover_url", "image_url")
+        or _nested(row, ("cover", "url_default"), ("cover", "urlDefault"), ("cover", "url"))
+        or (row.get("cover") if isinstance(row.get("cover"), str) else "")
+        or (image_urls[0] if image_urls else "")
+    )
+    if not videos and note_type in {"video", "视频"}:
+        videos = [{"id": note_id, "platform": PLATFORM, "url": note_url(note_id),
+                   "thumbnailUrl": cover, "durationSec": _int(_first(row, "duration"))}]
 
     return RawItem(
         title=title or text[:40],
@@ -437,6 +501,10 @@ def row_to_item(row: dict[str, Any], source: dict[str, Any]) -> RawItem | None:
             "platform": "xhs",
             "note_id": note_id,
             "author": nickname,
+            "note_type": note_type,
+            "caption": text or title,
+            "note_media": {"images": list(dict.fromkeys(image_urls or ([cover] if cover else [])))[:18],
+                           "videos": videos},
             "likes": metric("likes", "liked_count", "likedCount", "like_count"),
             "collects": metric("collects", "collected_count", "collectedCount", "favorites"),
             "comments": metric("comments", "comment_count", "commentCount"),

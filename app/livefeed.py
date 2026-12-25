@@ -31,6 +31,7 @@ from .audio import unwrap
 from .config import Settings
 from .covers import image_url
 from .json_codec import from_json, to_json
+from .reader.community import hacker_news, note_asset, xiaohongshu
 from .reader.extract import EXTRACT_REV
 from .reader.live_article import article_body, snapshot_body
 from .reader.podcast import reading as podcast_reading
@@ -136,7 +137,7 @@ def _source_id_for_item(item: dict[str, Any]) -> str:
     """Resolve source identity when a legacy row lost source_id or source name."""
     sid = str(item.get("sid") or item.get("source_id") or item.get("sourceId") or "").strip()
     if sid and sid.lower() not in {"采集", "采集源", "unknown", "未分类", "none", "null"}:
-        if sid in SOURCE_DISPLAY_NAMES:
+        if sid in SOURCE_DISPLAY_NAMES or sid == "hackernews-firebase" or sid.startswith("discovery-one-xhs-"):
             return sid
     else:
         sid = ""
@@ -413,8 +414,10 @@ def _cat(row: dict[str, Any]) -> str:
     source = str(row.get("source") or "")
     stype = str(row.get("stype") or "")
     route = str(row.get("route") or "")
-    if sid.startswith("discovery-one-xhs") or "小红书" in source:
+    if sid.startswith("discovery-one-xhs-") or route == "Xhs" or "小红书" in source:
         return "xhs"
+    if sid == "hackernews-firebase" or route == "HackerNews" or source == "Hacker News":
+        return "hn"
     if stype == "论文":
         return "paper"
     if stype == "视频":
@@ -423,8 +426,6 @@ def _cat(row: dict[str, Any]) -> str:
         return "podcast"
     if stype == "公众号":
         return "wechat"
-    if route == "HackerNews" or source == "Hacker News":
-        return "hn"
     if route in ("X", "Social") or source.startswith("X ·"):
         return "x"
     return "article"
@@ -432,7 +433,7 @@ def _cat(row: dict[str, Any]) -> str:
 
 VIEW_TYPES = {
     "article": "essay",
-    "hn": "essay",
+    "hn": "hn",
     "wechat": "essay",
     "paper": "paper",
     "video": "video",
@@ -503,6 +504,8 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(updated, datetime) and updated.tzinfo is None:
         updated = updated.replace(tzinfo=CN_TZ)
     updated_ms = int(updated.timestamp() * 1000) if isinstance(updated, datetime) else 0
+    cat = _cat(row)
+    cover = _cover(row.get("covers"))
     return {
         "id": str(row.get("record_id") or ""),
         "title": title or cn,
@@ -516,10 +519,10 @@ def _row(row: dict[str, Any]) -> dict[str, Any] | None:
         "topics": [str(t).strip() for t in topics if isinstance(topics, list) and str(t).strip()],
         "tax_topics": tax_topics,
         "url": str(row.get("url") or "").strip(),
-        "cover": _cover(row.get("covers")),
+        "cover": note_asset(cover) if cat == "xhs" else cover,
         "logo": _source_logo(row),
         "score": round(_score(row), 1),
-        "cat": _cat(row),
+        "cat": cat,
         "published_ms": int(published) if published else updated_ms,
     }
 
@@ -1166,21 +1169,14 @@ def _view(
             "ai": ai,
             "toc": [],
         }
-    if cat == "xhs":
-        return {
-            "kind": "note",
-            "author": source,
-            "ago": when,
-            "titleZh": item["cn"] or title,
-            "images": _images(row) or ([item["cover"]] if item["cover"] else []),
-            "caption": deck,
-            "tags": item["topics"][:6],
-            "likes": "",
-            "saves": "",
-            "ai": ai,
-            "toc": [],
-        }
-    # article / wechat / hn share the essay layout
+    if cat in ("hn", "xhs"):
+        raw = str(row.get("rawbody") or "")
+        media = _media(row)
+        if cat == "hn":
+            return {"kind": "hn", "when": when, "ai": ai, "toc": [], **hacker_news(item, raw, media)}
+        return {"kind": "note", "ago": when, "ai": ai, "toc": [],
+                **xiaohongshu(item, raw, _json(row.get("social_metrics"), {}), media)}
+    # article / wechat share the essay layout
     blocks, _ = _analysis(row.get("analysis"))
     toc = []
     if blocks:

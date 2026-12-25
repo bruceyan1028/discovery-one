@@ -212,7 +212,9 @@ export function DailyBoard({ daily, stocks, onRead }: {
   // the collection database behind dev keeps today's items; the board is computed there
   // (/api/board) and replaces the baked snapshot's figures whenever the API answers
   const [board, setBoard] = useState<Board | null>(null);
-  const [apiState, setApiState] = useState<"loading" | "live" | "empty" | "absent">("loading");
+  const [apiState, setApiState] = useState<"loading" | "live" | "empty" | "absent">(
+    import.meta.env.MODE === "pages" ? "absent" : "loading",
+  );
   const [latestDay, setLatestDay] = useState("");
   const snapshotDate = live?.date || "";
   const liveIdx = useMemo(() => {
@@ -222,6 +224,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, [snapshotDate, days]);
   // open the board on the newest day with collected items
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") return;
     let alive = true;
     apiGet<Board | { live: false }>("/api/board")
       .then((d) => {
@@ -245,6 +248,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, []);
   // the selected day's board, straight from the collection database
   useEffect(() => {
+    if (import.meta.env.MODE === "pages") return;
     let alive = true;
     setBoard(null);
     setApiState("loading");

@@ -58,6 +58,9 @@ def parse_published(value: Any, fallback_ms: int) -> int:
 
 
 def build_keys(source_id: str, item: RawItem) -> tuple[str, str]:
+    if item.guid.startswith(("hn:", "xhs:")) and item.extra.get("platform") in ("hn", "xhs"):
+        native = sha256(f"{source_id}|{item.guid}")
+        return native, native
     normalized_url = article_url(item.url) or normalize_url(item.url)
     if normalized_url:
         url_key = sha256(normalized_url)
@@ -110,7 +113,7 @@ def store_item(
     from ..taxonomy.engine import detect_lang
 
     extra = item.extra
-    if extra and item.content_type in ("social", "podcast"):
+    if extra and (item.content_type in ("social", "podcast") or extra.get("platform") in ("hn", "xhs")):
         extra = {"pending": True, **extra}
     row = {
         "signal_id": uuid.uuid4().hex,

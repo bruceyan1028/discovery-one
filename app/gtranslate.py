@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -68,7 +69,9 @@ def _restore_terms(text: str, terms: dict[str, str]) -> str:
     return re.sub(r"\s+", " ", value).strip()
 
 
-def _request(texts: list[str], target: str, *, preserve_terms: bool = False) -> list[str] | None:
+def _request(
+    texts: list[str], target: str, *, preserve_terms: bool = False, timeout: float = TIMEOUT
+) -> list[str] | None:
     """One batched call; None when the endpoint failed or answered oddly."""
     protected = [_protect_terms(text) for text in texts] if preserve_terms else [(text, {}) for text in texts]
     params: list[tuple[str, str]] = [("client", "gtx"), ("sl", "auto"), ("tl", target), ("dt", "t")]
@@ -76,7 +79,7 @@ def _request(texts: list[str], target: str, *, preserve_terms: bool = False) -> 
     url = f"{ENDPOINT}?{urllib.parse.urlencode(params)}"
     try:
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8", "replace"))
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
@@ -97,8 +100,10 @@ def translate_texts(
     target: str = "zh-CN",
     workers: int = 3,
     preserve_terms: bool = False,
+    budget: float | None = None,
 ) -> list[str]:
-    """Translate ``texts`` in order; failed entries come back as empty strings."""
+    """Translate in order. Interactive callers can bound time across queued batches and retries."""
+    deadline = time.monotonic() + budget if budget is not None else None
     items = [str(text or "").strip()[:MAX_ITEM_CHARS] for text in texts]
     if not items:
         return []
@@ -121,10 +126,14 @@ def translate_texts(
 
     def _run(batch: list[int]) -> tuple[list[int], list[str] | None]:
         payload = [items[index] for index in batch]
-        got = _request(payload, target, preserve_terms=preserve_terms)
-        if got is None:
-            got = _request(payload, target, preserve_terms=preserve_terms)  # one retry: the endpoint rate-limits bursts
-        return batch, got
+        for _ in range(2):  # one retry: the endpoint rate-limits bursts
+            timeout = TIMEOUT if deadline is None else min(TIMEOUT, deadline - time.monotonic())
+            if timeout <= 0:
+                break
+            got = _request(payload, target, preserve_terms=preserve_terms, timeout=timeout)
+            if got is not None:
+                return batch, got
+        return batch, None
 
     for batch, got in map_concurrent(_run, batches, workers):
         if not got:

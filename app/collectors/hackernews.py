@@ -21,6 +21,7 @@ from __future__ import annotations
 import html
 import json
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any
@@ -100,6 +101,11 @@ def _keyword(source: dict[str, Any]) -> re.Pattern[str]:
 def _plain(value: Any) -> str:
     text = html.unescape(_TAG_RE.sub(" ", str(value or "")))
     return re.sub(r"\s+", " ", text).strip()
+
+
+def _paragraphs(text: Any) -> str:
+    parts = re.split(r"(?i)</?p>|<br\s*/?>", str(text or ""))
+    return "\n\n".join(line for part in parts if (line := _plain(part)))
 
 
 def _get_json(url: str, settings: Settings) -> Any:
@@ -192,7 +198,7 @@ def stories_to_items(
         title = _plain(story.get("title"))
         if not title:
             continue
-        text = _plain(story.get("text"))
+        text = _paragraphs(story.get("text"))[:15000]
         if not keyword.search(title) and not keyword.search(text):
             continue
         discussion = f"https://news.ycombinator.com/item?id={item_id}"
@@ -220,6 +226,7 @@ def stories_to_items(
                 extra={
                     "platform": "hn",
                     "hn_id": item_id,
+                    "submission": text,
                     "score": score,
                     "comments": int(story.get("descendants") or 0),
                     "author": _plain(story.get("by")),
@@ -239,4 +246,31 @@ def collect_hackernews(source: dict[str, Any], settings: Settings) -> list[RawIt
     with ThreadPoolExecutor(max_workers=workers) as pool:
         stories = list(pool.map(lambda item_id: _fetch_story(base, item_id, settings), ids))
     items = stories_to_items(source, [story for story in stories if story])
-    return clean_items(items, int(_config(source).get("max_items") or 60))
+    items = clean_items(items, int(_config(source).get("max_items") or 60))
+    by_id = {story.get("id"): story for story in stories if story}
+    jobs = []
+    for item in items:
+        kids = by_id.get(item.extra["hn_id"], {}).get("kids")
+        if isinstance(kids, list):
+            jobs.extend((item, kid) for kid in kids[:3] if isinstance(kid, int) and kid > 0)
+    if jobs:
+        deadline = time.monotonic() + 20
+
+        def reply(job):
+            item, kid = job
+            if time.monotonic() >= deadline:
+                return None
+            child = _fetch_story(base, kid, settings)
+            if (not child or child.get("id") != kid or child.get("parent") != item.extra["hn_id"]
+                    or child.get("type") != "comment" or child.get("deleted") or child.get("dead")):
+                return None
+            text = _paragraphs(child.get("text"))
+            if text and child.get("by"):
+                return {"who": _plain(child["by"]), "text": text[:600] + ("…" if len(text) > 600 else ""), "ago": ""}
+            return None
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for (item, _), pick in zip(jobs[:90], pool.map(reply, jobs[:90]), strict=True):
+                if pick:
+                    item.extra.setdefault("picks", []).append(pick)
+    return items

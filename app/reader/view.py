@@ -15,6 +15,7 @@ from ..relevance import FLOOR as RELEVANCE_FLOOR
 from ..snapshot import CATS, _cat_for, _logo, _mark, _tone
 from ..util import format_ms, load_json, map_concurrent, now_ms, truncate
 from .article_media import is_video_file, safe_url, valid_video_id
+from .community import hacker_news, xiaohongshu
 from .extract import EXTRACT_REV, _body_chars, extract, summary_blocks
 from .platforms import body_policy, clean_summary
 from .podcast import reading as podcast_reading
@@ -488,49 +489,21 @@ def build_view(
             "ai": ai,
             "toc": [],
         }
-    if kind == "hn":
-        return {
-            "kind": "hn",
-            "logo": _logo(source),
-            "by": name,
-            "when": published,
-            "points": "",
-            "comments": "",
-            "link": row.get("url") or "",
-            "ask": title,
-            "titleZh": title_zh,
-            "body": [
-                str(block.get("text_zh") or block.get("text") or "")
-                for block in blocks
-                if block.get("t") == "p"
-            ],
-            "ai": ai,
-            "picks": [],
-            "toc": [],
-        }
-    if kind == "note":
-        media = [
-            str(item.get("url"))
-            for item in (analysis.get("media") or [])
-            if isinstance(item, dict) and item.get("url")
-        ]
+    if kind in ("hn", "note"):
+        item = {"title": title, "cn": title_zh, "source": name, "url": row.get("url") or ""}
+        base = {"kind": kind, "logo": _logo(source), "toc": [], "ai": {"points": analysis.get("ai_points") or []}}
+        if kind == "hn":
+            text = analysis.get("submission", _body_text(blocks) or summary)
+            view = hacker_news(item, text, {"hn": analysis})
+            pairs = {b["text"]: b["text_zh"] for b in blocks if b.get("text") in view["body"] and b.get("text_zh")}
+            return {**base, **view, "when": published, **({"translations": pairs} if pairs else {})}
+        media = analysis.get("note_media") or {}
         if not media:
-            media = [str(b.get("src")) for b in blocks if b.get("t") == "img" and b.get("src")]
-        stats = analysis.get("stats") or {}
-        return {
-            "kind": "note",
-            "logo": _logo(source),
-            "author": name,
-            "ago": ago,
-            "titleZh": title_zh or title,
-            "images": media,
-            "caption": truncate(_body_text(blocks) or summary, 2000),
-            "tags": topics[:8],
-            "likes": str(stats.get("likes") or ""),
-            "saves": str(stats.get("collects") or ""),
-            "ai": ai,
-            "toc": [],
-        }
+            images = [m.get("url") for m in analysis.get("media", []) if isinstance(m, dict)]
+            media = {"images": images or [b["src"] for b in blocks if b.get("t") == "img" and b.get("src")]}
+        body = analysis.get("caption") or _body_text(blocks) or summary
+        metrics = {**(analysis.get("stats") or {}), **analysis}
+        return {**base, "ago": ago, **xiaohongshu(item, body, metrics, media)}
     body_blocks = _essay_blocks(_drop_title_heading(blocks, title), row["signal_id"])
     chars = _body_chars(body_blocks) + sum(len(b.get("title", "")) for b in body_blocks)
     minutes = max(1, round(chars / 500)) if chars else 3
@@ -711,7 +684,7 @@ def ensure_view(
         db.update("signals", {"signal_id": signal_id}, {"extract_rev": EXTRACT_REV})
 
     # paper bodies stay in English (academic text); other kinds get translated
-    if translate and not settings.demo_mode and cat != "paper":
+    if translate and not settings.demo_mode and cat not in ("paper", "hn"):
         from .translate import translate_blocks
 
         if translate_blocks(blocks, settings, use_llm=use_llm):
@@ -728,6 +701,13 @@ def ensure_view(
         if isinstance(analysis, dict):
             row["analysis"] = json.dumps(from_feed(analysis, settings), ensure_ascii=False)
     view = build_view(row, blocks, cat=cat, source=source, settings=settings)
+    if cat == "hn" and translate and settings.google_translate and not settings.demo_mode:
+        from .hn_translation import translate as translate_hn
+
+        translated = translate_hn(view)["translations"]
+        if translated:
+            view["translations"] = translated
+            view["titleZh"] = translated.get(view["ask"], view["titleZh"])
     if not view.get("cover"):
         derived = (
             cover

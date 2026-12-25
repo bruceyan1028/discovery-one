@@ -377,7 +377,7 @@ export function DiscoveryOneApp() {
               </main>
             ) : board === "daily" ? (
               <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
-            ) : board === "src" ? (
+            ) : import.meta.env.MODE !== "pages" && board === "src" ? (
               <SourcesBoard
                 groups={groups}
                 intros={intros}

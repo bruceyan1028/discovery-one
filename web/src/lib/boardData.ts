@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 
 
 const paths = {
-  dashboard: ["/api/boards/dashboard", "dashboard"],
-  industry: ["/api/boards/industry", "industry"],
-  software: ["/api/products", "products"],
-  hardware: ["/api/hardware", "hardware"],
+  dashboard: "dashboard",
+  industry: "industry",
+  software: "products",
+  hardware: "hardware",
 } as const;
 type Kind = keyof typeof paths;
 type Origin = "collection" | "cached" | "snapshot";
@@ -27,7 +27,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 /** A static host can return its HTML entry point with status 200 for unknown routes. */
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
   const urls = import.meta.env.MODE === "pages"
-    ? [`./data/boards/${paths[kind][1]}.json`]
+    ? [`./data/boards/${paths[kind]}.json`]
     : [`${INTERNAL_API}/boards/${kind}`];
   for (const url of urls) {
     signal.throwIfAborted();

@@ -18,7 +18,7 @@ function useTranslation(id: string, enabled: boolean, saved: Hn["translations"])
     if (import.meta.env.MODE === "pages" || !pending) return;
     let active = true;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 15000);
+    const timer = window.setTimeout(() => controller.abort(), 30000);
     async function load() {
       try {
         const res = await fetch("/api/workbench/data/hn-translation/" + encodeURIComponent(id), {
