@@ -13,6 +13,10 @@ on:
       - scripts/scan_release.sh
       - .github/workflows/pages.yml
       - app/board_logos/**
+      - app/board_media/**
+      - app/board_snapshots/**
+      - app/stock_symbols.json
+      - app/stocks.py
   schedule:
     - cron: '17 3,7,11 * * *'
 
@@ -46,7 +50,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            app
       - name: Prepare an empty staging directory
         run: |
           mkdir reading
@@ -56,6 +62,8 @@ jobs:
           READER_FEED_URL: ${{ secrets.READER_FEED_URL }}
           READER_FEED_KEY: ${{ secrets.READER_FEED_KEY }}
         run: python3.13 -m scripts.reading_edition reading
+      - name: Capture delayed market snapshots
+        run: python3.13 -m scripts.pages_stocks reading
       - name: Scan reading files
         run: bash scripts/scan_release.sh reading
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -87,13 +95,15 @@ jobs:
           ./node_modules/.bin/vite build --mode pages
           rm -rf dist/data
           mkdir -p dist/assets/board-logos
-          cp ../app/board_logos/{artificialanalysis.ai.png,github.com.svg,huggingface.co.svg} dist/assets/board-logos/
+          cp ../app/board_logos/* dist/assets/board-logos/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: reading-files
           path: web/dist
       - name: Add public Hacker News discussions and Chinese translations
         run: python3 -m scripts.pages_hn web/dist
+      - name: Restore public source icons and board media
+        run: python3 -m scripts.pages_assets web/dist
       - name: Verify the assembled edition
         run: python3 -m scripts.reading_edition --validate web/dist
       - name: Check public files
