@@ -20,6 +20,25 @@ def _count(value: Any) -> str:
     return text if re.fullmatch(r"[0-9]{1,20}", text) else ""
 
 
+def _hn_body(text: str, *, legacy: bool) -> list[str]:
+    paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+    if not legacy or len(paragraphs) != 1 or len(text) <= 540:
+        return paragraphs
+    # The old collector flattened HTML paragraph breaks into spaces. Keep
+    # sentences intact and leave a long URL or a single sentence alone.
+    groups = []
+    start = 0
+    for boundary in re.finditer(r'(?<=[.!?])\s+(?=[A-Z0-9"“])', text):
+        if boundary.start() - start < 200 or len(text) - boundary.end() < 100:
+            continue
+        if re.search(r"\b(?:Mr|Ms|Dr|Mrs|Prof|[A-Z])\.$", text[start:boundary.start()]):
+            continue
+        groups.append(text[start:boundary.start()].strip())
+        start = boundary.end()
+    groups.append(text[start:].strip())
+    return groups
+
+
 def hacker_news(item: dict, text: str, media: dict) -> dict:
     footer = _HN_FOOTER.search(text)
     discussion = footer[1] if footer else ""
@@ -44,7 +63,7 @@ def hacker_news(item: dict, text: str, media: dict) -> dict:
         "comments": f"{comments} 条评论" if comments else "",
         "link": page if page != discussion else "",
         "discussionUrl": discussion,
-        "body": [p.strip() for p in text.split("\n\n") if p.strip()],
+        "body": _hn_body(text, legacy="submission" not in hn),
         "picks": [
             {key: str(p.get(key) or "") for key in ("who", "ago", "text")}
             for p in picks[:3] if isinstance(p, dict) and p.get("text") and p.get("who")

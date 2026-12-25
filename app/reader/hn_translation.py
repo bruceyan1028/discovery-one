@@ -8,6 +8,8 @@ from .. import gtranslate
 from .translate import CJK, needs_zh
 
 _PREFIX = re.compile(r"^(Show|Ask|Launch|Tell) HN\s*[:：]\s*", re.I)
+_PROJECT = re.compile(r"^([A-Z][\w.+-]*(?: [\w.+-]+){0,2})(?:\s*[:：]\s*|\s+[–—-]\s+)(?=\S)")
+_COMPARISON = re.compile(r"([A-Z][\w.+-]*(?: [A-Z][\w.+-]*){0,2}) for ([A-Z][\w.+-]*)")
 _LABELS = {"show": "展示", "ask": "提问", "launch": "发布", "tell": "分享"}
 _LITERAL = re.compile(r"https?://[^\s<>]+|[\w.+-]+@[\w.-]+\.\w+|`[^`\n]+`")
 _TOKEN = re.compile(r"D1HN\d+QXZ", re.I)
@@ -52,6 +54,20 @@ def translate(view: dict) -> dict:
             continue
         prefix = _PREFIX.match(source) if source == title else None
         text = source[prefix.end():] if prefix else source
+        label = f"HN {_LABELS[prefix[1].lower()]} · " if prefix else ""
+        # A launch title often starts with a product name and a separator.
+        # Translate the description on its own so the name cannot be rewritten.
+        if prefix and prefix[1].lower() in {"show", "launch"}:
+            if project := _PROJECT.match(text):
+                label += project[1] + " · "
+                text = text[project.end():]
+                # Keep both names in the common "Product: X for Y" pitch.
+                if comparison := _COMPARISON.fullmatch(text):
+                    result[source] = f"{label}{comparison[2]} 版 {comparison[1]}"
+                    continue
+            elif re.fullmatch(r"[A-Z][\w.+-]*", text):
+                result[source] = label + text
+                continue
         if not re.search(r"[a-zA-Z]", _LITERAL.sub("", text)):
             continue
         if len(text) > remaining or len(slots) >= 128:
@@ -60,7 +76,6 @@ def translate(view: dict) -> dict:
         remaining -= len(text)
         protected, literals = _prepare(text)
         parts = textwrap.wrap(protected, width=1200, break_on_hyphens=False)
-        label = f"HN {_LABELS[prefix[1].lower()]} · " if prefix else ""
         slots.append((source, label, literals, len(pieces), len(parts)))
         pieces.extend(parts)
 

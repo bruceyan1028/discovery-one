@@ -63,6 +63,26 @@ def test_public_discussion_translated_once_and_indexed(monkeypatch, tmp_path):
     validate(tmp_path)
 
 
+def test_show_hn_title_preserves_project_name_and_fresh_paragraphs(monkeypatch):
+    def translate(parts, **kwargs):
+        assert parts == ["Knowledge on the map"]
+        return ["地图上的知识"]
+
+    monkeypatch.setattr(hn_translation.gtranslate, "translate_texts", translate)
+    title = "Show HN: MapLib: Knowledge on the map"
+    result = hn_translation.translate({"ask": title, "body": []})
+    assert result["translations"][title] == "HN 展示 · MapLib · 地图上的知识"
+    comparison = "Show HN: MapLib: Pocket Atlas for OpenStreetMap"
+    assert hn_translation.translate({"ask": comparison, "body": []})["translations"][comparison] == (
+        "HN 展示 · MapLib · OpenStreetMap 版 Pocket Atlas"
+    )
+    sentence = "A " + "word " * 46 + "sentence."
+    text = " ".join([sentence] * 4)
+    post = {"url": "https://example.org", "cn": "", "title": title}
+    assert pages_hn.hacker_news(post, text, {})["body"] == [sentence] * 4
+    assert pages_hn.hacker_news(post, text, {"hn": {"submission": text}})["body"] == [text]
+
+
 def test_unsafe_or_stale_items_are_never_translated(monkeypatch, tmp_path):
     edition(tmp_path)
     rows = [submission(url="http://127.0.0.1/path"), submission(id=2, time=1),
