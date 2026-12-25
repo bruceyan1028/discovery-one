@@ -54,6 +54,26 @@ def test_row_to_item_maps_uda_record():
     assert item.extra["author"] == "硅基观察"
 
 
+def test_note_reader_keeps_ordered_public_media_and_metrics(settings):
+    from app.reader.view import build_view
+
+    record = _record(media=[
+        {"media_type": "image", "order": 2, "url": "http://images.xhscdn.com/last"},
+        {"media_type": "image", "order": 1, "url": "https://images.xhscdn.com/first"},
+        {"media_type": "image", "order": 3, "url": "https://example.org/photo?signature=temporary"},
+        {"media_type": "video", "url": "https://media.xhscdn.com/movie.mp4", "duration_ms": 32000},
+    ], metrics={"likes": "1.2万", "comments": 0})
+    note = uda_xhs.row_to_item(record, {})
+    row = {"title": note.title, "url": note.url, "analysis": json.dumps(note.extra)}
+    view = build_view(row, [], cat="xhs", source={"name": "小红书"}, settings=settings)
+    assert view["kind"] == "note" and view["author"] == "硅基观察"
+    assert view["images"] == ["https://images.xhscdn.com/first", "https://images.xhscdn.com/last"]
+    assert view["video"] == {"src": "https://media.xhscdn.com/movie.mp4", "duration": 32,
+                             "poster": view["images"][0]}
+    assert (view["likes"], view["comments"], view["saves"]) == ("12000", "0", "")
+    assert view["caption"] == record["text"] and view["tags"] == ["AI", "模型"]
+
+
 def test_row_to_item_requires_note_id_or_content():
     assert uda_xhs.row_to_item({"title": "x", "text": "y", "published_at": "2026-12-08T03:00:00Z"}, {}) is None
     assert (
