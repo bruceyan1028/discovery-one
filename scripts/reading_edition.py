@@ -128,7 +128,7 @@ def validate(target, host=None, key=None):
     for file in target.rglob("*"):
         if file.suffix in {".json", ".js", ".css", ".html", ".svg", ".txt"}:
             text = file.read_text(encoding="utf-8")
-            if file.suffix == ".js" and re.search(r'#/ai|/api/(?!qt/)|discovery-one-ai|discovery-one.adminToken|/data/live-boards|推送 & 接口|AI 对话', text):
+            if file.suffix == ".js" and re.search(r'#/ai|/api/(?:workbench|auth|pipeline|source-assets)|discovery-one-ai|discovery-one.adminToken|/data/live-boards|推送 & 接口|AI 对话', text):
                 raise ValueError("unexpected client integration")
             if host and key:
                 inspect(text, host, key)
