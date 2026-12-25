@@ -1,3 +1,4 @@
+import { Queue } from "./Queue";
 import { CHANNELS, type Channel } from "../channels";
 import { INSIGHTS_PAGES, NAV } from "../content";
 import { ChannelIcon } from "./ChannelIcon";
@@ -37,7 +38,8 @@ export function Sidebar({
         <div className={s.rim} />
         <Top />
         <Perforations />
-        <Perforations />
+        {demo && <Perforations />}
+        {demo && <div data-part="queueHead"><span data-part="queueNote" /></div>}
         {/* the menu head's words are gone; the node stays so the layout engine keeps its anchors */}
         <div className={s.head} data-part="menuHead" aria-hidden />
         <div className={s.menuScroll} data-part="menuScroll">
@@ -73,6 +75,7 @@ export function Sidebar({
                 <div className={s.subCount}>{c.items.length}</div>
               </div>
             ))}
+            {demo && <Queue />}
             <a
               className={s.ghStar}
               data-part="ghStar"

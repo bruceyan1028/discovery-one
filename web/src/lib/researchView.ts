@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type ResearchView = "closed" | "copilot" | "page";
-const aiFragment = atob("Iy9haQ");
-const aiEvent = atob("ZGlzY292ZXJ5LW9uZS1haQ");
+const aiFragment = "#/ai";
+const aiEvent = "discovery-one-ai";
 const aiPage = () => location.hash === aiFragment;
 const small = "(max-width: 960px)";
 

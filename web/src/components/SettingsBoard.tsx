@@ -80,7 +80,7 @@ export function ModelCard({
         {field("模型 ID", model, setModel, "输入服务商提供的模型 ID")}
         {field("API Key", key, setKey, needsKey ? "输入个人 API Key" : "已加密保存 · 留空保持不变", true)}
         {current && needsKey && (
-          <span className={s.keyHint} role="status">
+          <span className={s.addressHint} role="status">
             {changedUrl ? "更换地址后，请重新输入该地址的 API Key。" : "修改系统提供的配置时，请填写个人 API Key。"}
           </span>
         )}

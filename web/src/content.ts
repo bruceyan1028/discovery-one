@@ -22,9 +22,9 @@ export const NAV: NavRow[] = [
   { id: "ch", label: "频道", tip: "主题频道", yOpen: 240, yRail: 272 },
   { id: "insights", label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
   { id: "src", label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true },
-  { id: "push", label: "外部", tip: "外部渠道", yOpen: 496, yRail: 404, appOnly: true },
-  { id: "ai", label: "研究", tip: "研究工作区", yOpen: 536, yRail: 448, appOnly: true },
-  { id: "settings", label: "设置", tip: "模型与偏好", yOpen: 576, yRail: 492, appOnly: true },
+  { id: "push", label: "推送", tip: "外部渠道", yOpen: 496, yRail: 404, appOnly: true },
+  { id: "ai", label: "AI 对话", tip: "研究工作区", yOpen: 536, yRail: 448, appOnly: true },
+  { id: "settings", label: "个人设置", tip: "模型与偏好", yOpen: 576, yRail: 492, appOnly: true },
 ];
 
 /** 数据看板's four sub-pages, listed under its row in the sidebar */

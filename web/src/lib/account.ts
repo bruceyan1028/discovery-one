@@ -21,6 +21,7 @@ export async function authenticate() {
 
 export const currentEmployee = () => employee;
 export function accountKey(key: string) {
+  if (import.meta.env.MODE === "pages") return "d1:pages:" + key;
   if (!employee) throw new Error("请先登录");
   return "d1:" + encodeURIComponent(employee.user_id) + ":" + key;
 }

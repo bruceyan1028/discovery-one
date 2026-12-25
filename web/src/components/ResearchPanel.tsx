@@ -1,3 +1,4 @@
+import { chat, model } from "../lib/pages";
 import { appendFiles, encodeFiles, fileTypes } from "../lib/uploads";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Article } from "../articles";
@@ -134,7 +135,23 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
   const keyword = text.match(/(?:^|[^a-zA-Z0-9._+-])@([^@\s]*)$/)?.[1];
 
   useEffect(() => {
-    if (isGitHubPages()) return () => active.current?.abort();
+    if (import.meta.env.MODE === "pages" || isGitHubPages()) {
+      const refresh = () => {
+        active.current?.abort();
+        setHealth(model ? {harness_enabled:true,llm_enabled:true} : {});
+        setThreads(store.load(model ? "workspace" : "local"));
+        setId("");
+        setText("");
+        setQuote("");
+        setMentions([]);
+      };
+      refresh();
+      window.addEventListener("discovery-model-saved", refresh);
+      return () => {
+        window.removeEventListener("discovery-model-saved", refresh);
+        active.current?.abort();
+      };
+    }
     let alive = true;
     function start(info: Health) {
       if (!alive) return;
@@ -357,7 +374,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
   }
 
   function attach(incoming: FileList | null) {
-    if (!available || busy || !incoming?.length) return;
+    if (isGitHubPages() || !available || busy || !incoming?.length) return;
     try {
       setFiles(appendFiles(files, incoming));
       setNotice("");
@@ -423,7 +440,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
           ]);
       };
       const result = available
-        ? await ask(prompt, turns, controller.signal, progress, uploads, effectiveProfile)
+        ? import.meta.env.MODE === "pages"
+          ? await chat(articles, prompt, turns, controller.signal)
+          : await ask(prompt, turns, controller.signal, progress, uploads, effectiveProfile)
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
@@ -658,7 +677,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
           </select>
         </div>}
         <div className={s.toolbar}>
-          {available && <>
+          {available && !isGitHubPages() && <>
             <input ref={picker} type="file" multiple hidden accept={fileTypes}
               onChange={e => { attach(e.target.files); e.target.value = ""; }} />
             <button className={s.upload} type="button" onClick={() => picker.current?.click()} disabled={busy}
@@ -712,7 +731,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
                 <Glyph name="search" size={16} />
                 本地检索
               </span>
-              <span className={s.info}>{demo ? "示例索引" : "快照索引"} · 未调用模型</span>
+              <span className={s.info}>{demo ? "示例索引" : "快照索引"} · {isGitHubPages() ? "在个人设置中启用模型" : "未调用模型"}</span>
             </>
           )}
           {busy ? (
@@ -773,7 +792,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }
         <small className={s.disclosure}>
           {files.length ? "附件随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : (
             <>
-              {simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
+              {model ? model.name + " · " + new URL(model.base).origin : simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
             </>
           )}
         </small>

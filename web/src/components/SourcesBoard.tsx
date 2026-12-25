@@ -32,6 +32,15 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
     setNotice("");
     setPlan(undefined);
     try {
+      if (import.meta.env.MODE === "pages") {
+        const terms = interests.trim().toLowerCase().split(/[，、,\s]+/).filter(Boolean);
+        const channels = intros.filter(c=>!terms.length || terms.some(t=>matchText(c.label+" "+(c.blurb||""),t)));
+        const sources = all.filter(x=>!terms.length || terms.some(t=>matchSource(x,t)));
+        if (!channels.length && !sources.length) return setNotice("没有匹配项，请尝试频道或信源名称");
+        setPlan({channels:(channels.length ? channels : intros.filter(c=>c.on)).map(c=>c.id),
+          sources:(sources.length ? sources : all.filter(x=>x.on)).map(x=>x.id)});
+        return;
+      }
       setPlan(await apiPost<Selection>("/api/subscriptions/suggest", { interests }));
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "请重新生成方案");
@@ -62,7 +71,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.headTitle}>Subscriptions</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>订阅</h1>
-            <span className={s.headNote}>管理聚合页、个人推送与外部接口的内容范围</span>
+            <span className={s.headNote}>管理平台聚合、频道与推送范围</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -73,7 +82,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.statDiv} />
           <div className={s.stat}>
             <b>{today}</b>
-            <span>今日条目</span>
+            <span>订阅条目</span>
           </div>
           <div className={s.statDiv} />
           <div className={s.stat}>
@@ -86,7 +95,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
       <div className={s.scroll}>
         <div className={s.auto}>
           <strong>自动配置订阅</strong>
-          <p>输入关注方向，由账号模型搭配频道和信源。留空使用系统推荐，无需调用模型。</p>
+          <p>{import.meta.env.MODE === "pages" ? "按频道和信源名称匹配，未匹配的类别保持原选择。留空可全选。订阅保存在当前浏览器。" : "输入关注方向，由账号模型搭配频道和信源。留空使用系统推荐，无需调用模型。"}</p>
           <div>
             <input
               aria-label="关注方向"
@@ -124,7 +133,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
                     .join("、")}
                 </p>
               </details>
-              <p>应用后将替换当前账号的订阅选择。</p>
+              <p>应用后将替换当前订阅选择。</p>
               <button
                 type="button"
                 className={s.subBtn}
@@ -134,7 +143,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
                   setPlan(undefined);
                 }}
               >
-                应用到我的账号
+                应用订阅
               </button>
               <button type="button" className={s.subBtn} onClick={() => setPlan(undefined)}>
                 取消
@@ -146,7 +155,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.blockHead}>
             <i />
             频道
-            <span className={s.hint}>订阅后优先进入日报与聚合页</span>
+            <span className={s.hint}>订阅后在频道列表中显示</span>
           </div>
           <div className={s.chRow}>
             {intros.map((c) => (
@@ -221,7 +230,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
               )}
             </div>
             <span className={s.hint}>
-              {q ? `命中 ${hitCount} 个信号源` : `今日抓取 ${today} 条 · 点开平台接入具体来源`}
+              {q ? `命中 ${hitCount} 个信号源` : `已收录 ${today} 条 · 点开平台接入具体来源`}
             </span>
           </div>
           <SourceFlow

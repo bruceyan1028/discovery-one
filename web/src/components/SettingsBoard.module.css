@@ -214,12 +214,12 @@
 
 /* provider cards */
 .baseHint,
-.keyHint {
+.addressHint {
   margin: 0 0 10px;
   color: var(--reader-ink);
   font: 400 12px/1.5 var(--sans);
 }
-.keyHint {
+.addressHint {
   margin: 0;
   color: var(--accent);
 }

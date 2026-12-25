@@ -1,3 +1,4 @@
+import { subscriptionList, saveSubscriptions } from "../lib/pages";
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
@@ -26,13 +27,15 @@ import { MiniPodcast } from "./reader/PodcastPlayer";
 import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
 
+const pages = import.meta.env.MODE === "pages";
+const Personal = lazy(() => import("./PagesPersonal").then(m => ({ default: m.PagesPersonal })));
 // first paint is the daily board; the reader (and its math renderer) and the
 // secondary boards load on demand so their code stays off the critical path
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
 const ResearchPanel = lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
-const PushBoard = lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
-const SettingsBoard = lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
+const PushBoard = pages ? Personal : lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
+const SettingsBoard = pages ? Personal : lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
 const SourcesBoard = lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
@@ -60,8 +63,8 @@ export function DiscoveryOneApp() {
   const dataRef = useRef<Snapshot | null>(null);
   const arts = useMemo<Article[] | null>(() => {
     if (!data) return null;
-    const blocked = new Set(groups.flatMap(g => g.items.filter(x => !x.on).flatMap(x => [x.id,x.name])));
-    return toArticles({...data, articles:data.articles.filter(a => !blocked.has(a.source_id ?? "") && !blocked.has(a.source))});
+    const blocked = new Set(groups.flatMap(g => g.items.filter(x => !x.on).flatMap(x => pages ? [x.id] : [x.id,x.name])));
+    return toArticles({...data, articles:data.articles.filter(a => pages ? !blocked.has(a.cat + ":" + a.source) : !blocked.has(a.source_id ?? "") && !blocked.has(a.source))});
   }, [data,groups]);
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
@@ -79,11 +82,22 @@ export function DiscoveryOneApp() {
       else refreshViews(snap.articles);
       dataRef.current = snap;
       setData(snap);
-      if (initial) {
+      if (pages) {
+        const list = subscriptionList(snap);
+        setGroups(list.groups);
+        setIntros(list.intros);
+        if (initial && snap.channels[0]) setChannelId(snap.channels[0].id);
+      } else if (initial) {
         setGroups(toGroups(snap));
         setIntros(toIntros(snap));
         if (snap.channels[0]) setChannelId(snap.channels[0].id);
       } else {
+        setGroups(old => {
+          const switches = new Map(old.flatMap(g => g.items.map(x => [x.id, x.on] as const)));
+          return toGroups(snap).map(g => ({
+            ...g, items: g.items.map(x => ({ ...x, on: switches.get(x.id) ?? x.on })),
+          }));
+        });
         setIntros((old) => toIntros(snap).map((c) => ({
           ...c, on: old.find((row) => row.id === c.id)?.on ?? c.on,
         })));
@@ -137,11 +151,12 @@ export function DiscoveryOneApp() {
 
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
-  async function save(path: string, values: object, update: () => void) {
+  async function save(path: string, values: object, update: () => void, entries: [string, boolean][]) {
     if (saving) return;
     setSaving(true);
     try {
-      await apiPost(path, values);
+      if (pages) saveSubscriptions(entries);
+      else await apiPost(path, values);
       update();
       setSaveError("");
     } catch {
@@ -156,18 +171,18 @@ export function DiscoveryOneApp() {
     const next = !item?.on;
     void save(`/api/sources/${encodeURIComponent(id)}/toggle`, { enabled: next }, () =>
       setGroups(gs => gs.map(g => g.cat === cat
-        ? { ...g, items: g.items.map(x => x.id === id ? { ...x, on: next } : x) } : g)));
+        ? { ...g, items: g.items.map(x => x.id === id ? { ...x, on: next } : x) } : g)), [[id,next]]);
   };
   const toggleGroup = (cat: CatId) => {
     const on = !groups.find(g => g.cat === cat)?.items.every(x => x.on);
     void save("/api/sources/bulk", { enabled: on, platform: cat }, () =>
       setGroups(gs => gs.map(g => g.cat === cat
-        ? { ...g, items: g.items.map(x => ({ ...x, on })) } : g)));
+        ? { ...g, items: g.items.map(x => ({ ...x, on })) } : g)), groups.filter(g=>g.cat===cat).flatMap(g=>g.items.map(x=>[x.id,on] as [string,boolean])));
   };
   const subscribe = (id: string) => {
     const next = !intros.find(c => c.id === id)?.on;
     void save(`/api/channels/${encodeURIComponent(id)}/subscribe`, { enabled: next }, () =>
-      setIntros(cs => cs.map(c => c.id === id ? { ...c, on: next } : c)));
+      setIntros(cs => cs.map(c => c.id === id ? { ...c, on: next } : c)), [["channel:"+id,next]]);
   };
 
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
@@ -178,7 +193,11 @@ export function DiscoveryOneApp() {
     const articles = arts ?? [];
     return current && !articles.some(a => a.id === current.id) ? [current, ...articles] : articles;
   }, [current, arts]);
-  const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
+  const subChannels = useMemo(() => chans.filter(c => intros.some(i => i.id === c.id && i.on)), [chans, intros]);
+  const digest = useMemo(() => {
+    const ids = new Set(subChannels.flatMap(c => c.items));
+    return (arts ?? []).filter(a => ids.has(a.id)).sort((a,b)=>a.age-b.age).slice(0,5);
+  }, [arts, subChannels]);
   const chEff = subChannels.some((c) => c.id === channelId) ? channelId : (subChannels[0]?.id ?? "");
   const platEff = CATS.some((c) => c.id === platformId) ? platformId : DEFAULT_PLATFORM;
 
@@ -335,8 +354,15 @@ export function DiscoveryOneApp() {
                 onApply={plan => void save("/api/subscriptions/apply", plan, () => {
                   setGroups(old => old.map(g => ({...g, items:g.items.map(x => ({...x, on:plan.sources.includes(x.id)}))})));
                   setIntros(old => old.map(c => ({...c,on:plan.channels.includes(c.id)})));
-                })}
+                }, [
+                  ...groups.flatMap(g=>g.items.map(x=>[x.id,plan.sources.includes(x.id)] as [string,boolean])),
+                  ...intros.map(c=>["channel:"+c.id,plan.channels.includes(c.id)] as [string,boolean]),
+                ])}
               />
+            ) : pages && board === "push" ? (
+              <Personal key="push" articles={digest} />
+            ) : pages && board === "settings" ? (
+              <Personal key="settings" />
             ) : board === "push" ? (
               <PushBoard snap={data} focusMcp={mcpRequested && view === "closed"} onMcpFocus={() => setMcpRequested(false)} />
             ) : board === "insights" ? (
@@ -392,13 +418,13 @@ export function DiscoveryOneApp() {
           setSel(id);
           setReading(true);
         }} />
-      {data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
+      <Suspense fallback={null}>{data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
         onMcp={() => {
           if (view === "copilot") navigate("closed");
           navigation.current?.selectBoard("push");
           setMcpRequested(true);
         }}
-        current={current && { signal_id: current.id, title: current.title }} />}
+        current={current && { signal_id: current.id, title: current.title }} />}</Suspense>
     </div>
   );
 }
