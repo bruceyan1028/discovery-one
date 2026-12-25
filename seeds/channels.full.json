@@ -304,6 +304,14 @@
         "note": "Nairametrics"
       },
       {
+        "source_id": "news-az-rss-xml",
+        "note": "Economic news"
+      },
+      {
+        "source_id": "asiaplus-news-feed",
+        "note": "Азия-Плюс"
+      },
+      {
         "source_id": "techsauce-co-feed",
         "note": "TechSauce"
       },

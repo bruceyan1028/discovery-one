@@ -217,6 +217,32 @@
     }
   },
   {
+    "source_id": "news-az-rss-xml",
+    "name": "Economic news",
+    "type": "rss",
+    "url": "https://news.az/rss.xml",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30
+    }
+  },
+  {
+    "source_id": "asiaplus-news-feed",
+    "name": "Азия-Плюс",
+    "type": "rss",
+    "url": "https://asiaplus.news/feed/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30
+    }
+  },
+  {
     "source_id": "techsauce-co-feed",
     "name": "TechSauce",
     "type": "rss",

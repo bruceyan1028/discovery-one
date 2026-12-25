@@ -105,6 +105,11 @@ EXTRA_LOGOS = {
 }
 SOURCE_LOGOS, SOURCE_LOGOS_BY_NAME = _source_logos()
 
+COUNTRY_EXACT_NAMES = {
+    "economic news": "news-az-rss-xml",
+    "азия-плюс": "asiaplus-news-feed",
+}
+
 SOURCE_NAME_ALIASES = {
     "nairametrics": "nairametrics-com-feed",
     "digital news asia": "digitalnewsasia-com-rss-xml",
@@ -118,6 +123,8 @@ SOURCE_HOST_ALIASES = {
     "digitalnewsasia.com": "digitalnewsasia-com-rss-xml",
     "asean.org": "asean-org-feed",
     "wamda.com": "wamda-com-feed",
+    "news.az": "news-az-rss-xml",
+    "asiaplus.news": "asiaplus-news-feed",
     "techsauce.co": "techsauce-co-feed",
 }
 SOURCE_DISPLAY_NAMES = {
@@ -125,6 +132,8 @@ SOURCE_DISPLAY_NAMES = {
     "digitalnewsasia-com-rss-xml": "Digital News Asia",
     "asean-org-feed": "ASEAN",
     "wamda-com-feed": "Wamda",
+    "news-az-rss-xml": "Economic news",
+    "asiaplus-news-feed": "Азия-Плюс",
     "techsauce-co-feed": "TechSauce",
 }
 SOURCE_TITLE_ALIASES = (
@@ -142,6 +151,8 @@ def _source_id_for_item(item: dict[str, Any]) -> str:
     else:
         sid = ""
     name = str(item.get("source") or item.get("sourceName") or "").strip().lower()
+    if name in COUNTRY_EXACT_NAMES:
+        return COUNTRY_EXACT_NAMES[name]
     normalized = re.sub(r"[^a-z0-9]+", " ", name).strip()
     for alias, source_id in SOURCE_NAME_ALIASES.items():
         if normalized == alias or alias in normalized:
