@@ -304,6 +304,14 @@
         "note": "Nairametrics"
       },
       {
+        "source_id": "en-trend-az-azerbaijan",
+        "note": "Trend News Agency (Azerbaijan)"
+      },
+      {
+        "source_id": "tengrinews-kz-news-rss",
+        "note": "Главные новости Казахстана - Tengrinews.kz"
+      },
+      {
         "source_id": "news-az-rss-xml",
         "note": "Economic news"
       },

@@ -4,6 +4,8 @@ from app import livefeed
 def test_country_media_stay_out_of_daily_and_other_channels():
     keys, channels = livefeed._seed_dedicated_rules()
     for sid, name, host in (
+        ("en-trend-az-azerbaijan", "Trend News Agency (Azerbaijan)", "trend.az"),
+        ("tengrinews-kz-news-rss", "Главные новости Казахстана - Tengrinews.kz", "tengrinews.kz"),
         ("news-az-rss-xml", "Economic news", "news.az"),
         ("asiaplus-news-feed", "Азия-Плюс", "asiaplus.news"),
     ):

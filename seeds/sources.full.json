@@ -217,6 +217,36 @@
     }
   },
   {
+    "source_id": "en-trend-az-azerbaijan",
+    "name": "Trend News Agency (Azerbaijan)",
+    "type": "html_list",
+    "url": "https://en.trend.az/azerbaijan/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "item_selector": "a[href$=\".html\"]",
+      "link_selector": "a",
+      "title_selector": "h4",
+      "published_selector": "span.date-time"
+    }
+  },
+  {
+    "source_id": "tengrinews-kz-news-rss",
+    "name": "Главные новости Казахстана - Tengrinews.kz",
+    "type": "rss",
+    "url": "https://tengrinews.kz/news.rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30
+    }
+  },
+  {
     "source_id": "news-az-rss-xml",
     "name": "Economic news",
     "type": "rss",

@@ -106,6 +106,8 @@ EXTRA_LOGOS = {
 SOURCE_LOGOS, SOURCE_LOGOS_BY_NAME = _source_logos()
 
 COUNTRY_EXACT_NAMES = {
+    "trend news agency (azerbaijan)": "en-trend-az-azerbaijan",
+    "главные новости казахстана - tengrinews.kz": "tengrinews-kz-news-rss",
     "economic news": "news-az-rss-xml",
     "азия-плюс": "asiaplus-news-feed",
 }
@@ -123,6 +125,9 @@ SOURCE_HOST_ALIASES = {
     "digitalnewsasia.com": "digitalnewsasia-com-rss-xml",
     "asean.org": "asean-org-feed",
     "wamda.com": "wamda-com-feed",
+    "en.trend.az": "en-trend-az-azerbaijan",
+    "trend.az": "en-trend-az-azerbaijan",
+    "tengrinews.kz": "tengrinews-kz-news-rss",
     "news.az": "news-az-rss-xml",
     "asiaplus.news": "asiaplus-news-feed",
     "techsauce.co": "techsauce-co-feed",
@@ -132,6 +137,8 @@ SOURCE_DISPLAY_NAMES = {
     "digitalnewsasia-com-rss-xml": "Digital News Asia",
     "asean-org-feed": "ASEAN",
     "wamda-com-feed": "Wamda",
+    "en-trend-az-azerbaijan": "Trend News Agency (Azerbaijan)",
+    "tengrinews-kz-news-rss": "Главные новости Казахстана - Tengrinews.kz",
     "news-az-rss-xml": "Economic news",
     "asiaplus-news-feed": "Азия-Плюс",
     "techsauce-co-feed": "TechSauce",
