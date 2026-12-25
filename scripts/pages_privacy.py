@@ -40,8 +40,8 @@ def check(value):
 
 
 def protect(root: Path):
-    if not (root / "index.html").is_file() or not (root / "data/discovery-one.json").is_file():
-        raise ValueError("missing Pages entry point or data")
+    if not (root / "index.html").is_file():
+        raise ValueError("missing Pages entry point")
     for p in root.rglob("*"):
         if p.is_symlink() or p.name.startswith(".") and p.name != ".nojekyll":
             raise ValueError("hidden file or link in public export")
