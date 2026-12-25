@@ -14,6 +14,7 @@ CHANNELS = {"feishu", "wecom", "dingtalk", "email", "webhook"}
 CREDENTIAL = re.compile(r"(?i)\bBearer\s+[\w.=-]{24,}|(?:[?&](?:access_token|api_key|x-amz-signature)=|"
                         r"(?:open.feishu.cn/open-apis/bot/v2/hook/|qyapi.weixin.qq.com/cgi-bin/webhook/send\?key=))"
                         r"[^\s\x22]{8,}")
+INTERNAL_ROUTE = re.compile(r"(?i)(?:[\"'`]\/api\/|\bfetch\s*\(\s*[\"'`]\/api\/)")
 
 
 def public_delivery(data):
@@ -58,7 +59,8 @@ def protect(root: Path):
                 p.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             check(obj)
         elif p.suffix.lower() in {".js", ".html", ".txt", ".css", ".svg"}:
-            if CREDENTIAL.search(p.read_text(encoding="utf-8")):
+            text = p.read_text(encoding="utf-8")
+            if CREDENTIAL.search(text) or INTERNAL_ROUTE.search(text):
                 raise ValueError("credential in public asset")
 
 
