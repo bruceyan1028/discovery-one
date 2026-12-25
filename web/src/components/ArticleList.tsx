@@ -188,7 +188,7 @@ export function ArticleList({
       : win ? "该时间段没有新文章" : "这个频道暂时没有文章"
     : cats.length === 0
       ? "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
-      : "这里已经全部读完了";
+      : win ? "该时间段没有新内容" : "这个平台暂时没有内容";
   const winIdx = Math.max(0, WINDOWS.findIndex((w) => w.h === win));
 
   // the selection highlight slides between rows like the sidebar's pill; it jumps when the source changes
@@ -343,9 +343,9 @@ export function ArticleList({
         )}
         {rows.map((a) => {
           const on = a.id === selected;
-          const zh = zhTitle(a.id);
-          // the line under the title is the AI summary the reader shows, not the publisher's blurb
-          const aiLine = buildView(a).ai.points.join(" ");
+          const zh = a.originalTitle ? undefined : zhTitle(a.id);
+          const community = a.cat === "hn" || a.cat === "xhs";
+          const preview = community ? a.summary : buildView(a).ai.points.join(" ");
           return (
             <button
               key={a.id}
@@ -355,7 +355,7 @@ export function ArticleList({
               onClick={() => pick(a.id)}
             >
               <i className={a.logo ? `${s.avatar} ${s.avatarImg}` : s.avatar} style={a.logo ? undefined : { background: a.tone }}>
-                {a.logo ? <img src={a.logo} alt="" /> : a.mark}
+                {a.cat === "hn" ? <SourceLogo id="hn" size={34} /> : a.logo ? <img src={a.logo} alt="" /> : a.mark}
               </i>
               <span className={s.body}>
                 <span className={s.meta}>
@@ -364,7 +364,7 @@ export function ArticleList({
                 </span>
                 <span className={s.title}>{zh ?? a.title}</span>
                 {zh && <span className={s.subtitle}>{a.title}</span>}
-                <span className={s.sum}>{aiLine}</span>
+                {preview && <span className={s.sum}>{preview}</span>}
               </span>
             </button>
           );

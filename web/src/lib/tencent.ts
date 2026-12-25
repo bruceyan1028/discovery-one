@@ -189,7 +189,7 @@ export function quoteTime(value: string) {
 
 export async function fetchApiMarket(market: MarketId, signal: AbortSignal): Promise<TencentMarket> {
   // Dev's /api is a different service. Use the workbench's own read-only data route.
-  const response = await fetch(import.meta.env.MODE === "pages" ? "/data/discovery-one.json" : `${INTERNAL_API}/data/stocks?market=${market}`, {
+  const response = await fetch(import.meta.env.MODE === "pages" ? "./data/discovery-one.json" : `${INTERNAL_API}/data/stocks?market=${market}`, {
     cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
   if (!response.ok) throw new Error(`stocks HTTP ${response.status}`);

@@ -3,10 +3,11 @@
 export type ReaderLang = "both" | "zh" | "orig";
 
 const KEY = "discovery-one-reader-lang";
+const storageKey = (scope?: "hn") => scope === "hn" ? KEY + "-hn" : KEY;
 
-export const loadReaderLang = (fallback: ReaderLang = "both"): ReaderLang => {
+export const loadReaderLang = (fallback: ReaderLang = "both", scope?: "hn"): ReaderLang => {
   try {
-    const value = localStorage.getItem(KEY);
+    const value = localStorage.getItem(storageKey(scope));
     if (value === "both" || value === "zh" || value === "orig") return value;
   } catch {
     /* storage blocked: keep the default */
@@ -14,9 +15,9 @@ export const loadReaderLang = (fallback: ReaderLang = "both"): ReaderLang => {
   return fallback;
 };
 
-export const saveReaderLang = (value: ReaderLang) => {
+export const saveReaderLang = (value: ReaderLang, scope?: "hn") => {
   try {
-    localStorage.setItem(KEY, value);
+    localStorage.setItem(storageKey(scope), value);
   } catch {
     /* storage blocked: the choice lasts for this session only */
   }

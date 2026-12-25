@@ -17,9 +17,9 @@ function useAudioUrl(url: string | undefined, href: string | undefined, loading:
   const [attempt, setAttempt] = useState(0);
   const [probe, setProbe] = useState<{ src?: string; complete: boolean }>({ complete: false });
   const direct = attempt === 0 && url;
-  const enabled = !direct && !loading && href?.startsWith("https://");
+  const enabled = import.meta.env.MODE !== "pages" && !direct && !loading && href?.startsWith("https://");
   useEffect(() => {
-    if (!enabled || !href) return;
+    if (import.meta.env.MODE === "pages" || !enabled || !href) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     let current = true;

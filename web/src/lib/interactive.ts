@@ -263,7 +263,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
   /** 频道 is a fold control: any click toggles its list; opening it also picks the board */
   const activateRow = (i: number) => {
     // Open the research route without replacing the selected article.
-    if (NAV[i].id === "ai") {
+    if (import.meta.env.MODE !== "pages" && NAV[i].id === "ai") {
       if (matchMedia("(max-width: 760px)").matches) onCollapse();
       window.dispatchEvent(new Event(atob("ZGlzY292ZXJ5LW9uZS1haQ")));
       return;

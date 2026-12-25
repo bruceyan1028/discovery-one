@@ -46,7 +46,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const controller = new AbortController();
     const load = async () => {
       const key = encodeURIComponent(id);
-      const urls = [import.meta.env.MODE === "pages" ? `/data/live-views/${key}.json` : `${INTERNAL_API}/data/live-view/${key}`];
+      const urls = [import.meta.env.MODE === "pages" ? `./data/live-views/${key}.json` : `${INTERNAL_API}/data/live-view/${key}`];
       let candidate: View | undefined;
       for (const url of urls) {
         if (controller.signal.aborted) return;
@@ -98,6 +98,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
       v={v}
       aid={article.id}
       loading={live && !cached && settled?.id !== id}
+      unavailable={live && !cached && settled?.id === id}
       back={back}
       href={safeUrl(originalHref(article))}
       logo={mediaUrl(article.logo)}
@@ -110,6 +111,7 @@ function ReaderBody({
   v: original,
   aid,
   loading,
+  unavailable,
   back,
   href,
   logo,
@@ -118,6 +120,7 @@ function ReaderBody({
   v: View;
   aid: string;
   loading: boolean;
+  unavailable: boolean;
   back?: ReaderBack;
   href?: string | null;
   logo?: string | null;
@@ -126,7 +129,8 @@ function ReaderBody({
   const scroll = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const pct = useRef<HTMLSpanElement>(null);
-  const [lang, setLang] = useState<ReaderLang>(() => loadReaderLang(original.kind === "essay" ? "zh" : "both"));
+  const langScope = original.kind === "hn" ? "hn" : undefined;
+  const [lang, setLang] = useState<ReaderLang>(() => loadReaderLang(original.kind === "essay" ? "zh" : "both", langScope));
   const reading = useMemo(() => original.kind === "essay" ? essayReading(original, lang) : null, [original, lang]);
   const v = reading?.view ?? original;
   const [active, setActive] = useState<string>(v.toc[0]?.id ?? "");
@@ -136,22 +140,34 @@ function ReaderBody({
   const hasZh = reading?.alternate ||
     (v.kind === "paper" && Array.isArray(v.body) && v.body.some((b) => b && typeof b === "object" &&
       (("text_zh" in b && b.text_zh) || ("title_zh" in b && b.title_zh))));
-  const anchor = useRef<{ block: Element; top: number } | null>(null);
+  const anchor = useRef<{ block: Element; top: number; within?: { line: number; fraction: number; lang: string } } | null>(null);
   const rememberBlock = () => {
     const el = scroll.current;
-    if (!el || v.kind !== "essay" || el.scrollTop < 1) return;
+    if (!el || (v.kind !== "essay" && v.kind !== "hn") || el.scrollTop < 1) return;
     const line = el.getBoundingClientRect().top + 100;
-    for (const block of el.querySelectorAll(`.${s.body} > *`)) {
+    const blocks = v.kind === "hn" ? "[data-hn-pair]" : `.${s.body} > *`;
+    for (const block of el.querySelectorAll(blocks)) {
       const bounds = block.getBoundingClientRect();
       if (bounds.bottom <= line) continue;
       anchor.current = { block, top: bounds.top };
+      if (v.kind === "hn" && bounds.top <= line) {
+        // A long pair can shrink past the current reading line when one language disappears.
+        for (const span of block.querySelectorAll("span[lang]")) {
+          const rect = span.getBoundingClientRect();
+          if (rect.bottom <= line || !rect.height) continue;
+          anchor.current.within = {
+            line, fraction: Math.max(0, (line - rect.top) / rect.height), lang: span.getAttribute("lang") ?? "",
+          };
+          break;
+        }
+      }
       break;
     }
   };
-  const cycleLang = () => {
+  const changeLang = (next: ReaderLang) => {
+    if (lang === next) return;
     rememberBlock();
-    const next: ReaderLang = lang === "both" ? "zh" : lang === "zh" ? "orig" : "both";
-    saveReaderLang(next);
+    saveReaderLang(next, langScope);
     setLang(next);
   };
   const [scale, setScale] = useState(() => {
@@ -169,7 +185,13 @@ function ReaderBody({
     const saved = anchor.current;
     anchor.current = null;
     if (el && saved && el.contains(saved.block)) {
-      const delta = saved.block.getBoundingClientRect().top - saved.top;
+      let delta = saved.block.getBoundingClientRect().top - saved.top;
+      if (saved.within) {
+        const { line, fraction, lang } = saved.within;
+        const span = Array.from(saved.block.querySelectorAll("span[lang]")).find(s => s.getAttribute("lang") === lang);
+        const rect = (span ?? saved.block).getBoundingClientRect();
+        delta = rect.top + rect.height * fraction - line;
+      }
       el.scrollBy({ top: delta, behavior: "instant" });
     }
   }, [lang, scale]);
@@ -262,6 +284,20 @@ function ReaderBody({
     } catch (e) { setPersonal(e instanceof Error ? e.message : "读取失败"); }
     finally { setPending(false); }
   }
+  const personalTools = import.meta.env.MODE === "pages" ? null : (
+    <details className={s.personal}>
+      <summary>个人阅读工具</summary>
+      <div>
+        <button type="button" disabled={pending} onClick={() => void readWith("original")}>读取原文</button>
+        <button type="button" disabled={pending} onClick={() => void readWith("summary")}>AI 摘要</button>
+        {v.kind !== "hn" && <button type="button" disabled={pending} onClick={() => void readWith("translate")}>翻译</button>}
+      </div>
+      <small>{v.kind === "hn"
+        ? "中英对照由站点翻译服务处理公开投稿和讨论摘录，不使用个人密钥。AI 摘要会发送标题与简介给账号所选模型。"
+        : "原文由个人 X、YouTube 或 Jina 接口读取。摘要和翻译会发送标题与简介给账号所选模型。"}</small>
+      {personal && <p role="status">{personal}</p>}
+    </details>
+  );
   return (
     <section className={s.reader} aria-label="Article reader" data-back={back ? "true" : undefined}>
       <div className={s.progress} ref={bar} />
@@ -357,13 +393,22 @@ function ReaderBody({
           </span>
           <span className={s.hint}>read</span>
           <span className={s.sep} />
+          {v.kind === "hn" && (v.canTranslate || v.translations || (v.titleZh && v.titleZh !== v.ask)) && (
+            <div className={s.hnModes} role="group" aria-label="Hacker News 阅读语言">
+              {(["both", "zh", "orig"] as const).map(mode => (
+                <button type="button" key={mode} aria-pressed={lang === mode} onClick={() => changeLang(mode)}>
+                  {LANG_LABEL[mode]}
+                </button>
+              ))}
+            </div>
+          )}
           {hasZh && (
             <button
               type="button"
               className={s.size}
               aria-label={`语言显示：${langLabel}（点击切换）`}
               title={reading?.alternate === "AI 解读" ? "AI 解读 / 原文 / 对照" : "译文 / 原文 / 对照"}
-              onClick={cycleLang}
+              onClick={() => changeLang(lang === "both" ? "zh" : lang === "zh" ? "orig" : "both")}
             >
               {langLabel}
             </button>
@@ -393,22 +438,17 @@ function ReaderBody({
       <div className={s.scroll} ref={scroll}>
         <div className={s.paper}>
 
-          <details className={s.personal}>
-            <summary>个人阅读工具</summary>
-            <div>{[["original","读取原文"],["summary","AI 摘要"],["translate","翻译"]].map(([key, label]) =>
-              <button type="button" key={key} disabled={pending} onClick={() => void readWith(key)}>{label}</button>)}</div>
-            <small>原文由个人 X、YouTube 或 Jina 接口读取。摘要和翻译会发送标题与简介给账号所选模型。</small>
-            {personal && <p role="status">{personal}</p>}
-          </details>
+          {v.kind !== "hn" && personalTools}
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
             {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} commentary={reading?.commentary} />}
             {v.kind === "paper" && <PaperView v={v} lang={lang} />}
             {v.kind === "video" && <VideoView v={v} id={aid} />}
             {v.kind === "podcast" && <PodcastView v={v} id={aid} loading={loading} />}
             {v.kind === "thread" && <ThreadView v={v} />}
-            {v.kind === "hn" && <HnView v={v} id={aid} />}
-            {v.kind === "note" && <NoteView v={v} />}
+            {v.kind === "hn" && <HnView v={v} id={aid} lang={lang} href={href} loading={loading} unavailable={unavailable} />}
+            {v.kind === "note" && <NoteView v={v} href={href} loading={loading} unavailable={unavailable} />}
           </article>
+          {v.kind === "hn" && personalTools}
 
         </div>
       </div>

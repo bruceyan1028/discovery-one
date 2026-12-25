@@ -21,7 +21,7 @@ import { ArticleList } from "./ArticleList";
 import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
-import { useResearchView } from "../lib/researchView";
+import { useResearchView as useHostedResearchView } from "../lib/researchView";
 import { Sidebar } from "./Sidebar";
 import { MiniPodcast } from "./reader/PodcastPlayer";
 import { Tip } from "./Tip";
@@ -29,6 +29,9 @@ import s from "./DiscoveryOneApp.module.css";
 
 // first paint is the daily board; the reader (and its math renderer) and the
 // secondary boards load on demand so their code stays off the critical path
+const useResearchView: typeof useHostedResearchView = import.meta.env.MODE === "pages"
+  ? () => ({ view: "closed", navigate: () => {}, overlay: false })
+  : useHostedResearchView;
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
 const ResearchPanel = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
@@ -76,7 +79,7 @@ export function DiscoveryOneApp() {
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
   useEffect(() => {
-
+    if (import.meta.env.MODE === "pages") return;
     let alive = true;
     const tick = async () => {
       try {
@@ -115,6 +118,12 @@ export function DiscoveryOneApp() {
         setIntros(toIntros(snap));
         if (snap.channels[0]) setChannelId(snap.channels[0].id);
       } else {
+        setGroups((old) => {
+          const switches = new Map(old.flatMap(g => g.items.map(x => [x.id, x.on] as const)));
+          return toGroups(snap).map(g => ({
+            ...g, items: g.items.map(x => ({ ...x, on: switches.get(x.id) ?? x.on })),
+          }));
+        });
         setIntros((old) => toIntros(snap).map((c) => ({
           ...c, on: old.find((row) => row.id === c.id)?.on ?? c.on,
         })));
@@ -436,7 +445,7 @@ export function DiscoveryOneApp() {
           setSel(id);
           setReading(true);
         }} />
-      {data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
+      {import.meta.env.MODE !== "pages" && data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
         onMcp={() => {
           if (view === "copilot") navigate("closed");
           navigation.current?.selectBoard("push");

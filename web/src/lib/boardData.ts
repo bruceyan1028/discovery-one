@@ -27,7 +27,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 /** A static host can return its HTML entry point with status 200 for unknown routes. */
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
   const urls = import.meta.env.MODE === "pages"
-    ? [`/data/boards/${paths[kind][1]}.json`]
+    ? [`./data/boards/${paths[kind][1]}.json`]
     : [`${INTERNAL_API}/boards/${kind}`];
   for (const url of urls) {
     signal.throwIfAborted();

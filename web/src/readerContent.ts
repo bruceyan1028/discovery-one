@@ -1,6 +1,6 @@
 /** What the reader shows for each item, by kind: essays, papers, videos, podcasts, threads, HN items and notes */
 import { relTime, zhTitle, type Article } from "./articles";
-import { liveView } from "./library";
+import { hasLiveArticle, liveView } from "./library";
 
 export type Ai = { points: string[]; foot?: string };
 export type Toc = { id: string; num: string; label: string };
@@ -162,8 +162,11 @@ export type Hn = {
   points: string;
   comments: string;
   link?: string;
+  discussionUrl?: string;
   ask: string;
   titleZh?: string;
+  canTranslate?: boolean;
+  translations?: Record<string, string>;
   body: string[];
   ai: Ai;
   picks: { who: string; ago: string; text: string }[];
@@ -176,13 +179,16 @@ export type Note = {
   logo?: string | null;
   author: string;
   ago: string;
+  avatarSrc?: string;
   titleZh?: string;
   images?: string[];
-  video?: { poster: string; duration: number };
+  video?: { src?: string; poster: string; duration: number };
   caption: string;
   tags: string[];
   likes: string;
   saves: string;
+  comments?: string;
+  shares?: string;
   ai: Ai;
   toc: Toc[];
 };
@@ -1241,12 +1247,13 @@ const threadFallback = (a: Article): Thread => ({
 
 const hnFallback = (a: Article): Hn => ({
   kind: "hn",
-  by: "reader",
+  by: "",
   when: relTime(a.age),
-  points: "— points",
-  comments: "— comments",
-  ask: a.title,
-  body: [a.summary],
+  points: "",
+  comments: "",
+  ask: a.originalTitle || a.title,
+  titleZh: a.title,
+  body: [],
   ai: { points: [], foot: GUIDE },
   picks: [],
   toc: [],
@@ -1254,11 +1261,12 @@ const hnFallback = (a: Article): Hn => ({
 
 const noteFallback = (a: Article): Note => ({
   kind: "note",
-  author: a.source,
+  author: a.source.replace(/^小红书 · /, ""),
   ago: relTime(a.age),
-  images: [],
-  caption: `${a.title}\n\n${a.summary}`,
-  tags: [a.source],
+  titleZh: a.title,
+  images: a.image ? [a.image] : [],
+  caption: a.summary,
+  tags: [],
   likes: "",
   saves: "",
   ai: { points: [], foot: GUIDE },
@@ -1320,6 +1328,9 @@ export function buildView(a: Article): View {
   const live = liveView(a.id);
   if (live) {
     const v = live as View & { logo?: string | null };
+    if (v.kind === "hn" && a.originalTitle === v.ask && a.title !== v.ask) {
+      return { ...v, titleZh: a.title, logo: v.logo ?? a.logo };
+    }
     if (v.kind === "essay") return essaySections({ ...v, logo: v.logo ?? a.logo ?? null });
     // views cached before embeds existed carry no videoId; the article URL still has it
     if (v.kind === "video" && !v.videoId) {
@@ -1349,12 +1360,12 @@ export function buildView(a: Article): View {
       case "x":
         return THREADS[a.id] ?? threadFallback(a);
       case "hn":
-        return HNS[a.id] ?? hnFallback(a);
+        return hasLiveArticle(a.id) ? hnFallback(a) : HNS[a.id] ?? hnFallback(a);
       case "xhs":
-        return NOTES[a.id] ?? noteFallback(a);
+        return hasLiveArticle(a.id) ? noteFallback(a) : NOTES[a.id] ?? noteFallback(a);
     }
   })();
-  const zh = zhTitle(a.id);
+  const zh = hasLiveArticle(a.id) ? undefined : zhTitle(a.id);
   const withTitle = zh ? { ...raw, titleZh: zh } : raw;
   const logo = (withTitle as { logo?: string | null }).logo ?? a.logo ?? null;
   return { ...withTitle, logo } as View;

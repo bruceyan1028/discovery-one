@@ -104,7 +104,7 @@ export const isSnapshot = (value: unknown): value is Snapshot =>
   Array.isArray((value as Snapshot).sources?.groups) && !!(value as Snapshot).daily;
 
 const paths = (name: string) => import.meta.env.MODE === "pages"
-  ? ["/data/" + name]
+  ? ["./data/" + name]
   : [`${INTERNAL_API}/data/${name}`];
 
 export async function loadSnapshot(): Promise<Snapshot | null> {
