@@ -108,13 +108,20 @@ export type Podcast = {
   titleZh?: string;
   meta: string;
   duration: number;
+  showId?: string;
+  cover?: string;
+  chapters?: { at: number; label: string; title: string; body: string }[];
+  deepAnalysis?: string;
+  transcriptSource?: string;
+  transcriptText?: string;
+  transcriptTruncated?: boolean;
   /** the episode's audio file, from the feed enclosure */
   audio?: string;
   /** the episode's show notes, when the feed has them */
   notes?: string;
   ai: Ai;
   analysis: { at: number; label: string; title: string; body: string }[];
-  transcript: { at: number; who: string; text: string }[];
+  transcript: import("./lib/podcast").Cue[];
   toc: Toc[];
 };
 

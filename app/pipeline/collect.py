@@ -10,6 +10,7 @@ from typing import Any
 from dateutil import parser as date_parser
 
 from ..collectors import CollectorError, RawItem, collect
+from ..collectors.wechat import article_url
 from ..config import Settings
 from ..db import Database
 from ..util import (
@@ -57,7 +58,7 @@ def parse_published(value: Any, fallback_ms: int) -> int:
 
 
 def build_keys(source_id: str, item: RawItem) -> tuple[str, str]:
-    normalized_url = normalize_url(item.url)
+    normalized_url = article_url(item.url) or normalize_url(item.url)
     if normalized_url:
         url_key = sha256(normalized_url)
     else:
@@ -108,6 +109,9 @@ def store_item(
     published_at = parse_published(item.published, fallback_ms)
     from ..taxonomy.engine import detect_lang
 
+    extra = item.extra
+    if extra and item.content_type in ("social", "podcast"):
+        extra = {"pending": True, **extra}
     row = {
         "signal_id": uuid.uuid4().hex,
         "source_id": source_id,
@@ -127,7 +131,7 @@ def store_item(
         "relevance": 0.0,
         # collector extras (podcast enclosure, X media) ride in analysis until
         # the analyzer merges them with the taxonomy result
-        "analysis": json.dumps(item.extra, ensure_ascii=False, separators=(",", ":")) if item.extra else "{}",
+        "analysis": json.dumps(extra, ensure_ascii=False, separators=(",", ":")) if extra else "{}",
     }
     try:
         db.insert("signals", row)

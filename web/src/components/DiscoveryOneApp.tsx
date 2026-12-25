@@ -23,6 +23,7 @@ import { DailyBoard } from "./DailyBoard";
 import { useResearchView } from "../lib/researchView";
 import { ResearchPanel } from "./ResearchPanel";
 import { Sidebar } from "./Sidebar";
+import { MiniPodcast } from "./reader/PodcastPlayer";
 import { Tip } from "./Tip";
 import s from "./DiscoveryOneApp.module.css";
 
@@ -275,6 +276,18 @@ export function DiscoveryOneApp() {
     return () => removeEventListener("discovery-one-insights", on);
   }, [compact]);
 
+  const podcastOpen = current?.cat === "podcast" && (board === "ov" || board === "ch") && view !== "page";
+  useLayoutEffect(() => {
+    if (!podcastOpen) return;
+    const medium = matchMedia("(min-width: 761px) and (max-width: 1120px)");
+    const fit = () => {
+      if (medium.matches) window.dispatchEvent(new Event("discovery-one-collapse"));
+    };
+    fit();
+    medium.addEventListener("change", fit);
+    return () => medium.removeEventListener("change", fit);
+  }, [podcastOpen]);
+
   // a platform picked under 平台聚合 opens that board on that platform
   useEffect(() => {
     const on = (e: Event) => {
@@ -292,6 +305,7 @@ export function DiscoveryOneApp() {
   return (
     <div className={s.app} ref={root} data-ins-page={insightsPage}
       data-board={view === "page" ? "ai" : board}
+      data-podcast={podcastOpen || undefined}
       data-docked={(view === "copilot" && !overlay) || undefined}>
       <Backdrop />
       <div className={s.workspace} inert={overlay}>
@@ -385,6 +399,21 @@ export function DiscoveryOneApp() {
         </div>
         <Tip />
       </div>
+      <MiniPodcast currentId={view === "page" || overlay ? null : currentId}
+        onReturn={(id) => {
+          if (overlay) navigate("closed");
+          const channel = subChannels.find((c) => c.items.includes(id));
+          const a = findArticle(id);
+          if (channel && (a.channelOnly || a.dedicated?.length)) {
+            navigation.current?.selectBoard("ch");
+            setChannelId(channel.id);
+          } else {
+            navigation.current?.selectBoard("ov");
+            setPlatformId("podcast");
+          }
+          setSel(id);
+          setReading(true);
+        }} />
       <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
         current={current && { signal_id: current.id, title: current.title }} />
     </div>

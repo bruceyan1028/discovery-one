@@ -17,6 +17,7 @@ from ..util import format_ms, load_json, map_concurrent, now_ms, truncate
 from .article_media import is_video_file, safe_url, valid_video_id
 from .extract import EXTRACT_REV, _body_chars, extract, summary_blocks
 from .platforms import body_policy, clean_summary
+from .podcast import reading as podcast_reading
 
 VIEW_KINDS = {
     "article": "essay",
@@ -433,6 +434,10 @@ def build_view(
             "toc": [],
         }
     if kind == "podcast":
+        try:
+            duration = max(0, int(analysis.get("duration") or 0))
+        except (TypeError, ValueError, OverflowError):
+            duration = 0
         return {
             "kind": "podcast",
             "logo": _logo(source),
@@ -440,15 +445,25 @@ def build_view(
             "title": title,
             "titleZh": title_zh,
             "meta": published,
-            "duration": 0,
+            "duration": duration,
             "audio": str(analysis.get("audio") or ""),
-            "notes": truncate(summary, 2400),
             "ai": ai,
-            "analysis": [],
-            "transcript": [],
+            **podcast_reading({**analysis, "notes": analysis.get("notes") or truncate(summary, 2400)},
+                              duration=duration, source=str(analysis.get("transcript_source") or "")),
             "toc": [],
         }
     if kind == "thread":
+        posts = analysis.get("posts")
+        tweets = []
+        for post in posts if isinstance(posts, list) else []:
+            if not isinstance(post, dict) or not post.get("text"):
+                continue
+            tweets.append({
+                "text": str(post["text"]),
+                "media": [m for m in post.get("media") or [] if isinstance(m, dict)
+                          and m.get("kind") in ("image", "video") and safe_url(m.get("url"))],
+                "stats": post.get("stats") or dict.fromkeys(("replies", "reposts", "likes", "views"), ""),
+            })
         return {
             "kind": "thread",
             "logo": _logo(source),
@@ -459,7 +474,7 @@ def build_view(
             "tone": _tone(name),
             "title": title,
             "titleZh": title_zh,
-            "tweets": [
+            "tweets": tweets or [
                 {
                     "text": truncate(_body_text(blocks) or summary or title, 1600),
                     "media": [
@@ -706,6 +721,12 @@ def ensure_view(
                 {"body": json.dumps(blocks, ensure_ascii=False)},
             )
 
+    if cat == "podcast" and not rebuild:
+        from .transcript import from_feed
+
+        analysis = load_json(row.get("analysis"), {})
+        if isinstance(analysis, dict):
+            row["analysis"] = json.dumps(from_feed(analysis, settings), ensure_ascii=False)
     view = build_view(row, blocks, cat=cat, source=source, settings=settings)
     if not view.get("cover"):
         derived = (

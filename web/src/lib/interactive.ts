@@ -617,6 +617,10 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
         previousSpot = undefined;
       }
     },
+    selectBoard(id: string) {
+      const index = NAV.findIndex((row) => row.id === id);
+      if (index >= 0) pick("nav", index);
+    },
     selectInsight(key: string) {
       const index = insRows().findIndex((row) => row.dataset.key === key);
       if (index >= 0) pick("ins", index);

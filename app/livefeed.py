@@ -33,7 +33,9 @@ from .covers import image_url
 from .json_codec import from_json, to_json
 from .reader.extract import EXTRACT_REV
 from .reader.live_article import article_body, snapshot_body
+from .reader.podcast import reading as podcast_reading
 from .reader.retention import lost_layout
+from .reader.thread import thread_content
 from .relevance import STRONG as _STRONG_TERMS
 from .util import truncate
 
@@ -927,6 +929,9 @@ VIEW_COLS = COLS + ", " + ", ".join(
         f"{_key('中文正文')} AS cnbody",
         f"{_key('原文')} AS rawbody",
         f"{MEDIA_EXPR} AS media",
+        f"{_key('播客阅读')} AS podcast_reader",
+        f"{_key('播客指标')} AS podcast_metrics",
+        f"{_key('社媒指标')} AS social_metrics",
     ]
 )
 
@@ -1129,6 +1134,10 @@ def _view(
         }
     if cat == "podcast":
         audio, seconds = _audio(row)
+        metrics = _json(row.get("podcast_metrics"), {})
+        origin = str(metrics.get("transcript_source") or "") if isinstance(metrics, dict) else ""
+        if deck and deck not in ai["points"]:
+            ai["points"].insert(0, deck)
         return {
             "kind": "podcast",
             "show": source,
@@ -1137,23 +1146,23 @@ def _view(
             "meta": when,
             "duration": seconds,
             "audio": audio,
-            "notes": deck,
+            "showId": item.get("sid") or source,
+            "cover": item.get("cover") or next(iter(_images(row)), ""),
             "ai": ai,
-            "analysis": [],
-            "transcript": [],
+            "deepAnalysis": str(row.get("analysis") or ""),
+            **podcast_reading(_json(row.get("podcast_reader"), {}), duration=seconds,
+                              source=origin, raw=str(row.get("rawbody") or "")),
             "toc": [],
         }
     if cat == "x":
         text = str(row.get("rawbody") or "").strip() or deck
         return {
             "kind": "thread",
-            "name": source,
-            "handle": source,
+            **thread_content(source, text, _json(row.get("social_metrics"), {}), _media(row)),
             "ago": when,
             "tone": tone,
             "title": title,
             "titleZh": title_zh,
-            "tweets": [{"text": text, "stats": {"replies": "", "reposts": "", "likes": "", "views": ""}}],
             "ai": ai,
             "toc": [],
         }

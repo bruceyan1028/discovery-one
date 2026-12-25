@@ -2,7 +2,7 @@
 
 The collector resolves the account, then reads its recent posts. It stores the
 post text (title = first line, summary = post text) and the outbound link only;
-media and full threads are not downloaded.
+self-replies already in the same batch can be grouped without another request.
 
 `X_BEARER_TOKEN` is required. If the deployment cannot reach api.x.com, point
 `X_API_BASE` at an official-API-compatible gateway/proxy; do not scrape the
@@ -56,7 +56,7 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
 
     params: dict[str, Any] = {
         "max_results": max(5, max_items),
-        "tweet.fields": "created_at,lang,public_metrics,attachments",
+        "tweet.fields": "created_at,lang,public_metrics,attachments,referenced_tweets",
         "expansions": "attachments.media_keys",
         "media.fields": "type,url,preview_image_url,variants,duration_ms,alt_text",
     }
@@ -77,6 +77,7 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
     }
 
     items: list[RawItem] = []
+    parents = {}
     for tweet in rows:
         text = str(tweet.get("text") or "").strip()
         tweet_id = str(tweet.get("id") or "")
@@ -105,6 +106,15 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
                             "alt": truncate(str(media.get("alt_text") or ""), 200),
                         }
                     )
+        metrics = tweet.get("public_metrics") or {}
+        stats = {key: str(metrics.get(field, "")) for key, field in (
+            ("replies", "reply_count"), ("reposts", "retweet_count"),
+            ("likes", "like_count"), ("views", "impression_count"),
+        )}
+        for ref in tweet.get("referenced_tweets") or []:
+            if ref.get("type") == "replied_to":
+                parents[tweet_id] = str(ref.get("id") or "")
+        part = {"text": truncate(text, 1600), "media": media_items, "stats": stats}
         items.append(
             RawItem(
                 title=title,
@@ -113,7 +123,19 @@ def collect_x_api(source: dict[str, Any], settings: Settings) -> list[RawItem]:
                 published=tweet.get("created_at"),
                 content_type="social",
                 guid=tweet_id,
-                extra={"media": media_items} if media_items else {},
+                extra={"media": media_items, "posts": [part]},
             )
         )
-    return clean_items(items, max_items)
+    # X timelines are newest first. Only fold replies whose parent was
+    # returned on this same account timeline, keeping orphaned posts readable.
+    by_id = {item.guid: item for item in items}
+    folded = set()
+    for item in reversed(items):
+        root, seen = item.guid, set()
+        while parents.get(root) in by_id and root not in seen:
+            seen.add(root)
+            root = parents[root]
+        if root != item.guid and root not in seen:
+            by_id[root].extra["posts"].extend(item.extra["posts"])
+            folded.add(item.guid)
+    return clean_items([item for item in items if item.guid not in folded], max_items)

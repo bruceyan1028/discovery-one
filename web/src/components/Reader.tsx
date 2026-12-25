@@ -100,6 +100,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
       key={v.kind + article.id}
       v={v}
       aid={article.id}
+      loading={live && !cached && settled?.id !== id}
       back={back}
       href={safeUrl(originalHref(article))}
       logo={mediaUrl(article.logo)}
@@ -111,6 +112,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
 function ReaderBody({
   v: original,
   aid,
+  loading,
   back,
   href,
   logo,
@@ -118,6 +120,7 @@ function ReaderBody({
 }: {
   v: View;
   aid: string;
+  loading: boolean;
   back?: ReaderBack;
   href?: string | null;
   logo?: string | null;
@@ -386,7 +389,7 @@ function ReaderBody({
             {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} commentary={reading?.commentary} />}
             {v.kind === "paper" && <PaperView v={v} lang={lang} />}
             {v.kind === "video" && <VideoView v={v} id={aid} />}
-            {v.kind === "podcast" && <PodcastView v={v} id={aid} />}
+            {v.kind === "podcast" && <PodcastView v={v} id={aid} loading={loading} />}
             {v.kind === "thread" && <ThreadView v={v} />}
             {v.kind === "hn" && <HnView v={v} id={aid} />}
             {v.kind === "note" && <NoteView v={v} />}

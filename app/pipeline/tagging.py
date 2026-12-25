@@ -46,6 +46,7 @@ def analyze_signal(
 
     existing = load_json(signal.get("analysis"), {})
     existing = existing if isinstance(existing, dict) else {}
+    existing.pop("pending", None)
     points = (llm_result or {}).get("points")
     if not isinstance(points, list) or not points:
         # keep points from an earlier pass when this call could not produce them
@@ -89,8 +90,8 @@ def analyze_pending(
     else:
         rows = db.query(
             "SELECT * FROM signals WHERE analysis IS NULL OR analysis='' OR analysis='{}' "
-            "ORDER BY published_at DESC LIMIT ?",
-            (limit,),
+            "OR analysis LIKE ? ORDER BY published_at DESC LIMIT ?",
+            ('{"pending":true,%', limit),
         )
     done = 0
     llm_used = 0

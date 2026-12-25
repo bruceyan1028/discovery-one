@@ -145,3 +145,22 @@
     height: calc(100% - 28px);
   }
 }
+
+/* Leave room for the transport when a tablet fits the rail, list and reader.
+   The expanded menu overlays the list so its animation never squeezes the audio controls. */
+@media (min-width: 761px) and (max-width: 1120px) {
+  .app[data-podcast] {
+    --panel-gap: 12px;
+    padding: 12px 12px 12px calc(12px + 88px + var(--panel-gap));
+  }
+  .app[data-podcast] [data-part="side"] {
+    position: absolute;
+    inset: 12px auto 12px 12px;
+    height: auto;
+    z-index: 5;
+  }
+  .app[data-podcast] [data-part="article-list"] {
+    max-width: clamp(260px, 100vw - 540px, 370px);
+  }
+  .app[data-podcast][data-docked] [data-part="article-list"] { display: none; }
+}

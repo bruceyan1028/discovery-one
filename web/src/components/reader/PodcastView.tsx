@@ -1,308 +1,248 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { findArticle, originalHref } from "../../library";
-import { mmss } from "../../lib/math";
+import { isGitHubPages } from "../../lib/hosting";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { findArticle } from "../../library";
+import { clock, cueAt, player, preferences, usePlayer, type Cue, type Episode } from "../../lib/podcast";
 import type { Podcast } from "../../readerContent";
-import r from "../Reader.module.css";
 import { AiSummary } from "./AiSummary";
-import s from "./ReaderViews.module.css";
+import { mediaUrl, safeUrl } from "./essayUrl";
+import { Controls, Cover, SeekBar, Volume } from "./PodcastPlayer";
+import s from "./Podcast.module.css";
 
-/** a small waveform drawn once, as bars; the played fraction is tinted by the fill layer */
-function bars(n: number) {
-  const out: number[] = [];
-  let seed = 7;
-  for (let i = 0; i < n; i++) {
-    seed = (seed * 16807) % 2147483647;
-    const rnd = seed / 2147483647;
-    const env = 0.55 + 0.45 * Math.sin(i / 9);
-    out.push(0.18 + Math.abs(rnd - 0.5) * 1.7 * env);
-  }
-  return out;
-}
-const BARS = bars(96);
-const RATES = [0.75, 1, 1.25, 1.5, 2];
+const ORIGINS: Record<string, string> = {
+  rss_transcript: "节目 RSS", page_transcript: "节目页", youtube_captions: "YouTube 字幕",
+  hosted_asr: "语音转写",
+};
 
-/** The podcast view: a transport playing the real enclosure, the AI summary, then the transcript that follows the playhead */
-export function PodcastView({ v, id }: { v: Podcast; id: string }) {
-  const [playing, setPlaying] = useState(false);
-  const [time, setTime] = useState(0);
-  const [rate, setRate] = useState(1);
-  const [speedOpen, setSpeedOpen] = useState(false);
-  const [follow, setFollow] = useState(true);
-  // the episode's audio file: the feed enclosure first, then a server probe
-  const [src, setSrc] = useState<string | null>(v.audio ?? null);
-  const [probed, setProbed] = useState(Boolean(v.audio));
-  const [duration, setDuration] = useState(v.duration);
-  const audio = useRef<HTMLAudioElement>(null);
-  const article = findArticle(id);
-  const href = originalHref(article);
-  const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const scroller = useRef<HTMLDivElement>(null);
-
+function useAudioUrl(url: string | undefined, href: string | undefined, loading: boolean) {
+  const [attempt, setAttempt] = useState(0);
+  const [probe, setProbe] = useState<{ src?: string; complete: boolean }>({ complete: false });
+  const direct = attempt === 0 && url;
+  const enabled = !isGitHubPages() && !direct && !loading && href?.startsWith("https://");
   useEffect(() => {
-    if (v.audio) {
-      setSrc(v.audio);
-      setProbed(true);
-      return;
-    }
-    if (!href) {
-      setProbed(true);
-      return;
-    }
-    let alive = true;
-    fetch(`/api/audio?url=${encodeURIComponent(href)}`, { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { audio?: string | null } | null) => {
-        if (!alive) return;
-        setSrc(data?.audio ?? null);
-        setProbed(true);
-      })
-      .catch(() => {
-        if (alive) setProbed(true);
-      });
+    if (!enabled || !href) return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    let current = true;
+    fetch("/api/audio?url=" + encodeURIComponent(href), {
+      cache: "no-store", signal: controller.signal,
+    }).then((res) => res.ok ? res.json() : null)
+      .then((body) => { if (current) setProbe({ complete: true, src: safeUrl(body?.audio) }); })
+      .catch(() => { if (current) setProbe({ complete: true }); })
+      .finally(() => window.clearTimeout(timeout));
     return () => {
-      alive = false;
+      current = false;
+      controller.abort();
+      window.clearTimeout(timeout);
     };
-  }, [href, v.audio]);
+  }, [enabled, href, attempt]);
+  return {
+    src: direct || probe.src || ((!enabled || probe.complete) && url) || "",
+    probing: loading || (enabled && !probe.complete),
+    retry: () => { setProbe({ complete: false }); setAttempt((n) => n + 1); },
+  };
+}
 
-  // the demo transcripts keep their own clock; a real file drives the playhead
-  useEffect(() => {
-    if (playing || src) return;
-    const h = setInterval(() => {
-      setTime((t) => {
-        const n = t + 0.5 * rate;
-        if (n >= duration) {
-          setPlaying(false);
-          return duration;
-        }
-        return n;
-      });
-    }, 500);
-    return () => clearInterval(h);
-  }, [playing, rate, duration, src]);
+function Match({ text, query }: { text: string; query: string }) {
+  const index = query ? text.toLowerCase().indexOf(query) : -1;
+  if (index < 0) return text;
+  return <>{text.slice(0, index)}<mark>{text.slice(index, index + query.length)}</mark>{text.slice(index + query.length)}</>;
+}
 
-  const play = () => {
-    const el = audio.current;
-    if (src && el) {
-      if (playing) el.pause();
-      else void el.play().catch(() => setPlaying(false));
-      return;
+const Transcript = memo(function Transcript({ rows, active, episode, origin, plain, truncated }: {
+  rows: Cue[]; active: number; episode: Episode; origin: string; plain?: string; truncated?: boolean;
+}) {
+  const [follow, setFollow] = useState(true);
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
+  const box = useRef<HTMLDivElement>(null);
+  const timed = rows.length > 0;
+  const lines = useMemo(() => {
+    const all = timed ? rows : (plain ?? "").split(/\n+/).filter(Boolean).map((text) => ({ at: 0, who: "", text }));
+    return query ? all.filter((row) => (row.who + " " + row.text).toLowerCase().includes(query)) : all;
+  }, [plain, rows, query, timed]);
+
+  useLayoutEffect(() => {
+    const container = box.current;
+    if (!container || query || !timed || active < 0) return;
+    const row = container.children[active] as HTMLElement | undefined;
+    if (!row) return;
+    row.setAttribute("aria-current", "true");
+    if (follow) {
+      const top = row.offsetTop - Math.max(0, (container.clientHeight - row.offsetHeight) / 2);
+      const near = Math.abs(top - container.scrollTop) < 500;
+      container.scrollTo({ top, behavior: near && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant" });
     }
-    setPlaying((p) => !p);
-  };
-  const onLoaded = () => {
-    const el = audio.current;
-    if (el && Number.isFinite(el.duration) && el.duration > 0) setDuration(el.duration);
-  };
-  const onTick = () => {
-    const el = audio.current;
-    if (el) setTime(el.currentTime);
-  };
-  useEffect(() => {
-    const el = audio.current;
-    if (el) el.playbackRate = rate;
-  }, [rate, src]);
+    return () => row.removeAttribute("aria-current");
+  }, [active, follow, query, timed, lines]);
 
-  // the line being spoken: the last cue that has started
-  const active = useMemo(() => {
-    let idx = 0;
-    for (let i = 0; i < v.transcript.length; i++) if (v.transcript[i].at <= time + 0.5) idx = i;
-    return idx;
-  }, [time, v.transcript]);
-
-  // follow the playhead: keep the active line in the middle of the list; glide for a line or two, jump for a seek
-  useEffect(() => {
-    if (!follow) return;
-    const row = rowRefs.current[active];
-    const box = scroller.current;
-    if (!row || !box) return;
-    const top = row.offsetTop - box.clientHeight / 2 + row.clientHeight / 2;
-    const target = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, top));
-    const far = Math.abs(target - box.scrollTop) > 600;
-    box.scrollTo({ top: target, behavior: far ? "auto" : "smooth" });
-  }, [active, follow]);
-
-  const k = duration > 0 ? Math.min(1, time / duration) : 0;
-  const seek = (to: number) => {
-    const next = Math.min(duration, Math.max(0, to));
-    setTime(next);
-    if (src && audio.current) audio.current.currentTime = next;
+  const resume = () => {
     setFollow(true);
+    setSearch("");
   };
-  const step = (d: number) => seek(time + d);
-  const seekFromWave = (e: MouseEvent<HTMLDivElement>) => {
-    const b = e.currentTarget.getBoundingClientRect();
-    setFollow(true);
-    seek(((e.clientX - b.left) / b.width) * duration);
-  };
+  const list = useMemo(() => lines.map((row, index) =>
+    <div key={index} className={timed ? s.cue : s.paragraph}>
+      {timed && <button type="button" disabled={!episode.src || (episode.duration > 0 && row.at >= episode.duration)}
+        className={s.stamp} aria-label={"从 " + clock(row.at) + " 回听"} onClick={() => {
+          resume();
+          player.seek(episode, row.at, true);
+        }}>{clock(row.at)}</button>}
+      <div>
+        {row.who && <strong><Match text={row.who} query={query} /></strong>}
+        <p><Match text={row.text} query={query} /></p>
+      </div>
+    </div>
+  ), [lines, query, timed, episode]);
 
   return (
-    <>
-      <div className={r.kicker}>{v.show} · Podcast</div>
-      <h1 className={`${r.title} ${s.paperTitle}`}>{v.titleZh || v.title}</h1>
-      {v.titleZh && v.titleZh !== v.title && <p className={r.subtitle}>{v.title}</p>}
-      <div className={s.sourceMeta}>{v.meta}</div>
-
-      {/* the transport */}
-      <div className={s.cast}>
-        <button type="button" className={s.skip} aria-label="后退 15 秒" onClick={() => step(-15)}>
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-            <path d="M9 5 4 10l5 5M15 5l-5 5 5 5" />
+    <section aria-label="节目文稿" className={s.transcript}>
+      <div className={s.actions}>
+        <label className={s.search}>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <circle cx="8" cy="8" r="5.5" /><path d="m12 12 5 5" />
           </svg>
-          15
-        </button>
-        <button type="button" className={s.playBig} aria-label={playing ? "暂停" : "播放"} onClick={play}>
-          {playing ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <rect x="6" y="4" width="4" height="16" rx="1" />
-              <rect x="14" y="4" width="4" height="16" rx="1" />
-            </svg>
-          ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-              <path d="M8 4.8v14.4a1 1 0 0 0 1.5.87l11-7.2a1 1 0 0 0 0-1.74l-11-7.2A1 1 0 0 0 8 4.8z" />
-            </svg>
-          )}
-        </button>
-        <button type="button" className={s.skip} aria-label="前进 15 秒" onClick={() => step(15)}>
-          15
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-            <path d="M11 5l5 5-5 5M5 5l5 5-5 5" />
-          </svg>
-        </button>
-        <span className={s.castTime}>
-          {mmss(time)} <em>/ {duration > 0 ? mmss(duration) : "--:--"}</em>
-        </span>
-        <div className={s.speedWrap}>
-          <button
-            type="button"
-            className={s.rateBtn}
-            aria-label="播放速度"
-            aria-haspopup="menu"
-            aria-expanded={speedOpen}
-            onClick={() => setSpeedOpen((o) => !o)}
-          >
-            {rate}×
-          </button>
-          {speedOpen && (
-            <div className={s.speedMenu} role="menu">
-              {RATES.map((x) => (
-                <button
-                  key={x}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={x === rate}
-                  className={x === rate ? `${s.speedItem} ${s.speedOn}` : s.speedItem}
-                  onClick={() => {
-                    setRate(x);
-                    setSpeedOpen(false);
-                  }}
-                >
-                  {x}×
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className={s.wave} onClick={seekFromWave} role="presentation" aria-hidden>
-        {BARS.map((h, i) => (
-          <i key={i} style={{ height: `${Math.round(h * 100)}%`, opacity: i / BARS.length <= k ? 1 : 0.28 }} />
-        ))}
-      </div>
-      {src ? (
-        <audio
-          ref={audio}
-          src={src}
-          preload="metadata"
-          onLoadedMetadata={onLoaded}
-          onTimeUpdate={onTick}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
-          onError={() => {
-            // the enclosure resolved but will not stream here: offer the original episode instead
-            setSrc(null);
-            setPlaying(false);
-          }}
-          className={s.audio}
-        />
-      ) : probed ? (
-        <p className={s.castHint}>
-          未能解析到音频文件。
-          {href && (
-            <>
-              {" "}
-              <a href={href} target="_blank" rel="noreferrer">
-                打开原节目收听
-              </a>
-            </>
-          )}
-        </p>
-      ) : (
-        <p className={s.castHint}>正在解析音频…</p>
-      )}
-
-      {v.notes && (
-        <div className={s.notes}>
-          <div className={s.notesHead}>
-            <i className={s.aiDot} aria-hidden />
-            节目简介
-          </div>
-          <p className={s.notesBody}>{v.notes}</p>
-        </div>
-      )}
-
-      <AiSummary ai={v.ai} id={`${id}-ai`} />
-
-      <div className={s.an} id={`${id}-an`}>
-        <div className={s.anHead}>
-          <i className={s.aiDot} aria-hidden />
-          <span>AI 分析</span>
-          <em>由模型生成 · 点击时间跳转</em>
-        </div>
-        {v.analysis.map((a) => (
-          <div className={s.anItem} key={a.label}>
-            <button type="button" className={s.anWhen} onClick={() => seek(a.at)} aria-label={`跳到 ${a.label}`}>
-              {a.label}
-            </button>
-            <div>
-              <div className={s.anTitle}>{a.title}</div>
-              <div className={s.anBody}>{a.body}</div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className={s.trHead} id={`${id}-tr`}>
-        <span className={s.trTitle}>转录</span>
-        <label className={s.follow}>
-          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-          随播放滚动
+          <input type="search" aria-label="搜索文稿" placeholder="搜索文稿" value={search}
+            onChange={(e) => { setSearch(e.target.value); setFollow(false); box.current?.scrollTo({ top: 0 }); }} />
+          {query && <span role="status">{lines.length} 段</span>}
         </label>
+        {timed && episode.src && (follow && !query ?
+          <button type="button" className={s.follow} aria-pressed="true" onClick={() => setFollow(false)}>
+            <i />自动跟随
+          </button> :
+          <button type="button" className={s.resume} onClick={resume}>回到当前</button>)}
       </div>
-      <div
-        className={s.tr}
-        ref={scroller}
-        onWheel={() => setFollow(false)}
-        onTouchMove={() => setFollow(false)}
-      >
-        {v.transcript.map((cue, i) => (
-          <div
-            key={cue.at}
-            ref={(el) => {
-              rowRefs.current[i] = el;
-            }}
-            className={i === active ? `${s.cue} ${s.cueOn}` : s.cue}
-          >
-            <button type="button" className={s.cueAt} onClick={() => seek(cue.at)} aria-label={`跳到 ${mmss(cue.at)}`}>
-              {mmss(cue.at)}
-            </button>
-            <div className={s.cueBody}>
-              <span className={s.cueWho}>{cue.who}</span>
-              <p>{cue.text}</p>
+      <div className={s.lines} ref={box} tabIndex={0} aria-label="文稿内容"
+        onWheel={() => setFollow(false)} onTouchMove={() => setFollow(false)}
+        onPointerDown={() => setFollow(false)}
+        onKeyDown={(e) => { if (e.key !== "Enter") setFollow(false); }}>
+        {list.length ? list : <p className={s.hint}>没有找到匹配的段落</p>}
+      </div>
+      {(!timed || truncated || origin) && <div className={s.foot}>
+        {origin && <span className={s.mobileOrigin}>{origin} </span>}
+        {[!timed && "原稿没有时间标记", truncated && "仅展示部分文稿"].filter(Boolean).join(" · ")}
+      </div>}
+    </section>
+  );
+});
+
+function Markers({ title, rows, episode, active }: {
+  title: string; rows: Podcast["analysis"]; episode: Episode; active: number;
+}) {
+  if (!rows.length) return null;
+  return (
+    <section className={s.markers} aria-label={title}>
+      <h3>{title}</h3>
+      {rows.map((row, i) => (
+        <div className={s.cue} key={i} aria-current={active === i ? "true" : undefined}>
+          <button type="button" className={s.stamp} disabled={!episode.src || (episode.duration > 0 && row.at >= episode.duration)}
+            aria-label={"跳到 " + clock(row.at)} onClick={() => player.seek(episode, row.at, true)}>
+            {clock(row.at)}
+          </button>
+          <div><p>{row.title}</p>{row.body && <p>{row.body}</p>}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function PodcastView({ v, id, loading = false }: { v: Podcast; id: string; loading?: boolean }) {
+  const state = usePlayer();
+  const active = state.episode?.id === id;
+  const article = findArticle(id);
+  const href = safeUrl(article.url);
+  const cover = mediaUrl(v.cover) || mediaUrl(article.image) || mediaUrl(v.logo);
+  const title = v.titleZh || v.title;
+  const show = v.showId || v.show;
+  const session = active ? state.episode : null;
+  const { src, probing, retry } = useAudioUrl(session?.src || mediaUrl(v.audio), href, loading);
+  const duration = active ? state.duration : v.duration;
+  const episode = useMemo(() => ({ id, show, title, src, duration, cover }), [id, show, title, src, duration, cover]);
+  const saved = useMemo(() => active ? null : preferences(episode), [episode, active]);
+  const [rate, setRate] = useState<number>();
+  const [preview, setPreview] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string>();
+  const time = active ? state.time : saved?.time ?? 0;
+  const now = preview ?? time;
+  const cues = useMemo(() => (v.transcript ?? []).filter((row) =>
+    row && Number.isFinite(row.at) && row.at >= 0 && typeof row.text === "string"
+  ).sort((a, b) => a.at - b.at), [v.transcript]);
+  const chapters = v.chapters ?? [];
+  const analysis = v.analysis ?? [];
+  const hasText = cues.length > 0 || !!v.transcriptText;
+  const current = src ? cueAt(cues, now) : -1;
+  const chapter = src ? cueAt(chapters, now) : -1;
+  const tabs = [
+    ...(hasText ? [["text", "文稿"]] : []),
+    ...(chapters.length || analysis.length ? [["timeline", "时间线"]] : []),
+    ["info", "本期介绍"],
+  ];
+  const tab = tabs.some(([key]) => key === selected) ? selected : tabs[0][0];
+  const error = active && state.error;
+  const origin = ORIGINS[v.transcriptSource ?? ""] || "";
+  const playing = active && state.playing;
+  return (
+    <div className={s.podcast}>
+      <header className={s.head}>
+        <Cover src={cover} />
+        <div>
+          <div className={s.meta}><b>{v.show}</b> {v.meta && <span>{v.meta}</span>}</div>
+          <h1>{title}</h1>
+          {v.titleZh && v.titleZh !== v.title && <p>{v.title}</p>}
+        </div>
+      </header>
+      <div className={s.sticky}>
+        {src && (
+          <div className={s.transport}>
+            <div className={s.top}>
+              <Controls episode={episode} time={time} rate={active ? state.rate : rate ?? saved?.rate ?? 1} onRate={setRate} />
+              <Volume />
             </div>
+            <SeekBar episode={episode} time={time} duration={duration} onPreview={setPreview} markers={chapters} />
+            {(preview != null || (active && state.busy) || (!active && time > 0) || chapter >= 0 || playing && current >= 0) &&
+              <div className={s.caption}>
+                <b>{preview != null ? "预览" : state.busy && active ? "缓冲中" : !active && time > 0 ? "上次听到" : "当前"}</b>
+                <span>{preview != null ? (cues[current]?.text || chapters[chapter]?.title || clock(now))
+                  : (chapters[chapter]?.title || (playing && cues[current]?.text) || clock(now))}</span>
+              </div>}
           </div>
-        ))}
+        )}
+        {(!src || error || probing) && (
+          <div role="status" className={s.hint}>
+            {probing ? "正在读取音频…" : error || "暂无可播放的音频"}
+            {!probing && href?.startsWith("https://") &&
+              <button type="button" onClick={() => { if (error) player.close(); retry(); }}>重新解析</button>}
+            {href && <a href={href} rel="noreferrer" target="_blank">打开原节目 ↗</a>}
+          </div>
+        )}
       </div>
-    </>
+      {!loading && (
+        <>
+          <nav className={s.tabs} aria-label="播客阅读">
+            {tabs.map(([key, label]) =>
+              <button type="button" key={key} aria-pressed={tab === key} onClick={() => setSelected(key)}>
+                {label}{key === "text" && cues.length > 0 && <small>{cues.length}</small>}
+              </button>)}
+            {tab === "text" && origin && <span>{origin}</span>}
+          </nav>
+          {tab === "text" && (
+            <Transcript rows={cues} plain={v.transcriptText} origin={origin} truncated={v.transcriptTruncated}
+              active={current} episode={episode} />
+          )}
+          {tab === "timeline" && (
+            <div id={id + "-an"}>
+              <Markers title="节目章节" rows={chapters} active={chapter} episode={episode} />
+              <Markers title="AI 时间摘录 · 时间仅供参考" rows={analysis} active={src ? cueAt(analysis, now) : -1} episode={episode} />
+            </div>
+          )}
+          {tab === "info" && (
+            <div className={s.info}>
+              {v.notes && <section><h3>节目简介</h3><p>{v.notes}</p></section>}
+              <AiSummary ai={v.ai} id={id + "-ai"} />
+              {v.deepAnalysis && <section><h3>AI 解读</h3><p>{v.deepAnalysis}</p></section>}
+              {!hasText && <p className={s.foot}>本期暂无逐字稿{analysis.length ? "，可在时间线查看 AI 摘录。" : "。"}</p>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
   );
 }
