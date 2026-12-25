@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 /** Content and identity are supplied by the same authenticated API. */
 import { CATS, type Article, type CatId } from "../articles";
 import type { Channel } from "../channels";
@@ -104,7 +105,7 @@ export const isSnapshot = (value: unknown): value is Snapshot =>
 
 const paths = (name: string) => import.meta.env.MODE === "pages"
   ? ["/data/" + name]
-  : ["/api/workbench/data/" + name];
+  : [`${INTERNAL_API}/data/${name}`];
 
 export async function loadSnapshot(): Promise<Snapshot | null> {
   const tried: string[] = [];

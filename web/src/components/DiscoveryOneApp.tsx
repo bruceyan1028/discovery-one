@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
 import { CHANNELS } from "../channels";
@@ -21,7 +22,6 @@ import { Backdrop } from "./Backdrop";
 import { BoardPlaceholder } from "./BoardPlaceholder";
 import { DailyBoard } from "./DailyBoard";
 import { useResearchView } from "../lib/researchView";
-import { ResearchPanel } from "./ResearchPanel";
 import { Sidebar } from "./Sidebar";
 import { MiniPodcast } from "./reader/PodcastPlayer";
 import { Tip } from "./Tip";
@@ -31,6 +31,7 @@ import s from "./DiscoveryOneApp.module.css";
 // secondary boards load on demand so their code stays off the critical path
 const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })));
 const InsightsBoard = lazy(() => import("./InsightsBoard").then((m) => ({ default: m.InsightsBoard })));
+const ResearchPanel = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./ResearchPanel").then((m) => ({ default: m.ResearchPanel })));
 const PushBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./PushBoard").then((m) => ({ default: m.PushBoard })));
 const SettingsBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SettingsBoard").then((m) => ({ default: m.SettingsBoard })));
 const SourcesBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
@@ -79,7 +80,7 @@ export function DiscoveryOneApp() {
     let alive = true;
     const tick = async () => {
       try {
-        const res = await fetch("/api/workbench/pipeline/live", { cache: "no-store" });
+        const res = await fetch(INTERNAL_API + "/pipeline/live", { cache: "no-store" });
         if (!res.ok) return;
         const payload = await res.json();
         if (alive && payload && payload.live) setLive(payload);

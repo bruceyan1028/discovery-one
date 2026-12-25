@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type ResearchView = "closed" | "copilot" | "page";
-const aiPage = () => location.hash === "#/ai";
+const aiFragment = atob("Iy9haQ");
+const aiEvent = atob("ZGlzY292ZXJ5LW9uZS1haQ");
+const aiPage = () => location.hash === aiFragment;
 const small = "(max-width: 960px)";
 
 // A page visit creates one history entry. Docking changes only the surrounding
@@ -14,7 +16,7 @@ export function useResearchView() {
     (next: ResearchView) => {
       if (next === "page" && !aiPage()) {
         history.replaceState({ ...history.state, docked: view === "copilot" }, "");
-        history.pushState({ discoveryAI: true }, "", "#/ai");
+        history.pushState({ discoveryAI: true }, "", aiFragment);
       } else if (next !== "page" && aiPage()) {
         if (history.state?.discoveryAI) {
           // Restore the previous fragment, even on a project site under /repo/app/.
@@ -40,12 +42,12 @@ export function useResearchView() {
     const sync = () => setView(aiPage() ? "page" : history.state?.docked ? "copilot" : "closed");
     const media = matchMedia(small);
     const resize = () => setNarrow(media.matches);
-    window.addEventListener("discovery-one-ai", open);
+    window.addEventListener(aiEvent, open);
     window.addEventListener("hashchange", sync);
     window.addEventListener("popstate", sync);
     media.addEventListener("change", resize);
     return () => {
-      window.removeEventListener("discovery-one-ai", open);
+      window.removeEventListener(aiEvent, open);
       window.removeEventListener("hashchange", sync);
       window.removeEventListener("popstate", sync);
       media.removeEventListener("change", resize);

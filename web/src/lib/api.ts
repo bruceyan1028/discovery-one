@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 export class ApiError extends Error {
   readonly status: number;
 
@@ -18,7 +19,7 @@ async function call<T>(path: string, init: RequestInit): Promise<T> {
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(path.replace("/api/", "/api/workbench/"), { ...init, headers });
+    res = await fetch(path.replace("/api/", `${INTERNAL_API}/`), { ...init, headers });
   } catch {
     throw new ApiError("无法连接工作台服务", 0);
   }

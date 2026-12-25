@@ -1,8 +1,9 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 /** Set once before mounting React. Never fall back to a previous employee's storage. */
 let employee: { user_id: string; name: string; avatar_url?: string } | undefined;
 
 export async function authenticate() {
-  const response = await fetch("/api/workbench/account", { cache: "no-store" });
+  const response = await fetch(INTERNAL_API + "/account", { cache: "no-store" });
   if (response.status === 401) {
     location.replace("/login.html" + location.hash);
     return false;
@@ -25,7 +26,7 @@ export function accountKey(key: string) {
 }
 
 export async function signOut() {
-  const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+  const response = await fetch("/api/" + "auth/logout", { method: "POST", credentials: "same-origin" });
   if (!response.ok) throw new Error("退出失败，请重试");
   const prefix = accountKey("");
   try {

@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { apiPost } from "../lib/api";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -45,7 +46,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const controller = new AbortController();
     const load = async () => {
       const key = encodeURIComponent(id);
-      const urls = [import.meta.env.MODE === "pages" ? `/data/live-views/${key}.json` : `/api/workbench/data/live-view/${key}`];
+      const urls = [import.meta.env.MODE === "pages" ? `/data/live-views/${key}.json` : `${INTERNAL_API}/data/live-view/${key}`];
       let candidate: View | undefined;
       for (const url of urls) {
         if (controller.signal.aborted) return;

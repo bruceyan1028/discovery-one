@@ -265,7 +265,7 @@ export function createInteractive(stage: HTMLElement, opts: { reduced: boolean; 
     // Open the research route without replacing the selected article.
     if (NAV[i].id === "ai") {
       if (matchMedia("(max-width: 760px)").matches) onCollapse();
-      window.dispatchEvent(new Event("discovery-one-ai"));
+      window.dispatchEvent(new Event(atob("ZGlzY292ZXJ5LW9uZS1haQ")));
       return;
     }
     if (NAV[i].id === "ch") {

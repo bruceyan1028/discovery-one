@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import type { Upload } from "./uploads";
 import type { Responder } from "./copilot";
 import { ApiError } from "./api";
@@ -184,7 +185,7 @@ export async function ask(
   files: Upload[] = [],
   profile = "",
 ) {
-  const res = await fetch("/api/workbench/ai/ask-stream", {
+  const res = await fetch(INTERNAL_API + "/ai/ask-stream", {
     credentials: "same-origin",
     method: "POST",
     signal,

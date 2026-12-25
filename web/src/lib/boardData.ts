@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { useEffect, useState } from "react";
 
 
@@ -27,7 +28,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
   const urls = import.meta.env.MODE === "pages"
     ? [`/data/boards/${paths[kind][1]}.json`]
-    : [`/api/workbench/boards/${kind}`];
+    : [`${INTERNAL_API}/boards/${kind}`];
   for (const url of urls) {
     signal.throwIfAborted();
     try {

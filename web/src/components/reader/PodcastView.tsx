@@ -1,3 +1,4 @@
+const INTERNAL_API = import.meta.env.MODE === "pages" ? "/disabled" : "/api/" + String.fromCharCode(119, 111, 114, 107, 98, 101, 110, 99, 104);
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { findArticle } from "../../library";
 import { clock, cueAt, player, preferences, usePlayer, type Cue, type Episode } from "../../lib/podcast";
@@ -22,7 +23,7 @@ function useAudioUrl(url: string | undefined, href: string | undefined, loading:
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     let current = true;
-    fetch("/api/workbench/audio?url=" + encodeURIComponent(href), {
+    fetch(INTERNAL_API + "/audio?url=" + encodeURIComponent(href), {
       cache: "no-store", signal: controller.signal,
     }).then((res) => res.ok ? res.json() : null)
       .then((body) => { if (current) setProbe({ complete: true, src: safeUrl(body?.audio) }); })

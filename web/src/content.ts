@@ -23,8 +23,8 @@ export const NAV: NavRow[] = [
   { id: "insights", label: "数据看板", tip: "模型、开源、资本与产品", yOpen: 280, yRail: 316 },
   ...(import.meta.env.MODE === "pages" ? [] : [
     { id: "src" as const, label: "订阅", tip: "订阅的频道与信号源", yOpen: 456, yRail: 360, appOnly: true },
-    { id: "push" as const, label: "推送 & 接口", tip: "推送到外部渠道", yOpen: 496, yRail: 404, appOnly: true },
-    { id: "ai" as const, label: "AI 对话", tip: "独立研究工作区", yOpen: 536, yRail: 448, appOnly: true },
+    { id: "push" as const, label: "外部", tip: "外部渠道", yOpen: 496, yRail: 404, appOnly: true },
+    { id: "ai" as const, label: "研究", tip: "研究工作区", yOpen: 536, yRail: 448, appOnly: true },
     { id: "settings" as const, label: "设置", tip: "模型与偏好", yOpen: 536, yRail: 448, appOnly: true, appY: { open: 576, rail: 492 } },
   ]),
 ];
