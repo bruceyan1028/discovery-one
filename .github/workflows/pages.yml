@@ -7,6 +7,9 @@ on:
       - web/**
       - scripts/reading_edition.py
       - scripts/pages_*.py
+      - app/collectors/hackernews.py
+      - app/reader/community.py
+      - app/reader/hn_translation.py
       - scripts/scan_release.sh
       - .github/workflows/pages.yml
       - app/board_logos/**
@@ -89,6 +92,8 @@ jobs:
         with:
           name: reading-files
           path: web/dist
+      - name: Add public Hacker News discussions and Chinese translations
+        run: python3 -m scripts.pages_hn web/dist
       - name: Verify the assembled edition
         run: python3 -m scripts.reading_edition --validate web/dist
       - name: Check public files
