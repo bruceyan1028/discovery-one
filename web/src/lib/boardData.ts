@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { isGitHubPages } from "./hosting";
+
 
 const paths = {
-  dashboard: [import.meta.env.MODE === "pages" ? "" : "/api/boards/dashboard", "dashboard"],
-  industry: [import.meta.env.MODE === "pages" ? "" : "/api/boards/industry", "industry"],
-  software: [import.meta.env.MODE === "pages" ? "" : "/api/products", "products"],
-  hardware: [import.meta.env.MODE === "pages" ? "" : "/api/hardware", "hardware"],
+  dashboard: ["/api/boards/dashboard", "dashboard"],
+  industry: ["/api/boards/industry", "industry"],
+  software: ["/api/products", "products"],
+  hardware: ["/api/hardware", "hardware"],
 } as const;
 type Kind = keyof typeof paths;
 type Origin = "collection" | "cached" | "snapshot";
@@ -17,7 +17,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
   const rows = (items: unknown) => Array.isArray(items) && items.length > 0 &&
     items.every((item) => item && typeof item === "object");
   const group = (section: unknown, key: string) => rows((section as Record<string, unknown> | null)?.[key]);
-  if (kind === "dashboard") return group(value.leaderboard, "models") || group(value.hfTrending, "sections");
+  if (kind === "dashboard") return group(value.leaderboard, "models");
   if (kind === "industry") return rows(value.benchmarks) || group(value.github, "periods") ||
     group(value.funding, "items") || group(value.hfNew, "periods");
   return rows(value.products);
@@ -25,9 +25,7 @@ function valid(kind: Kind, value: Record<string, unknown> | null) {
 
 /** A static host can return its HTML entry point with status 200 for unknown routes. */
 export async function loadBoard<T>(kind: Kind, signal: AbortSignal): Promise<BoardResult<T>> {
-  const [api, name] = paths[kind];
-  const file = `data/boards/${name}.json`;
-  const urls = import.meta.env.MODE === "pages" || isGitHubPages() ? [`./${file}`] : [`/data/live-boards/${kind}.json`, api, `./${file}`, `../${file}`];
+  const urls = [`/api/workbench/boards/${kind}`];
   for (const url of urls) {
     signal.throwIfAborted();
     try {

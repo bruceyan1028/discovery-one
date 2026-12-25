@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiPost } from "../lib/api";
 import { CATS, type CatId } from "../articles";
 import { matchSource, matchText, type ChannelIntro, type SourceGroup } from "../sources";
 import { ChannelIcon } from "./ChannelIcon";
@@ -8,7 +9,11 @@ import s from "./SourcesBoard.module.css";
 /** 1 240 → 1.2k */
 const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
+export type Selection = { channels: string[]; sources: string[] };
+
 type Props = {
+  onApply: (plan: Selection) => void;
+  saving: boolean;
   groups: SourceGroup[];
   intros: ChannelIntro[];
   onToggle: (cat: CatId, id: string) => void;
@@ -17,7 +22,23 @@ type Props = {
 };
 
 /** 订阅: the channels you can follow at the top, then each platform's feeds. The app owns what is on. */
-export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscribe }: Props) {
+export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscribe, onApply, saving }: Props) {
+  const [interests, setInterests] = useState("");
+  const [plan, setPlan] = useState<Selection>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  async function suggest() {
+    setBusy(true);
+    setNotice("");
+    setPlan(undefined);
+    try {
+      setPlan(await apiPost<Selection>("/api/subscriptions/suggest", { interests }));
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "请重新生成方案");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [query, setQuery] = useState("");
   const all = groups.flatMap((g) => g.items);
   const connected = all.filter((x) => x.on).length;
@@ -41,7 +62,7 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
           <div className={s.headTitle}>Subscriptions</div>
           <div className={s.dateRow}>
             <h1 className={s.h1}>订阅</h1>
-            <span className={s.headNote}>接入哪些平台与频道，决定日报和聚合页读什么</span>
+            <span className={s.headNote}>管理聚合页、个人推送与外部接口的内容范围</span>
           </div>
         </div>
         <div className={s.stats}>
@@ -63,6 +84,64 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
       </header>
 
       <div className={s.scroll}>
+        <div className={s.auto}>
+          <strong>自动配置订阅</strong>
+          <p>输入关注方向，由账号模型搭配频道和信源。留空使用系统推荐，无需调用模型。</p>
+          <div>
+            <input
+              aria-label="关注方向"
+              maxLength={500}
+              placeholder="例如，关注推理模型、智能体与产业投融资"
+              value={interests}
+              disabled={busy}
+              onChange={(e) => {
+                setInterests(e.target.value);
+                setPlan(undefined);
+              }}
+            />
+            <button type="button" className={s.subBtn} onClick={() => void suggest()} disabled={busy || saving}>
+              {busy ? "生成中…" : interests.trim() ? "生成方案" : "预览推荐"}
+            </button>
+          </div>
+          {notice && <p role="status">{notice}</p>}
+          {plan && (
+            <section>
+              <b>
+                {plan.channels.length} 个频道 · {plan.sources.length} 个信源
+              </b>
+              <p>
+                {intros
+                  .filter((c) => plan.channels.includes(c.id))
+                  .map((c) => c.label)
+                  .join("、")}
+              </p>
+              <details>
+                <summary>查看信源</summary>
+                <p>
+                  {all
+                    .filter((x) => plan.sources.includes(x.id))
+                    .map((x) => x.name)
+                    .join("、")}
+                </p>
+              </details>
+              <p>应用后将替换当前账号的订阅选择。</p>
+              <button
+                type="button"
+                className={s.subBtn}
+                disabled={saving}
+                onClick={() => {
+                  onApply(plan);
+                  setPlan(undefined);
+                }}
+              >
+                应用到我的账号
+              </button>
+              <button type="button" className={s.subBtn} onClick={() => setPlan(undefined)}>
+                取消
+              </button>
+            </section>
+          )}
+        </div>
         <section className={s.section}>
           <div className={s.blockHead}>
             <i />
@@ -104,7 +183,16 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
             <i />
             平台信号源
             <div className={s.search}>
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" width="13" height="13" aria-hidden>
+              <svg
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                width="13"
+                height="13"
+                aria-hidden
+              >
                 <circle cx="7" cy="7" r="4.5" />
                 <path d="M10.4 10.4 14 14" />
               </svg>
@@ -117,7 +205,16 @@ export function SourcesBoard({ groups, intros, onToggle, onToggleGroup, onSubscr
               />
               {query && (
                 <button type="button" className={s.clear} aria-label="清空搜索" onClick={() => setQuery("")}>
-                  <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" width="10" height="10" aria-hidden>
+                  <svg
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    width="10"
+                    height="10"
+                    aria-hidden
+                  >
                     <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
                   </svg>
                 </button>

@@ -13,15 +13,12 @@ type Props = {
   selectedIds: string[];
   onSelect: (id: string) => void;
   onAdd: (item: { signal_id: string; title: string }) => void;
-  onPrompt: (question: string) => void;
-  prompts: readonly string[];
   local: boolean;
 };
 
 const tabs = [
   ["history", "最近对话"],
   ["book", "相关资料"],
-  ["chat", "快捷提问"],
 ] as const;
 const pageSize = 6;
 
@@ -32,8 +29,6 @@ export function CopilotShelf({
   selectedIds,
   onSelect,
   onAdd,
-  onPrompt,
-  prompts,
   local,
 }: Props) {
   const id = useId();
@@ -48,10 +43,8 @@ export function CopilotShelf({
   );
   const matches = key ? related.filter(({ text }) => text.includes(key)) : related;
   const recent = tab === 0 ? recentThreads(threads, key) : [];
-  const noHistory = tab === 0 && !threads.length;
-  const questions = prompts.filter((question) => searchKey(question).includes(key));
   const placeholder =
-    tab === 1 ? (local ? "搜索本地资料" : "搜索资料") : tab === 2 ? "搜索快捷提问" : "搜索对话";
+    tab === 1 ? (local ? "搜索本地资料" : "搜索资料") : "搜索对话";
   const full = selectedIds.length >= 3;
 
   function filter(value: string) {
@@ -137,9 +130,9 @@ export function CopilotShelf({
           )}
         </div>
 
-        {tab === 0 && (!noHistory || key) && (
+        {tab === 0 && (
           <>
-            {recent.length === 0 && <div className={s.hint}>没有匹配的对话</div>}
+            {key && recent.length === 0 && <div className={s.hint}>没有匹配的对话</div>}
             {recent.map(({ id, turns }) => (
               <button
                 className={s.row}
@@ -200,28 +193,6 @@ export function CopilotShelf({
                 显示更多 <Glyph name="down" size={14} />
               </button>
             )}
-          </>
-        )}
-        {(tab === 2 || (noHistory && !key)) && (
-          <>
-            {noHistory && !key && (
-              <div className={s.hint}>{questions.length ? "还没有对话，试试这些问题" : "还没有对话"}</div>
-            )}
-            {!questions.length && (!noHistory || key) && (
-              <div className={s.hint}>{key ? "没有匹配的问题" : "暂无快捷提问"}</div>
-            )}
-            {questions.map((question) => (
-              <button
-                className={s.row}
-                type="button"
-                key={question}
-                title="填入输入框"
-                onClick={() => onPrompt(question)}
-              >
-                <span className={s.question}>{question}</span>
-                <Glyph name="arrow" size={16} />
-              </button>
-            ))}
           </>
         )}
       </div>

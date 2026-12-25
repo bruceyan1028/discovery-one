@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TEXT } from "../content";
+import { currentEmployee } from "../lib/account";
 import { ThemeSwitch } from "./ThemeSwitch";
 import s from "./Top.module.css";
 
@@ -24,12 +24,12 @@ export function Top() {
     <>
       <ThemeSwitch />
       <div className={s.avatar} data-part="avatar">
-        <img src="logo.png" alt="" />
+        <img src={currentEmployee()?.avatar_url || "logo.png"} referrerPolicy="no-referrer" alt="" />
         <i />
       </div>
       <div className={s.hello} data-part="hello">
         <span>{greeting}</span>
-        <b>{TEXT.name}</b>
+        <b>{currentEmployee()?.name || "Discovery One"}</b>
       </div>
       <div className={s.toggle} data-part="toggle">
         <svg

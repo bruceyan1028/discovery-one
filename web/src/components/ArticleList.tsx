@@ -31,27 +31,6 @@ const WINDOWS = [
 const MIN_W = 300;
 const MAX_W = 480;
 
-/** the two read-state keys: an empty circle (unread only) and a circle with a tick (mark all read) */
-function StatusIcon({ check }: { check?: boolean }) {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <circle cx="10" cy="10" r="7" />
-      {check && <path d="M6.7 10.2l2.3 2.3 4.4-4.8" />}
-    </svg>
-  );
-}
-
-/** The middle column: the source tabs (or a channel's buttons), a time filter, two read-state keys, one row per article */
 export function ArticleList({
   onOpen,
   selected,
@@ -80,8 +59,6 @@ export function ArticleList({
   const cat = platform && onPlatformChange ? platform : localCat;
   const [chLocal, setChLocal] = useState(channels?.[0]?.id ?? "");
   const ch = channelId ?? chLocal;
-  const [read, setRead] = useState<Record<string, boolean>>({});
-  const [unreadOnly, setUnreadOnly] = useState(false);
   const [win, setWin] = useState(0);
 
   // the column's width: the page opens at the floor, it can be dragged, and it follows the sidebar's state
@@ -202,15 +179,15 @@ export function ArticleList({
   const label = channelMode ? (channel?.label ?? "频道") : (cats.find((c) => c.id === cat)?.label ?? "平台聚合");
   // the time bar's rim takes the source's colour: blue for 文章, green for 公众号, the channel's own tone otherwise
   const catColor = channelMode ? (channel?.tone ?? "var(--accent)") : (cats.find((c) => c.id === cat)?.color ?? "var(--accent)");
-  const rows = pool.filter((a) => inWin(a.age) && (!unreadOnly || (a.unread && !read[a.id])));
+  const rows = pool.filter((a) => inWin(a.age));
   // The archive already orders stories more precisely than their display ages.
   if (!channelMode || !articles) rows.sort((a, b) => a.age - b.age);
   const emptyText = channelMode
     ? channels.length === 0
-      ? import.meta.env.MODE === "pages" ? "暂无频道" : "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"
-      : unreadOnly ? "这里已经全部读完了" : win ? "该时间段没有新文章" : "这个频道暂时没有文章"
+      ? "还没有订阅任何频道，在「订阅」里订阅后会出现在这里"
+      : win ? "该时间段没有新文章" : "这个频道暂时没有文章"
     : cats.length === 0
-      ? import.meta.env.MODE === "pages" ? "暂无平台内容" : "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
+      ? "还没有接入任何平台，在「订阅」里接入信号源后会出现在这里"
       : "这里已经全部读完了";
   const winIdx = Math.max(0, WINDOWS.findIndex((w) => w.h === win));
 
@@ -250,7 +227,7 @@ export function ArticleList({
     size.observe(box);
     size.observe(row);
     return () => size.disconnect();
-  }, [cat, ch, channels, selected, rows.length, w, unreadOnly, win]);
+  }, [cat, ch, channels, selected, rows.length, w, win]);
 
   useEffect(() => {
     if (!instant) return;
@@ -265,16 +242,7 @@ export function ArticleList({
   }, [instant]);
 
   const pick = (id: string) => {
-    setRead((r) => ({ ...r, [id]: true }));
     onOpen?.(id, true);
-  };
-
-  const markAll = () => {
-    setRead((r) => {
-      const next = { ...r };
-      for (const a of pool) if (inWin(a.age)) next[a.id] = true;
-      return next;
-    });
   };
 
   // switching a platform or a channel opens its first real story in the reader
@@ -291,52 +259,18 @@ export function ArticleList({
     onOpen?.("");
   };
 
-  // U toggles unread-only, ⌘A marks the visible list as read — only while the keyboard is inside this column
-  const onKey = (e: KeyboardEvent<HTMLElement>) => {
-    if ((e.metaKey || e.ctrlKey) && (e.key === "a" || e.key === "A")) {
-      e.preventDefault();
-      markAll();
-    } else if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "u" || e.key === "U")) {
-      e.preventDefault();
-      setUnreadOnly((v) => !v);
-    }
-  };
-
   return (
     <section
       className={s.col}
       data-part="article-list"
       aria-label={label}
       style={{ width: w }}
-      onKeyDown={onKey}
       onPointerDown={() => window.dispatchEvent(new Event(COLLAPSE_EVENT))}
     >
       <header className={s.head}>
         <div className={s.titleRow}>
           <h2>{label}</h2>
           <span className={s.total}>{rows.length}</span>
-        </div>
-        <div className={s.actions}>
-          <button
-            type="button"
-            className={unreadOnly ? `${s.act} ${s.actOn}` : s.act}
-            aria-pressed={unreadOnly}
-            aria-label="Show unread only"
-            onClick={() => setUnreadOnly((v) => !v)}
-          >
-            <StatusIcon />
-            <span className={s.tip} role="tooltip">
-              <span>Show unread only</span>
-              <kbd>U</kbd>
-            </span>
-          </button>
-          <button type="button" className={s.act} aria-label="Mark all as read" onClick={markAll}>
-            <StatusIcon check />
-            <span className={s.tip} role="tooltip">
-              <span>Mark all as read</span>
-              <kbd>⌘A</kbd>
-            </span>
-          </button>
         </div>
       </header>
 
@@ -409,7 +343,6 @@ export function ArticleList({
         )}
         {rows.map((a) => {
           const on = a.id === selected;
-          const readDone = !a.unread || !!read[a.id];
           const zh = zhTitle(a.id);
           // the line under the title is the AI summary the reader shows, not the publisher's blurb
           const aiLine = buildView(a).ai.points.join(" ");
@@ -418,10 +351,9 @@ export function ArticleList({
               key={a.id}
               type="button"
               data-on={on ? "true" : undefined}
-              className={[s.row, on && s.rowOn, readDone && !on && s.read].filter(Boolean).join(" ")}
+              className={[s.row, on && s.rowOn].filter(Boolean).join(" ")}
               onClick={() => pick(a.id)}
             >
-              {a.unread && !read[a.id] && <b className={s.unread} />}
               <i className={a.logo ? `${s.avatar} ${s.avatarImg}` : s.avatar} style={a.logo ? undefined : { background: a.tone }}>
                 {a.logo ? <img src={a.logo} alt="" /> : a.mark}
               </i>

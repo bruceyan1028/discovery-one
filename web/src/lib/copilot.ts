@@ -1,16 +1,19 @@
+import { accountKey } from "./account";
 import type { Exchange, Prompt, Thread } from "./harness";
 import type { ResearchView } from "./researchView";
 
-export type LocalAgent = "codex" | "claude";
-export type Responder = "workspace" | "local" | LocalAgent;
+export type Responder = "workspace" | "local" | "codex" | "claude";
 export type Item = { signal_id: string; title: string };
 export type Health = {
   workbench?: boolean;
   model_unavailable?: boolean;
+  profiles?: { id: string; label: string }[];
+  default_profile?: string;
+  routes?: Record<string,string>;
   login_required?: boolean;
+  pairing?: boolean;
   harness_enabled?: boolean;
   llm_enabled?: boolean;
-  local_agents?: unknown[];
   llm_simulated?: boolean;
   synthetic?: boolean;
 };
@@ -22,24 +25,29 @@ export const responderNames = {
   claude: "Claude Code",
 } as const;
 
-export function responders(health?: Health): Responder[] {
-  if (!health?.harness_enabled) return ["local"];
-  const agents = Array.isArray(health.local_agents) ? health.local_agents : [];
-  const ready = (["codex", "claude"] as const).filter((name) => agents.includes(name));
-  return [health.llm_enabled ? "workspace" : "local", ...ready];
+export function responders(health?: Health, chosen?: Responder): Responder[] {
+  if (health?.workbench) {
+    if (health.login_required) return ["workspace", "codex", "claude"];
+    // A model refresh must not change the destination of a local search draft.
+    const builtins: Responder[] = chosen !== "local" && health.harness_enabled && health.llm_enabled
+      ? ["workspace"]
+      : ["workspace", "local"];
+    return [...builtins, "codex", "claude"];
+  }
+  return [health?.harness_enabled && health.llm_enabled ? "workspace" : "local"];
 }
 
-export type HistoryScope = Responder | "simulation";
+export type HistoryScope = "workspace" | "local" | "simulation";
 
 export function historyScope(responder: Responder, health: Health | null): HistoryScope {
+  if (responder === "codex" || responder === "claude") return "workspace";
   return responder === "workspace" && (health?.llm_simulated || health?.synthetic) ? "simulation" : responder;
 }
 
 export function historyKey(responder: HistoryScope) {
   if (responder === "simulation") return "discovery-one.harness.simulated.v1";
   if (responder === "workspace") return "discovery-one.harness.v1";
-  if (responder === "local") return "discovery-one.local-search.v1";
-  return "discovery-one.agent." + responder + ".v1";
+  return "discovery-one.local-search.v1";
 }
 
 function parseThreads(raw: string | null, scope: HistoryScope): Thread[] {
@@ -66,15 +74,15 @@ function parseThreads(raw: string | null, scope: HistoryScope): Thread[] {
 }
 
 // Keep unpersisted changes in this panel, including an intentionally empty history.
-export function createThreadStore() {
+export function createThreadStore(storageKey: (key: string) => string = accountKey) {
   const pending = new Map<HistoryScope, Thread[]>();
   return {
     load(scope: HistoryScope): Thread[] {
       const cached = pending.get(scope);
       if (cached) return cached;
       try {
-        let raw = localStorage.getItem(historyKey(scope));
-        if (scope === "simulation" && raw === null) raw = localStorage.getItem(historyKey("workspace"));
+        let raw = localStorage.getItem(storageKey(historyKey(scope)));
+        if (scope === "simulation" && raw === null) raw = localStorage.getItem(storageKey(historyKey("workspace")));
         return parseThreads(raw, scope);
       } catch {
         return [];
@@ -84,11 +92,11 @@ export function createThreadStore() {
       try {
         // Older workspaces stored tagged simulation turns together with real replies.
         // Preserve them before the first real edit replaces that shared record.
-        if (scope === "workspace" && localStorage.getItem(historyKey("simulation")) === null) {
-          const old = parseThreads(localStorage.getItem(historyKey(scope)), "simulation");
-          if (old.length) localStorage.setItem(historyKey("simulation"), JSON.stringify(old));
+        if (scope === "workspace" && localStorage.getItem(storageKey(historyKey("simulation"))) === null) {
+          const old = parseThreads(localStorage.getItem(storageKey(historyKey(scope))), "simulation");
+          if (old.length) localStorage.setItem(storageKey(historyKey("simulation")), JSON.stringify(old));
         }
-        localStorage.setItem(historyKey(scope), JSON.stringify(threads));
+        localStorage.setItem(storageKey(historyKey(scope)), JSON.stringify(threads));
         pending.delete(scope);
         return true;
       } catch {
@@ -111,26 +119,6 @@ export const modeHints = {
   chat: "按需用 Exa 搜索网页或查阅站内资料",
   research: "按需检索 Exa 与站内资料，比较证据并核对来源",
 };
-
-// The workspace and each CLI keep separate threads. A change of provider must
-// never resend the previous provider's messages, citations or diagnostic fields.
-export function agentRequest(agent: LocalAgent, prompt: Prompt, turns: Exchange[], protocol = 3) {
-  const history = turns.filter((t) => t.responder === agent);
-  const token = history.at(-1)?.native?.resume_token;
-  return {
-    ...(protocol >= 3 && token && /^[a-f0-9]{32}$/.test(token) && { resume_token: token }),
-    agent,
-    question: prompt.question,
-    quote: prompt.quote,
-    mentions: prompt.mentions,
-    history: history
-      .slice(-12)
-      .map(({ question, answer }) => ({
-        question,
-        answer: answer.slice(0, 2000),
-      })),
-  };
-}
 
 export function commandsFor(responder: Responder, hasSource: boolean) {
   if (responder === "local")

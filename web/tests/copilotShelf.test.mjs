@@ -33,30 +33,28 @@ function shelf(threads) {
       articles: [],
       selectedIds: [],
       local: true,
-      prompts: ["查找相关文章"],
       onSelect: assert.fail,
       onAdd: assert.fail,
-      onPrompt: assert.fail,
     }),
   );
 }
 
-test("the default shelf exposes three keyboard tabs and real threads, without rendering answer bodies", () => {
+test("the default shelf exposes two keyboard tabs and real threads, without rendering answer bodies", () => {
   const html = shelf(threads);
-  assert.equal(html.match(/role="tab"/g).length, 3);
+  assert.equal(html.match(/role="tab"/g).length, 2);
   assert.equal(html.match(/aria-selected="true"/g).length, 1);
-  for (const value of ["最近对话", "相关资料", "快捷提问", "搜索对话", "量化怎么选？", "推理延迟", "2 轮"])
+  for (const value of ["最近对话", "相关资料", "搜索对话", "量化怎么选？", "推理延迟", "2 轮"])
     assert.ok(html.includes(value), value);
   assert.doesNotMatch(html, /GPU|查找相关文章/);
   assert.ok(html.indexOf("量化怎么选？") < html.indexOf("推理延迟"));
 });
 
-test("empty history offers the supplied prompt without submitting a form", () => {
+test("empty history has search but no suggested prompts", () => {
   const html = shelf([]);
-  assert.match(html, /还没有对话/);
+  assert.doesNotMatch(html, /还没有对话|快捷提问|试试这些问题/);
   assert.match(html, /aria-label="搜索对话"/);
   assert.doesNotMatch(html, /搜索快捷提问/);
-  assert.match(html, /查找相关文章/);
+  assert.doesNotMatch(html, /查找相关文章/);
   assert.doesNotMatch(html, /type="submit"|<form/);
 });
 

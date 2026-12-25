@@ -1,10 +1,5 @@
-/** The workbench's live data: one JSON document written by the pipeline each run.
- *
- * Resolution order: an inlined `window.__DISCOVERY_ONE_DATA__` (single-file build),
- * then `./data/discovery-one.json` (served next to the app), then the demo modules.
- */
+/** Content and identity are supplied by the same authenticated API. */
 import { CATS, type Article, type CatId } from "../articles";
-import { isGitHubPages } from "../lib/hosting";
 import type { Channel } from "../channels";
 import type { MarketId } from "../daily";
 import type { TencentMarket } from "../lib/tencent";
@@ -15,6 +10,7 @@ export type SnapshotArticle = {
   id: string;
   cat: CatId;
   source: string;
+  source_id?: string;
   mark: string;
   tone: string;
   /** the source avatar path under public/logos/sources */
@@ -99,12 +95,6 @@ export type Snapshot = {
   feedCounts?: Partial<Record<CatId, number>>;
 };
 
-declare global {
-  interface Window {
-    __DISCOVERY_ONE_DATA__?: unknown;
-  }
-}
-
 export const isSnapshot = (value: unknown): value is Snapshot =>
   !!value &&
   typeof value === "object" &&
@@ -112,26 +102,23 @@ export const isSnapshot = (value: unknown): value is Snapshot =>
   Array.isArray((value as Snapshot).articles) && Array.isArray((value as Snapshot).channels) &&
   Array.isArray((value as Snapshot).sources?.groups) && !!(value as Snapshot).daily;
 
-const paths = (name: string) => isGitHubPages() ? [`./data/${name}`] : [`./data/${name}`, `../data/${name}`];
+const paths = (name: string) => ["/api/workbench/data/" + name];
 
 export async function loadSnapshot(): Promise<Snapshot | null> {
-  if (typeof window !== "undefined" && isSnapshot(window.__DISCOVERY_ONE_DATA__)) {
-    return window.__DISCOVERY_ONE_DATA__;
-  }
   const tried: string[] = [];
   try {
-    // Try current dir first (for /app/index.html), then parent (for /index.html)
     for (const path of paths("discovery-one.json")) {
       tried.push(path);
       const res = await fetch(path, { cache: "no-cache", signal: AbortSignal.timeout(45_000) });
+      if (res.status === 401) location.replace("/login.html");
       if (!res.ok) continue;
       const json: unknown = await res.json();
       if (isSnapshot(json)) return json;
     }
   } catch {
-    // file:// or a server without the snapshot: the demo data stays in place
+    // The UI offers a retry without falling back to demo data.
   }
-  console.warn(`[Discovery One] snapshot not found (tried ${tried.join(", ")}); showing demo content`);
+  console.warn(`[Discovery One] snapshot not found (tried ${tried.join(", ")}); waiting for service`);
   return null;
 }
 
@@ -164,6 +151,7 @@ export async function loadCatArticles(cat: CatId): Promise<SnapshotArticle[]> {
   for (const path of paths(`articles/${cat}.json`)) {
     try {
       const res = await fetch(path, { cache: "no-cache", signal: AbortSignal.timeout(45_000) });
+      if (res.status === 401) location.replace("/login.html");
       if (!res.ok) continue;
       const json: unknown = await res.json();
       if (Array.isArray(json)) return json as SnapshotArticle[];

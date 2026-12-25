@@ -1,11 +1,11 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ARTICLES, CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
-import { CHANNELS, CHANNEL_ARTICLES } from "../channels";
+import { CATS, DEFAULT_PLATFORM, type Article, type CatId } from "../articles";
+import { CHANNELS } from "../channels";
 import { INSIGHTS_PAGES, type InsightsPage } from "../content";
 import { createInteractive } from "../lib/interactive";
 import { findArticle, refreshViews, registerArticles, registerViews } from "../library";
 import { apiPost } from "../lib/api";
-import { isGitHubPages, readingEdition } from "../lib/hosting";
+
 import {
   completeFeeds,
   loadSnapshot,
@@ -36,7 +36,6 @@ const SettingsBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() =>
 const SourcesBoard = import.meta.env.MODE === "pages" ? () => null : lazy(() => import("./SourcesBoard").then((m) => ({ default: m.SourcesBoard })));
 
 /** The app: the sidebar on the left; 日报, 平台聚合 and 频道 are its live boards */
-const demoArticles = [...ARTICLES, ...CHANNEL_ARTICLES];
 
 export function DiscoveryOneApp() {
   const { view, navigate, overlay } = useResearchView();
@@ -47,6 +46,7 @@ export function DiscoveryOneApp() {
   const [sel, setSel] = useState("");
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 760px)").matches);
   const [reading, setReading] = useState(false);
+  const [mcpRequested, setMcpRequested] = useState(false);
   const [board, setBoard] = useState("daily");
   const [insightsPage, setInsightsPage] = useState<InsightsPage>("models");
   const [channelId, setChannelId] = useState<string>(CHANNELS[0].id);
@@ -67,15 +67,19 @@ export function DiscoveryOneApp() {
     last_write: string | null;
     running: boolean;
   } | null>(null);
-  const arts = useMemo<Article[] | null>(() => (data ? toArticles(data) : null), [data]);
+  const arts = useMemo<Article[] | null>(() => {
+    if (!data) return null;
+    const blocked = new Set(groups.flatMap(g => g.items.filter(x => !x.on).flatMap(x => [x.id,x.name])));
+    return toArticles({...data, articles:data.articles.filter(a => !blocked.has(a.source_id ?? "") && !blocked.has(a.source))});
+  }, [data,groups]);
   const chans = useMemo(() => (data ? toChannels(data) : CHANNELS), [data]);
 
   useEffect(() => {
-    if (readingEdition || isGitHubPages()) return;
+
     let alive = true;
     const tick = async () => {
       try {
-        const res = await fetch("/api/pipeline/live", { cache: "no-store" });
+        const res = await fetch("/api/workbench/pipeline/live", { cache: "no-store" });
         if (!res.ok) return;
         const payload = await res.json();
         if (alive && payload && payload.live) setLive(payload);
@@ -161,33 +165,39 @@ export function DiscoveryOneApp() {
     };
   }, []);
 
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+  async function save(path: string, values: object, update: () => void) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await apiPost(path, values);
+      update();
+      setSaveError("");
+    } catch {
+      setSaveError("订阅未保存，请重试。");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const toggleSource = (cat: CatId, id: string) => {
     const item = groups.flatMap((g) => g.items).find((x) => x.id === id);
     const next = !item?.on;
-    setGroups((gs) =>
-      gs.map((g) =>
-        g.cat === cat ? { ...g, items: g.items.map((x) => (x.id === id ? { ...x, on: next } : x)) } : g,
-      ),
-    );
-    // when the page is served with the API, the switch is persisted server-side;
-    // a static build has no /api and keeps the local state
-    void apiPost(`/api/sources/${encodeURIComponent(id)}/toggle`, { enabled: next }).catch(() => {});
+    void save(`/api/sources/${encodeURIComponent(id)}/toggle`, { enabled: next }, () =>
+      setGroups(gs => gs.map(g => g.cat === cat
+        ? { ...g, items: g.items.map(x => x.id === id ? { ...x, on: next } : x) } : g)));
   };
   const toggleGroup = (cat: CatId) => {
-    const group = groups.find((g) => g.cat === cat);
-    const on = !group?.items.every((x) => x.on);
-    setGroups((gs) =>
-      gs.map((g) =>
-        g.cat === cat ? { ...g, items: g.items.map((x) => ({ ...x, on })) } : g,
-      ),
-    );
-    void apiPost("/api/sources/bulk", { enabled: on, platform: cat }).catch(() => {});
+    const on = !groups.find(g => g.cat === cat)?.items.every(x => x.on);
+    void save("/api/sources/bulk", { enabled: on, platform: cat }, () =>
+      setGroups(gs => gs.map(g => g.cat === cat
+        ? { ...g, items: g.items.map(x => ({ ...x, on })) } : g)));
   };
   const subscribe = (id: string) => {
-    const intro = intros.find((c) => c.id === id);
-    const next = !intro?.on;
-    setIntros((cs) => cs.map((c) => (c.id === id ? { ...c, on: next } : c)));
-    void apiPost(`/api/channels/${encodeURIComponent(id)}/subscribe`, { enabled: next }).catch(() => {});
+    const next = !intros.find(c => c.id === id)?.on;
+    void save(`/api/channels/${encodeURIComponent(id)}/subscribe`, { enabled: next }, () =>
+      setIntros(cs => cs.map(c => c.id === id ? { ...c, on: next } : c)));
   };
 
   // only subscribed channels exist for 频道; 平台聚合 always keeps all eight platforms, subscribed or not
@@ -195,7 +205,7 @@ export function DiscoveryOneApp() {
     : (board === "ch" || board === "ov") && (!compact || reading) ? sel : "";
   const current = currentId ? findArticle(currentId) : undefined;
   const archive = useMemo(() => {
-    const articles = arts ?? demoArticles;
+    const articles = arts ?? [];
     return current && !articles.some(a => a.id === current.id) ? [current, ...articles] : articles;
   }, [current, arts]);
   const subChannels = chans.filter((c) => intros.some((i) => i.id === c.id && i.on));
@@ -230,7 +240,8 @@ export function DiscoveryOneApp() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: string }>).detail;
-      if (!d?.id || (readingEdition && !["daily", "ov", "ch", "insights"].includes(d.id))) return;
+      if (!d?.id) return;
+      setMcpRequested(false);
       setBoard(d.id);
       if (compact && d.id !== "ch") window.dispatchEvent(new Event("discovery-one-collapse"));
       setReading(false);
@@ -292,7 +303,7 @@ export function DiscoveryOneApp() {
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ id: CatId }>).detail;
-      if (!d?.id || !CATS.some((cat) => cat.id === d.id)) return;
+      if (!d?.id) return;
       setBoard("ov");
       setReading(false);
       setPlatformId(d.id);
@@ -306,7 +317,7 @@ export function DiscoveryOneApp() {
     <div className={s.app} ref={root} data-ins-page={insightsPage}
       data-board={view === "page" ? "ai" : board}
       data-podcast={podcastOpen || undefined}
-      data-docked={!readingEdition && (view === "copilot" && !overlay) || undefined}>
+      data-docked={(view === "copilot" && !overlay) || undefined}>
       <Backdrop />
       <div className={s.workspace} inert={overlay}>
         <Sidebar
@@ -348,22 +359,32 @@ export function DiscoveryOneApp() {
                 onClick={() => window.dispatchEvent(new Event("discovery-one-collapse"))} />
             </>
           )}
+          {saveError && <span role="alert">{saveError}</span>}
           <Suspense fallback={null}>
-            {board === "daily" ? (
+            {!data ? (
+              <main role="status" style={{margin:"auto",color:"var(--ink)"}}>
+                正在同步工作台内容… <button onClick={() => location.reload()}>重新加载</button>
+              </main>
+            ) : board === "daily" ? (
               <DailyBoard onRead={setDailyId} daily={data?.daily ?? null} stocks={data?.stocks} />
-            ) : !readingEdition && board === "src" ? (
+            ) : board === "src" ? (
               <SourcesBoard
                 groups={groups}
                 intros={intros}
                 onToggle={toggleSource}
                 onToggleGroup={toggleGroup}
                 onSubscribe={subscribe}
+                saving={saving}
+                onApply={plan => void save("/api/subscriptions/apply", plan, () => {
+                  setGroups(old => old.map(g => ({...g, items:g.items.map(x => ({...x, on:plan.sources.includes(x.id)}))})));
+                  setIntros(old => old.map(c => ({...c,on:plan.channels.includes(c.id)})));
+                })}
               />
-            ) : !readingEdition && board === "push" ? (
-              <PushBoard snap={data} />
+            ) : board === "push" ? (
+              <PushBoard snap={data} focusMcp={mcpRequested && view === "closed"} onMcpFocus={() => setMcpRequested(false)} />
             ) : board === "insights" ? (
               <InsightsBoard page={insightsPage} />
-            ) : !readingEdition && board === "settings" ? (
+            ) : board === "settings" ? (
               <SettingsBoard />
             ) : board === "ov" || board === "ch" ? (
               <>
@@ -414,7 +435,12 @@ export function DiscoveryOneApp() {
           setSel(id);
           setReading(true);
         }} />
-      {import.meta.env.MODE !== "pages" && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={!arts}
+      {data && <ResearchPanel view={view} navigate={navigate} articles={archive} demo={false}
+        onMcp={() => {
+          if (view === "copilot") navigate("closed");
+          navigation.current?.selectBoard("push");
+          setMcpRequested(true);
+        }}
         current={current && { signal_id: current.id, title: current.title }} />}
     </div>
   );

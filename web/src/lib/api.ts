@@ -1,12 +1,3 @@
-/** Admin credentials stay in this tab's memory until reload. */
-import { isGitHubPages } from "./hosting";
-
-let adminToken = "";
-export const getAdminToken = () => adminToken;
-export const setAdminToken = (value: string) => {
-  adminToken = value.trim();
-};
-
 export class ApiError extends Error {
   readonly status: number;
 
@@ -21,17 +12,16 @@ export const needsToken = (err: unknown) =>
   err instanceof ApiError && (err.status === 401 || err.status === 403);
 
 async function call<T>(path: string, init: RequestInit): Promise<T> {
-  if (isGitHubPages()) throw new ApiError("静态页面没有本地 API", 0);
+  if (!path.startsWith("/api/")) throw new ApiError("接口地址无效", 400);
   const headers: Record<string, string> = { ...(init.headers as Record<string, string> | undefined) };
-  const token = getAdminToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers });
+    res = await fetch(path.replace("/api/", "/api/workbench/"), { ...init, headers });
   } catch {
-    throw new ApiError("无法连接本地 API", 0);
+    throw new ApiError("无法连接工作台服务", 0);
   }
+  if (res.status === 401) location.replace("/login.html");
   const text = await res.text();
   let data: unknown = null;
   try {

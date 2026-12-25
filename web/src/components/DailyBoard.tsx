@@ -13,7 +13,7 @@ import {
 import { zhTitle, type Article } from "../articles";
 import type { Snapshot } from "../data/snapshot";
 import { findArticle, hasLiveArticle, liveView, registerArticle } from "../library";
-import { MARKETS, TOP, type MarketId } from "../daily";
+import { MARKETS, type MarketId } from "../daily";
 import { apiGet } from "../lib/api";
 import { isGitHubPages } from "../lib/hosting";
 import {
@@ -29,13 +29,6 @@ const Reader = lazy(() => import("./Reader").then((m) => ({ default: m.Reader })
 
 /** how many days the date axis reaches back */
 const DAYS = 30;
-
-/** shift a list by k, the way yesterday's digest becomes today's */
-const rotate = <T,>(arr: T[], k: number): T[] => {
-  const n = arr.length;
-  const s = ((k % n) + n) % n;
-  return arr.slice(s).concat(arr.slice(0, s));
-};
 
 function Spark({ data, up }: { data: number[]; up: boolean }) {
   const w = 200;
@@ -214,7 +207,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
     }
   };
 
-  // the day's data: a live snapshot when the page was served with one, otherwise the demo digest
+  // Only the authenticated snapshot may populate a day when the board query is unavailable.
   const live = daily ?? null;
   // the collection database behind dev keeps today's items; the board is computed there
   // (/api/board) and replaces the baked snapshot's figures whenever the API answers
@@ -229,7 +222,6 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, [snapshotDate, days]);
   // open the board on the newest day with collected items
   useEffect(() => {
-    if (import.meta.env.MODE === "pages") return;
     let alive = true;
     apiGet<Board | { live: false }>("/api/board")
       .then((d) => {
@@ -253,7 +245,6 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, []);
   // the selected day's board, straight from the collection database
   useEffect(() => {
-    if (import.meta.env.MODE === "pages") { setApiState("absent"); return; }
     let alive = true;
     setBoard(null);
     setApiState("loading");
@@ -289,10 +280,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
     return idx >= 0 ? idx : null;
   }, [latestDay, days]);
   const jumpIdx = latestIdx ?? liveIdx;
-  const topList = useMemo(
-    () => (live ? live.top : rotate(TOP, offset)),
-    [live, offset],
-  );
+  const topList = live?.top ?? [];
   // snapshot score rows: a top row whose signal is not on the board would resolve to findArticle's
   // first-story fallback and show that story twice; keep only rows the snapshot actually carries
   const top = useMemo(

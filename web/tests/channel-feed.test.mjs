@@ -30,7 +30,7 @@ test("split feeds publish a complete archive, deduplicate cards and keep shared 
     else globalThis.location = before;
   });
   t.mock.method(globalThis, "fetch", async (url) => {
-    assert.ok(url.startsWith("./data/"));
+    assert.ok(url.startsWith("/api/workbench/data/"));
     if (url.endsWith("discovery-one.json")) return Response.json(core);
     if (url.endsWith("/article.json")) return Response.json(core.articles);
     if (url.endsWith("/wechat.json")) return Response.json([{ id: "b", title: "Beta", channelOnly: true }]);

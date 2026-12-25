@@ -1,4 +1,12 @@
 /* 推送 & 接入: a paper board of channel keys and agent endpoints, same family as the other boards */
+.card[tabindex] {
+  scroll-margin-top: 16px;
+}
+.card[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .board {
   position: relative;
   flex: 1 1 auto;
@@ -696,3 +704,12 @@
   color: #b42318;
   background: rgba(180, 35, 24, 0.08);
 }
+.grid, .connect { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); }
+.managed { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+.issued { display:flex; flex-wrap:wrap; gap:6px; align-items:center; background:var(--figure); border-radius:10px; padding:10px; font:12px var(--sans); }
+.issued span { flex-basis:100%; }
+.connect summary { cursor:pointer; }
+.toolsRow .hint { white-space:normal; line-height:1.6; }
+.toolsRow .hint { display:block; flex:1; margin-left:0; font-size:11px; }
+.toolsRow { gap:10px; align-items:center; }
+.toolsRow .pushNow { flex:none; }

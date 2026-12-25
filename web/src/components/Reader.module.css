@@ -921,3 +921,7 @@ a.srcJump:hover .srcName {
     z-index: 40;
   }
 }
+.personal { margin: 4px 0 15px; color:var(--reader-muted); font:12px/1.65 var(--sans); }
+.personal summary { cursor:pointer; }
+.personal button { background:var(--figure); padding:5px 11px; margin:8px 5px 6px 0; border-radius:7px; cursor:pointer; }
+.personal p { font-size:14px; line-height:1.85; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--reader-ink); }

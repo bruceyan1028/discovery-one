@@ -6,8 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "predev": "node scripts/sync-boards.mjs",
-    "prebuild": "node scripts/sync-boards.mjs",
     "singlefile": "npm run build && node scripts/singlefile.mjs",
     "lint": "oxlint",
     "preview": "vite preview"

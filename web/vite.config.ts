@@ -2,17 +2,10 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
-export default defineConfig(({ command, mode }) => ({
+export default defineConfig(({ command }) => ({
   // `./` so the built app also runs from a subpath like /app/ (site/app/index.html)
   base: command === 'build' ? './' : '/',
   plugins: [react()],
-  // No workspace modules or their dynamically imported dependencies in the reader.
-  resolve: mode === 'pages' ? {
-    alias: {
-      './ResearchPanel': new URL('./src/ReadingOnly.ts', import.meta.url).pathname,
-      '../lib/researchView': new URL('./src/ReadingOnly.ts', import.meta.url).pathname,
-    },
-  } : undefined,
   server: {
     proxy: {
       '/data': {

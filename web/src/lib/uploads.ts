@@ -1,5 +1,4 @@
 export type Upload = { name: string; data: string };
-export type ModelChoice = { id: string; label: string; efforts: string[]; images: boolean };
 export const fileTypes =
   ".png,.jpg,.jpeg,.webp,.md,.txt,.csv,.json,.pdf,.docx,.py,.log,.js,.ts,.yml,.yaml,.html,.xml";
 export function appendFiles(existing: File[], incoming: FileList, images = true) {

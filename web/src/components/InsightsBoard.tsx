@@ -65,10 +65,10 @@ type HFItem = {
   emoji?: string;
   live?: boolean;
 };
-type HFSection = Source & { key: string; label: string; items: HFItem[] };
+
 type Dashboard = Source & {
   leaderboard?: ModelBoard;
-  hfTrending?: Source & { sections: HFSection[] };
+
 };
 type BenchmarkRow = {
   rank?: number | string;
@@ -525,7 +525,6 @@ function Bilingual({ item }: { item: { description?: string; descriptionCn?: str
 
 const ranges: [string, string][] = [
   ["daily", "今日"],
-  ["weekly", "本周"],
   ["monthly", "本月"],
 ];
 
@@ -534,25 +533,16 @@ function UpdateNote({ label }: { label: string }) {
   return stamp ? <>{label.slice(0, -stamp.length)}<time>{stamp}</time></> : label;
 }
 
-function EcosystemPage({
-  dashboard,
-  industry,
-}: {
-  dashboard: Dashboard;
-  industry: Industry;
-}) {
+function EcosystemPage({ industry }: { industry: Industry }) {
   const [period, setPeriod] = useState("daily");
   const [hfTab, setHfTab] = useState("models");
   const [hfPeriod, setHfPeriod] = useState("daily");
   const github = industry.github?.periods?.find((item) => item.key === period);
-  const weekly = dashboard.hfTrending?.sections?.find((section) => section.key === hfTab);
   const fresh = industry.hfNew?.periods
     ?.find((section) => section.key === hfTab)
     ?.periods.find((item) => item.key === hfPeriod);
-  const hfUpdate = hfPeriod === "weekly"
-    ? updated(weekly?.updatedAt || dashboard.hfTrending?.updatedAt, dashboard.refreshLabel)
-    : updated(fresh?.updatedAt || industry.hfNew?.updatedAt, industry.refreshLabel);
-  const items = (hfPeriod === "weekly" ? weekly : fresh)?.items ?? [];
+  const hfUpdate = updated(fresh?.updatedAt || industry.hfNew?.updatedAt, industry.refreshLabel);
+  const items = fresh?.items ?? [];
   return (
     <div className="industry-grid is-ecosystem">
       <section className="industry-card" data-brand="github">
@@ -665,7 +655,7 @@ function EcosystemPage({
           ))}
         </div>
         <div className="industry-card-foot">
-          本周展示 Hugging Face 热榜，今日与本月按项目创建时间筛选。
+          按 Hugging Face 项目创建时间筛选。
         </div>
       </section>
     </div>
@@ -835,7 +825,7 @@ export function InsightsBoard({ page = "models" }: { page?: PageKey }) {
         ) : page === "models" ? (
           <ModelsPage dashboard={dashboard} industry={industry} />
         ) : page === "ecosystem" ? (
-          <EcosystemPage dashboard={dashboard} industry={industry} />
+          <EcosystemPage industry={industry} />
         ) : (
           <CapitalPage industry={industry} />
         )}

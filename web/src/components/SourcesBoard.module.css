@@ -366,3 +366,10 @@
     transition: none;
   }
 }
+.auto { margin-bottom:22px; border-radius:16px; padding:16px 18px; background:var(--figure); border:1px solid var(--rule); color:var(--reader-ink); font:13px/1.55 var(--sans); }
+.auto p { margin:4px 0 12px; font-size:12px; color:var(--reader-muted); }
+.auto>div { display:flex; gap:8px; }
+.auto input { border-radius:9px; background:var(--key); border:1px solid var(--rule); padding:9px 10px; flex:1; min-width:0; color:var(--reader-ink); }
+.auto .subBtn { width:auto; flex:none; padding:7px 15px; margin:0 4px 0 0; height:auto; }
+.auto section { border-top:1px solid var(--rule); margin-top:14px; padding-top:12px; }
+.auto summary { cursor:pointer; margin-bottom:8px; }

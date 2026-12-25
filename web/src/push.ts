@@ -6,7 +6,7 @@
  */
 
 export type FieldDef = {
-  /** server-side delivery field */
+  /** config key stored in `delivery_config.config` on the server */
   key: string;
   label: string;
   secret?: boolean;
@@ -48,51 +48,20 @@ export type DeliveryLog = {
   created_at: number;
 };
 
+export const managedChannels = [
+  {id:"feishu", name:"飞书", logo:"logos/feishu.png", detail:"使用平台自建应用，沿用飞书卡片上的接收偏好。"},
+  {id:"dingtalk", name:"钉钉", logo:"logos/dingtalk_glyph.png", detail:"暂不开放个人配置"},
+  {id:"wecom", name:"企业微信", logo:"logos/wecom.png", detail:"暂不开放个人配置"},
+];
+
 export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
-  {
-    id: "feishu",
-    name: "飞书",
-    mark: "飞",
-    tone: "#3370ff",
-    logo: "logos/feishu.png",
-    kind: "自建应用机器人",
-    desc: "日报以富文本卡片发送到指定群聊。需要自建应用的消息发送权限。",
-    fields: [
-      { key: "app_id", label: "App ID" },
-      { key: "app_secret", label: "App Secret", secret: true },
-      { key: "chat_id", label: "群 chat_id" },
-    ],
-  },
-  {
-    id: "dingtalk",
-    name: "钉钉",
-    mark: "钉",
-    tone: "#1677ff",
-    logo: "logos/dingtalk_glyph.png",
-    kind: "群机器人",
-    desc: "按 Markdown 模板推送，标题、评分榜与摘要同一条消息。支持加签。",
-    fields: [
-      { key: "webhook", label: "Webhook", secret: true },
-      { key: "secret", label: "加签密钥", secret: true },
-    ],
-  },
-  {
-    id: "wecom",
-    name: "企业微信",
-    mark: "企",
-    tone: "#2b7fff",
-    logo: "logos/wecom.png",
-    kind: "群机器人",
-    desc: "发送到部门群，可附带日报条目在站点内的链接。",
-    fields: [{ key: "webhook", label: "Webhook", secret: true }],
-  },
   {
     id: "email",
     name: "邮件",
     mark: "邮",
     tone: "#6b7280",
     kind: "SMTP",
-    desc: "每日日报以 HTML 邮件发给订阅成员，排版与日报页一致。",
+    desc: "使用个人 SMTP 账号发送订阅日报。支持 465 或 587 端口，多个收件人用逗号分隔。",
     fields: [
       { key: "smtp_host", label: "SMTP 主机" },
       { key: "smtp_port", label: "端口" },
@@ -116,7 +85,6 @@ export const DELIVERY_CHANNELS: DeliveryChannelDef[] = [
   },
 ];
 
-export const SCHEDULES = ["每日 08:30", "每日 18:00", "周一 09:00"] as const;
 
 /** what the snapshot carries for the delivery panel */
 export type SnapshotDelivery = {

@@ -143,38 +143,13 @@ test("focusing a different source keeps the question and replaces only the short
 const { module: copilot } = await runnerImport(
   fileURLToPath(new URL("../src/lib/copilot.ts", import.meta.url)), { configFile: false },
 );
-test("only advertise explicitly available agents, including without a Chat Completions model", () => {
+test("ignore legacy local agents even when the server advertises them", () => {
   const data = { harness_enabled: true, local_agents: ["claude", "unknown", "codex", "codex"] };
   assert.deepEqual(copilot.responders(), ["local"]);
   assert.deepEqual(copilot.responders({ ...data, harness_enabled: false }), ["local"]);
-  assert.deepEqual(copilot.responders({ ...data, llm_enabled: false }), ["local", "codex", "claude"]);
-  assert.deepEqual(copilot.responders({ ...data, llm_enabled: true }), ["workspace", "codex", "claude"]);
-  assert.equal(new Set(["workspace", "local", "codex", "claude"].map(copilot.historyKey)).size, 4);
-});
-
-test("agent dispatch is separate and cannot forward another provider's history or private metadata", async () => {
-  const saved = globalThis.fetch;
-  const savedStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", { value: { getItem: () => "" }, configurable: true });
-  const calls = [];
-  globalThis.fetch = async (url, options) => {
-    calls.push([url, JSON.parse(options.body)]);
-    return new Response(stream({ type: "done", answer: "好" }), { headers: { "Content-Type": "text/event-stream" } });
-  };
-  try {
-    const draft = { question: "问", mode: "chat", quote: "", mentions: ["art1"] };
-    const own = { ...draft, answer: "答", responder: "codex", trace_id: "redacted" };
-    const result = await harness.ask(draft, [own, ...["local", "claude", "workspace", undefined].map(responder =>
-      ({ ...own, responder, answer: "private" }))], new AbortController().signal, () => {}, "codex");
-    assert.equal(result.answer, "好");
-    assert.deepEqual(calls, [["/api/ai/agent-stream", {
-      agent: "codex", question: "问", quote: "", mentions: ["art1"], history: [{ question: "问", answer: "答" }],
-    }]]);
-  } finally {
-    globalThis.fetch = saved;
-    if (savedStorage) Object.defineProperty(globalThis, "localStorage", savedStorage);
-    else delete globalThis.localStorage;
-  }
+  assert.deepEqual(copilot.responders({ ...data, llm_enabled: false }), ["local"]);
+  assert.deepEqual(copilot.responders({ ...data, llm_enabled: true }), ["workspace"]);
+  assert.equal(new Set(["workspace", "local"].map(copilot.historyKey)).size, 2);
 });
 
 test("only a pristine composer takes the view's default mode", () => {
@@ -209,26 +184,26 @@ test("split a mixed legacy workspace into real and simulated turns before reusin
   const simulated = historyScope("workspace", { llm_simulated: true });
   assert.equal(simulated, historyScope("workspace", { synthetic: true }));
   assert.notEqual(historyKey(simulated), historyKey("workspace"));
-  assert.equal(historyScope("codex", { synthetic: true }), "codex");
   const legacy = { question: "旧问题", answer: "旧回答" };
   const live = { question: "问题", answer: "回答", responder: "workspace", simulated: false };
   const fake = { question: "模拟", answer: "模拟回答", responder: "workspace", simulated: true };
   const mixed = [legacy, fake, { ...live, responder: "claude" }, live];
   const threads = (...turns) => [{ id: "a", turns }];
-  storage.setItem(historyKey("workspace"), JSON.stringify(threads(...mixed)));
-  const store = createThreadStore();
+  storage.setItem("a:" + historyKey("workspace"), JSON.stringify(threads(...mixed)));
+  const store = createThreadStore(key => "a:" + key);
+  assert.deepEqual(createThreadStore(key => "b:" + key).load("workspace"), []);
   assert.deepEqual(store.load("workspace"), threads(legacy, live));
   assert.deepEqual(store.load(simulated), threads(fake));
   assert.ok(store.save("workspace", threads(live)));
-  assert.deepEqual(createThreadStore().load(simulated), threads(fake));
+  assert.deepEqual(createThreadStore(key => "a:" + key).load(simulated), threads(fake));
   assert.ok(store.save(simulated, []));
-  assert.deepEqual(createThreadStore().load(simulated), []);
-  assert.deepEqual(createThreadStore().load("workspace"), threads(live));
+  assert.deepEqual(createThreadStore(key => "a:" + key).load(simulated), []);
+  assert.deepEqual(createThreadStore(key => "a:" + key).load("workspace"), threads(live));
 });
 
 test("failed writes and deletions survive a provider switch until storage recovers", (t) => {
   const storage = mockHistory(t);
-  const store = copilot.createThreadStore();
+  const store = copilot.createThreadStore(key => "a:" + key);
   const turns = [{ question: "本地", answer: "答", responder: "local" }];
   const old = [{ id: "a", turns }];
   const next = [{ id: "b", turns }];
@@ -244,7 +219,7 @@ test("failed writes and deletions survive a provider switch until storage recove
   storage.setItem = write;
   assert.ok(store.save("local", next));
   assert.equal(store.hasPending("local"), false);
-  assert.deepEqual(copilot.createThreadStore().load("local"), next);
+  assert.deepEqual(copilot.createThreadStore(key => "a:" + key).load("local"), next);
 });
 
 test("failed agent turns show a valid trace ID without accepting arbitrary metadata", async () => {
@@ -255,100 +230,18 @@ test("failed agent turns show a valid trace ID without accepting arbitrary metad
   await assert.rejects(fail("unsafe"), { message: "连接失败" });
 });
 
-test("static sites never send prompts", async (t) => {
-  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
-  const saved = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = saved;
-    if (prior) Object.defineProperty(globalThis, "location", prior);
-    else delete globalThis.location;
-  });
-  Object.defineProperty(globalThis, "location", {configurable: true, value: new URL("https://example.github.io/demo/")});
-  globalThis.fetch = () => assert.fail("unexpected request");
-  await assert.rejects(harness.ask({question: "test"}, [], new AbortController().signal, () => {}), /静态页面/);
-});
-
-test("Hosted CLI requests never reach the workspace or mix agent history", async (t) => {
-  useHostedOrigin(t);
-  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
-  const saved = globalThis.fetch;
-  t.after(() => {
-    globalThis.fetch = saved;
-    if (prior) Object.defineProperty(globalThis, "location", prior);
-    else delete globalThis.location;
-  });
-  Object.defineProperty(globalThis, "location", {
-    configurable: true, value: new URL("https://workspace.example.org/app/"),
-  });
-  const signal = new AbortController().signal;
-  const prompt = { mode: "chat", question: "问", quote: "", mentions: ["id"] };
-  const calls = [];
-  globalThis.fetch = async (url, options) => {
-    calls.push([url, options.credentials, JSON.parse(options.body)]);
-    return new Response(stream({ type: "done", answer: "OK" }), { headers: { "Content-Type": "text/event-stream" } });
-  };
-  await assert.rejects(harness.ask(prompt, [], signal, () => {}, "claude"), /本机助手/);
-  await harness.bridgeAnswer("codex", "test", signal);
-  await harness.bridgeAnswer("codex", "test", signal, {
-    prompt, turns: [{ responder: "claude", question: "private", answer: "secret" }],
-    articles: [{ id: "id", title: "a", source: "b", summary: "c", extra: "private" }],
-  });
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0][0], "http://127.0.0.1:18743/codex/verify");
-  assert.equal(calls[1][0], "http://127.0.0.1:18743/codex/ask");
-  assert.equal(calls[1][1], "omit");
-  assert.deepEqual(calls[1][2].signals, [{ title: "a", source: "b", summary: "c" }]);
-  assert.doesNotMatch(JSON.stringify(calls), /private|secret/);
-});
-
-function useHostedOrigin(t) {
-  const doc = Object.getOwnPropertyDescriptor(globalThis, "document");
-  Object.defineProperty(globalThis, "document", {configurable:true, value:{ querySelector: () => ({}) }});
-  t.after(() => { if (doc) Object.defineProperty(globalThis, "document", doc); else delete globalThis.document; });
-  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
-  Object.defineProperty(globalThis, "location", {
-    configurable: true, value: new URL("https://workspace.example.org/app/"),
-  });
-  t.after(() => {
-    if (prior) Object.defineProperty(globalThis, "location", prior);
-    else delete globalThis.location;
-  });
-}
-
-test("agent connection verifies the granted session and revokes failed verification", async (t) => {
-  useHostedOrigin(t);
-  const calls = [];
-  const token = "a".repeat(43);
+test("production AI uses cookies without cross-site pairing or browser tokens", async (t) => {
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    calls.push(url.split("/").at(-1));
-    assert.equal(options.credentials, "omit");
-    if (url.endsWith("/connect")) return Response.json({ token });
-    assert.equal(options.headers.Authorization, "Bearer " + token);
-    return new Response(stream({type: "done", answer: "wrong"}), {headers: {"Content-Type": "text/event-stream"}});
+    assert.equal(url, "/api/workbench/ai/ask-stream");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, undefined);
+    return new Response(stream({type:"done",answer:"好"}), {headers:{"Content-Type":"text/event-stream"}});
   });
-  await assert.rejects(harness.connectAgent("claude", new AbortController().signal), /预期回答/);
-  assert.deepEqual(calls, ["connect", "verify", "disconnect"]);
+  await harness.ask({question:"问", mode:"chat", mentions:[]}, [], new AbortController().signal, () => {});
 });
 
-test("citations preserve attachment order without disclosing URLs to the agent", async (t) => {
-  useHostedOrigin(t);
-  t.mock.method(globalThis, "fetch", async (_, options) => {
-    assert.doesNotMatch(options.body, /example.com|javascript:/);
-    return new Response(stream({type:"done", answer:"资料 [2]"}), {headers: {"Content-Type":"text/event-stream"}});
-  });
-  const result = await harness.bridgeAnswer("codex", "token", new AbortController().signal, {
-    prompt: {question:"问", mentions:["bad","good"]}, turns: [],
-    articles: [
-      {id:"good", title:"A", source:"B", summary:"C", url:"https://example.com/"},
-      {id:"bad", title:"D", source:"E", summary:"F", url:"javascript:alert(1)"},
-    ],
-  });
-  assert.deepEqual(result.citations, [{id:2, title:"A", source:"B", url:"https://example.com/"}]);
-});
-
-test("model selection and files apply only to the current local turn",async t => {
-  const prior = Object.getOwnPropertyDescriptor(globalThis, "location");
-  useHostedOrigin(t);
+test("model selection and files apply only to the current workspace turn",async t => {
   const { module: uploads } = await runnerImport(fileURLToPath(new URL("../src/lib/uploads.ts",import.meta.url)),{configFile:false});
   const file = new File(["temporary"], "note.md");
   assert.throws(()=>uploads.appendFiles([], [new File(["x"],"file.exe")]));
@@ -363,33 +256,21 @@ test("model selection and files apply only to the current local turn",async t =>
     return new Response(stream({type:"done",answer:"ok"}),{headers:{"Content-Type":"text/event-stream"}});
   };
   const prompt = {question:"q",mode:"chat",mentions:[],quote:""};
-  await harness.bridgeAnswer("claude","token",new AbortController().signal,{prompt,turns:[],articles:[],
-    model:"test",effort:"high",files:[{name:"note.md",data:"T0s="}]});
-  assert.equal(calls[0].model,"test");
-  assert.equal(calls[0].effort,"high");
+  await harness.ask(prompt, [{...prompt, responder:"codex", question:"private", answer:"secret"}],
+    new AbortController().signal, () => {}, [{name:"note.md",data:"T0s="}], "test");
+  assert.equal(calls[0].profile,"test");
+  assert.deepEqual(calls[0].history,[]);
   assert.equal(calls[0].files[0].name,"note.md");
   const history=harness.historyFor([{...prompt,answer:"ok",attachmentNames:["note.md"]}],"chat");
   assert.doesNotMatch(JSON.stringify(history),/note.md|T0s=/);
 });
 
-test("resume only a local conversation from the selected provider and a compatible bridge", async () => {
-  const session_id = "11111111-1111-4111-8111-111111111111";
-  const resume_token = "b".repeat(32);
-  const frame = { type: "done", answer: "答", native: { session_id, resume_token } };
-  const native = await harness.readAnswer(stream(frame), () => {}, true);
-  assert.deepEqual(native.native, frame.native);
-  assert.equal((await harness.readAnswer(stream(frame), () => {})).native, undefined);
-  const prompt = { question: "继续", mode: "chat", mentions: [], quote: "" };
-  const turn = { ...prompt, ...native, responder: "claude" };
-  const payload = copilot.agentRequest("claude", prompt, [turn]);
-  assert.equal(payload.resume_token, resume_token);
-  assert.doesNotMatch(JSON.stringify(payload), /session_id/);
-  assert.equal(copilot.agentRequest("codex", prompt, [turn]).resume_token, undefined);
-  assert.equal(copilot.agentRequest("claude", prompt, [turn], 2).resume_token, undefined);
-  assert.equal(copilot.agentRequest("claude", prompt, []).resume_token, undefined);
-  assert.deepEqual(harness.requestFor(prompt, [turn]).history, []);
-  assert.match(harness.resumeCommand(turn), /claude --resume 11111111-/);
-  assert.match(harness.resumeCommand({ ...turn, responder: "codex" }), /codex resume 11111111-/);
-  assert.equal(harness.resumeCommand({ ...turn, native: { session_id: "invalid && input" } }), undefined);
-  assert.equal(harness.toolLabel("web_search"), "搜索网页");
+test("hosted chat always starts in the workspace, even without a model", () => {
+  const ready = { workbench: true, harness_enabled: true, llm_enabled: true, local_agents: ["codex"] };
+  assert.deepEqual(copilot.responders(ready), ["workspace", "codex", "claude"]);
+  for (const health of [{ llm_enabled: false }, { model_unavailable: true }]) {
+    assert.deepEqual(copilot.responders({ workbench: true, ...health }), ["workspace", "local", "codex", "claude"]);
+  }
+  assert.ok(copilot.responders(ready, "local").includes("local"));
+  assert.deepEqual(copilot.responders({ ...ready, login_required: true }), ["workspace", "codex", "claude"]);
 });

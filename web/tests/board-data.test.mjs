@@ -7,7 +7,7 @@ const lib = (file) => runnerImport(fileURLToPath(new URL("../src/lib/" + file, i
 const { module: { loadBoard, nextBoard } } = await lib("boardData.ts");
 const { module: { mergeMarket, normalizeMarket, quoteTime, snapshotLabel, TENCENT_SYMBOLS } } = await lib("tencent.ts");
 
-test("the public workbench route loads independently of an account API", async (t) => {
+test("the authenticated workbench serves the current board", async (t) => {
   const data = { leaderboard: { models: [{ name: "Fresh" }] } };
   const calls = [];
   t.mock.method(globalThis, "fetch", async (path, options) => {
@@ -16,41 +16,24 @@ test("the public workbench route loads independently of an account API", async (
     return Response.json(data, { headers: { "X-Board-Source": "collection" } });
   });
   const result = await loadBoard("dashboard", new AbortController().signal);
-  assert.deepEqual(calls, ["/data/live-boards/dashboard.json"]);
+  assert.deepEqual(calls, ["/api/workbench/boards/dashboard"]);
   assert.deepEqual(result, { data, origin: "collection" });
 });
 
-test("an HTML fallback, 401 or missing static file never hides an available snapshot", async (t) => {
-  const data = { products: [{ name: "Reader", imageSrc: "./data/boards/media/reader.png" }] };
+test("a 401 never falls through to a public/CDN copy", async (t) => {
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url) => {
     calls.push(url);
-    if (url.startsWith("/api/")) return new Response("", { status: 401 });
-    if (url === "./data/boards/products.json") return new Response("<html>");
-    if (url === "../data/boards/products.json") return Response.json(data);
-    return Response.json({ error: "missing" });
+    return new Response("", {status:401});
   });
-  const result = await loadBoard("software", new AbortController().signal);
-  assert.deepEqual(result, { data, origin: "snapshot" });
-  assert.equal(calls.length, 4);
+  await assert.rejects(loadBoard("software", new AbortController().signal));
+  assert.deepEqual(calls, ["/api/workbench/boards/software"]);
 });
 
-test("GitHub Pages reads the repository's board files without probing the account site", async (t) => {
-  const data = { products: [{ name: "Headset" }] };
-  const before = globalThis.location;
-  globalThis.location = new URL("https://example.github.io/project/");
-  t.after(() => {
-    if (before === undefined) delete globalThis.location;
-    else globalThis.location = before;
-  });
-  const calls = [];
-  t.mock.method(globalThis, "fetch", async (url) => {
-    calls.push(url);
-    return Response.json(data);
-  });
-  const result = await loadBoard("hardware", new AbortController().signal);
-  assert.deepEqual(calls, ["./data/boards/hardware.json"]);
-  assert.deepEqual(result, { data, origin: "snapshot" });
+test("an authenticated response identifies its offline source", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({products:[{name:"Example"}]}, {headers:{"X-Board-Source":"snapshot"}}));
+  assert.equal((await loadBoard("hardware",new AbortController().signal)).origin, "snapshot");
 });
 
 test("cancelled loads stop before reaching another endpoint", async (t) => {

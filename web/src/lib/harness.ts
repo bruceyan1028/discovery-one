@@ -1,7 +1,6 @@
-import type { Upload, ModelChoice } from "./uploads";
-import { agentRequest, type LocalAgent, type Responder } from "./copilot";
-import { hostedWorkbench, isGitHubPages } from "./hosting";
-import { ApiError, getAdminToken } from "./api";
+import type { Upload } from "./uploads";
+import type { Responder } from "./copilot";
+import { ApiError } from "./api";
 
 export type Source = {
   id: number;
@@ -31,7 +30,6 @@ export type Workflow = {
 export type Report = { steps: Step[]; sources: Source[]; found: number; web_found?: number; seconds: number; workflow?: Workflow };
 export type Citation = { id: number; title: string; source: string; url: string };
 export type Answer = {
-  native?: { session_id: string; resume_token: string };
   citations?: Citation[];
   answer: string;
   research?: Report;
@@ -131,14 +129,6 @@ export function historyFor(turns: Exchange[]) {
   return history;
 }
 
-export function resumeCommand(turn: Exchange) {
-  const id = traceId(turn.native?.session_id);
-  if (!id) return;
-  if (turn.responder === "claude") return "cd ~/.discovery-one/claude && claude --resume " + id;
-  if (turn.responder === "codex")
-    return 'cd ~/.discovery-one/codex && CODEX_HOME="$HOME/.discovery-one/codex-home" codex resume ' + id;
-}
-
 export function requestFor(prompt: Prompt, turns: Exchange[]) {
   return {
     mode: prompt.mode,
@@ -153,7 +143,6 @@ export function requestFor(prompt: Prompt, turns: Exchange[]) {
 export async function readAnswer(
   body: ReadableStream<Uint8Array>,
   progress: (event: Progress) => void,
-  local = false,
 ): Promise<Answer> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -173,10 +162,6 @@ export async function readAnswer(
         }
         if (event.type === "done")
           return {
-            ...(local && event.native && traceId(event.native.session_id) &&
-              /^[a-f0-9]{32}$/.test(event.native.resume_token) && {
-                native: { session_id: event.native.session_id, resume_token: event.native.resume_token },
-              }),
             answer: event.answer,
             research: event.research,
             workflow: event.workflow,
@@ -196,26 +181,16 @@ export async function ask(
   turns: Exchange[],
   signal: AbortSignal,
   progress: (event: Progress) => void,
-  agent?: LocalAgent,
   files: Upload[] = [],
-  model = "",
-  effort = "",
+  profile = "",
 ) {
-  if (isGitHubPages()) throw new Error("静态页面不提供对话服务");
-  const hosted = hostedWorkbench();
-  if (hosted && agent) throw new Error("请使用本机助手连接");
-  const endpoint = agent ? "/api/ai/agent-stream" : "/api/ai/ask-stream";
-  const token = hosted ? "" : getAdminToken();
-  const res = await fetch(endpoint, {
+  const res = await fetch("/api/workbench/ai/ask-stream", {
     credentials: "same-origin",
     method: "POST",
     signal,
     redirect: "error",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-    body: JSON.stringify({
-      ...(agent ? agentRequest(agent, prompt, turns) : requestFor(prompt, turns)),
-      ...(files.length && {files}), ...(agent && model && {model}), ...(agent && effort && {effort}),
-    }),
+    headers: { "Content-Type": "application/json",  },
+    body: JSON.stringify({ ...requestFor(prompt, turns), ...(files.length && { files }), ...(profile && { profile }) }),
   });
   if (!res.ok) {
     if (res.status === 413) throw new Error("附件超出服务端大小限制，请缩小文件");
@@ -228,86 +203,5 @@ export async function ask(
   if (!res.body || !res.headers.get("content-type")?.includes("text/event-stream")) {
     throw new Error("需要连接 Discovery One API 才能提问");
   }
-  return readAnswer(res.body, progress, !!agent);
-}
-
-const bridgeRoot = "http://127.0.0.1:18743/";
-const localPost = {
-  method: "POST", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
-  headers: { "Content-Type": "application/json" },
-} as const;
-
-export class BridgeOffline extends Error {}
-
-export async function connectAgent(agent: LocalAgent, signal: AbortSignal) {
-  const response = await fetch(bridgeRoot + agent + "/connect", {
-    ...localPost, signal: AbortSignal.any([signal, AbortSignal.timeout(94000)]),
-  }).catch(() => {
-    throw new BridgeOffline("未检测到 Discovery One 助手，请打开本机助手并允许浏览器访问本地网络。");
-  });
-  if (response.status === 403) throw new Error("未获得本机授权");
-  if (response.status === 404) throw new Error("请先安装并登录对应的本机客户端");
-  if (response.status === 409) throw new Error("请先完成当前授权");
-  if (!response.ok) throw new Error("本机授权失败");
-  const { token, models, default: selected, effort, protocol } = await response.json();
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("本机授权无效");
-  try {
-    await bridgeAnswer(agent, token, signal);
-    return { token, models: (Array.isArray(models) ? models : []) as ModelChoice[],
-      selected: String(selected || ""), effort: String(effort || ""), protocol: Number(protocol || 1) };
-  } catch (error) {
-    disconnectAgent(agent, token);
-    throw error;
-  }
-}
-
-export function disconnectAgent(agent: LocalAgent, token: string) {
-  void fetch(bridgeRoot + agent + "/disconnect", {
-    ...localPost, headers: { ...localPost.headers, Authorization: "Bearer " + token },
-    body: JSON.stringify({ agent, question: "断开" }), keepalive: true,
-  }).catch(() => {});
-}
-
-export async function bridgeAnswer(
-  agent: LocalAgent,
-  code: string,
-  signal: AbortSignal,
-  turn?: { protocol?: number; progress?: (event: Progress) => void; model?: string; effort?: string; files?: Upload[]; prompt: Prompt; turns: Exchange[]; articles: readonly import("../articles").Article[] },
-): Promise<Answer> {
-  if (!hostedWorkbench() || !code) throw new Error("请先验证本机助手");
-  const request = turn
-    ? agentRequest(agent, turn.prompt, turn.turns, turn.protocol)
-    : { agent, question: "只回复 OK", mentions: [] };
-  const citations: Citation[] = [];
-  const signals = request.mentions.map((id, index) => {
-    const article = turn?.articles.find((item) => item.id === id);
-    if (!article) throw new Error("所选资料已失效，请重新选择");
-    if (article.url && /^https?:\/\//i.test(article.url))
-      citations.push({ id: index + 1, title: article.title, source: article.source, url: article.url });
-    return {
-      title: article.title.slice(0, 300),
-      source: article.source.slice(0, 300),
-      summary: article.summary.slice(0, 2000),
-    };
-  });
-  const response = await fetch(bridgeRoot + agent + (turn ? "/ask" : "/verify"), {
-    ...localPost,
-    headers: { Authorization: "Bearer " + code, "Content-Type": "application/json" },
-    signal: AbortSignal.any([signal, AbortSignal.timeout(turn ? 250000 : 130000)]),
-    body: JSON.stringify({ ...request, mentions: [], signals,
-      ...(turn?.model && { model: turn.model }), ...(turn?.effort && { effort: turn.effort }),
-      ...(turn?.files?.length && { files: turn.files }) }),
-  }).catch(() => {
-    throw new Error("无法连接本机助手，请检查本机助手和浏览器的本地网络权限");
-  });
-  if (response.status === 413) throw new Error("附件过大，请缩小文件");
-  if (response.status === 422 || response.status === 400) throw new Error("请检查模型、推理强度或附件格式");
-  if (response.status === 401) throw new Error("本机授权已过期，请重新连接");
-  if (response.status === 403) throw new Error("请重新授权所选助手");
-  if (!response.ok || !response.body || !response.headers.get("content-type")?.includes("text/event-stream"))
-    throw new Error("本机助手未能处理请求");
-  const result = await readAnswer(response.body, turn?.progress ?? (() => {}), true);
-  if (!result.answer?.trim() || (!turn && result.answer.trim() !== "OK"))
-    throw new Error("本机助手未返回预期回答，请重新验证");
-  return { ...result, citations };
+  return readAnswer(res.body, progress);
 }

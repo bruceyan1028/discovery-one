@@ -28,7 +28,7 @@ test("AI navigation is app-only and leaves every other row reachable", () => {
   }
 });
 
-test("Self-hosted panel on a static host uses local search and separate history on phones", () => {
+test("authenticated panel never shows another user’s history before identity and model checks", () => {
   globalThis.location = { hostname: "example.github.io" };
   Object.defineProperty(globalThis, "localStorage", {
     value: {
@@ -50,18 +50,15 @@ test("Self-hosted panel on a static host uses local search and separate history 
   assert.ok(page.includes(articleList.col), "history uses the native article list");
   assert.ok(page.includes(workbench.emptyReader), "chat uses the native reader surface");
   assert.match(page, /<h2>对话历史<\/h2>/);
-  assert.match(page, /<h3>建议问题<\/h3>/);
+  assert.doesNotMatch(page, /建议问题|快捷提问|还没有对话|Discovery One Agent/);
   for (const text of [
     "今天想研究什么？",
-    "本地检索",
-    "未调用模型",
-    "本地的历史问题",
     "搜索历史",
     "Copilot",
     "返回工作台",
   ])
     assert.ok(page.includes(text), text);
-  assert.doesNotMatch(page, /模型历史问题|深度研究|LangGraph|LangSmith/);
+  assert.doesNotMatch(page, /本地的历史问题|模型历史问题|LangGraph|LangSmith/);
   const phone = panel("page", true);
   assert.doesNotMatch(phone, /本地的历史问题/);
   assert.match(phone, /aria-label="打开导航菜单"/);
@@ -74,14 +71,14 @@ test("Self-hosted panel on a static host uses local search and separate history 
   assert.match(reading, /一起读这篇文章/);
   assert.match(reading, /移除资料 当前样本/);
   assert.match(reading, /当前<\/small>/);
-  assert.match(reading, /最近对话.*相关资料.*快捷提问/);
-  assert.match(reading, /本地的历史问题/);
+  assert.match(reading, /最近对话.*相关资料/);
+  assert.doesNotMatch(reading, /本地的历史问题/);
   assert.doesNotMatch(reading, /模型历史问题|Codex|Claude/);
   assert.match(reading, /@ 添加资料 · \/ 快捷指令/);
   assert.ok(reading.indexOf("<textarea") < reading.indexOf("相关资料"));
   const saved = localStorage.getItem;
   localStorage.getItem = () => null;
-  assert.match(panel("copilot", false, { signal_id: "reading", title: "当前样本" }), /查看当前文章的摘要和来源/);
+  assert.doesNotMatch(panel("copilot", false, { signal_id: "reading", title: "当前样本" }), /查看当前文章的摘要和来源|快捷提问|还没有对话/);
   localStorage.getItem = saved;
   assert.doesNotMatch(reading, /深度研究|概括这篇文章|LangSmith/);
   const closed = panel("closed");
@@ -160,7 +157,7 @@ test("answer links use verified HTTP sources and diagnostics start collapsed", (
     assert.ok(html.includes(text), text);
 });
 
-test("CLI responses preserve source, render GFM and bounded charts without loading model HTML", async () => {
+test("Workspace responses preserve source, render GFM and bounded charts without loading model HTML", async () => {
   const { AgentAnswer } = await vite.ssrLoadModule("/src/components/AgentAnswer.tsx");
   const text = [
     "## 标题", "", "| a | b |", "|---|---|", "| 1 | 2 |", "",
@@ -187,4 +184,13 @@ test("agent references link only matching prose and preserve literal code", asyn
   assert.match(html, /新闻 1<\/a>\[2\]/);
   assert.match(html, /<code>\[1\]<\/code>/);
   assert.doesNotMatch(html, /javascript:/);
+});
+
+test("MCP setup offers remote clients without a local installation or automatic token issue", async () => {
+  const { PushBoard } = await vite.ssrLoadModule("/src/components/PushBoard.tsx");
+  const html = renderToStaticMarkup(createElement(PushBoard, { snap: null, focusMcp: false }));
+  assert.match(html, /MCP Server.*Streamable HTTP/);
+  assert.match(html, /复制 Codex 命令.*复制 Claude Code 命令/);
+  assert.match(html, /启用并生成令牌/);
+  assert.doesNotMatch(html, /复制含令牌配置|Discovery One Agent|本机助手/);
 });

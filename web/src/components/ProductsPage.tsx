@@ -58,7 +58,6 @@ type Product = {
   website?: string;
 };
 type Products = {
-  sourceWeek?: string;
   generatedAt?: string;
   products?: Product[];
   coverage?: { name: string; updatedAt?: string; count: number }[];
@@ -70,7 +69,7 @@ const date = (value?: string) => value?.slice(0, 10);
 const logo = (item: Product) => item.imageSrc || item.image || item.logo;
 const identify = (item: Product) => item.id || item.url || item.name;
 const modeOptions: [Mode, string][] = [
-  ["software", "AI 软件热榜"],
+  ["software", "AI 软件目录"],
   ["hardware", "AI 硬件热榜"],
 ];
 
@@ -265,7 +264,7 @@ function Detail({ item, mode, onBack }: { item: Product; mode: Mode; onBack: () 
   const vendor = item.company && (software ? "发布者 " : "") + item.company;
   return (
     <article className="pd-product-detail" aria-label={item.name + " 详情"}>
-      <button className="pd-back" onClick={onBack}>‹ 返回榜单</button>
+      <button className="pd-back" onClick={onBack}>‹ 返回列表</button>
       <header className="pd-detail-head">
         <Mark src={logo(item)} label={item.name} fallbackSrc={item.gallery?.[0]} />
         <div>
@@ -334,13 +333,13 @@ export function ProductsPage() {
   };
   const meta = [
     mode === "software" ? "Product Hunt" : "硬件资料库",
-    data?.sourceWeek?.replace(/^(\d{4})-W0?(\d+)$/, "$1 年第 $2 周"),
+
     [resource.status || "更新", date(data?.generatedAt)].filter(Boolean).join(" "),
   ];
   return (
     <section className="pd-products-page" data-open={open && !!selected}>
       <header className="pd-product-toolbar">
-        <Tabs label="产品榜单" className="pd-mode-tabs" value={mode} items={modeOptions}
+        <Tabs label="产品资料" className="pd-mode-tabs" value={mode} items={modeOptions}
           onChange={(next) => { if (next !== mode) { setMode(next); reset(""); } }} />
         {market ? <MarketInfo data={data} status={resource.status} /> :
           <span className="pd-edition">{data ? meta.filter(Boolean).join(" · ") : ""}</span>}
@@ -359,7 +358,7 @@ export function ProductsPage() {
               {browsing ? (
                 <Tabs className="pd-hardware-views" label="硬件排序" items={hardwareViews} value={view}
                   onChange={next => { if (view !== next) { setView(next); reset(""); } }} />
-              ) : <span>{term ? "搜索结果" : mode === "software" ? "本期发布" : "资料库"}</span>}
+              ) : <span>{term ? "搜索结果" : mode === "software" ? "软件目录" : "资料库"}</span>}
               <span>{items.length} 款产品</span>
             </div>
             {!selected && <p className="pd-view-empty" role="status">暂无符合条件的硬件</p>}

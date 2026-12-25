@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { accountKey } from "./account";
 import { clamp } from "./math";
 
 export type Cue = { at: number; end?: number; who: string; text: string };
@@ -27,7 +28,7 @@ export function cueAt(rows: { at: number; end?: number }[], time: number) {
 
 function read(key: string) {
   try {
-    const value = Number(localStorage.getItem("discovery-one:podcast:" + key));
+    const value = Number(localStorage.getItem(accountKey("podcast:" + key)));
     return Number.isFinite(value) && value > 0 ? value : 0;
   } catch {
     return 0;
@@ -36,7 +37,7 @@ function read(key: string) {
 
 function write(key: string, value: number) {
   try {
-    const name = "discovery-one:podcast:" + key;
+    const name = accountKey("podcast:" + key);
     if (value > 0) localStorage.setItem(name, String(value));
     else localStorage.removeItem(name);
   } catch {

@@ -1,5 +1,3 @@
-/** The reading edition never contacts a workspace, even on a custom domain. */
-export const readingEdition = import.meta.env.MODE === "pages";
-export const isGitHubPages = () => readingEdition || !!globalThis.location?.hostname?.endsWith(".github.io");
-export const hostedWorkbench = () => !isGitHubPages() &&
-  Boolean(globalThis.document?.querySelector('meta[name="workspace-mode"][content="hosted"]'));
+export const isGitHubPages = () => typeof location !== "undefined" && /github\.io$/i.test(location.hostname);
+export const publicWorkbench = () => isGitHubPages();
+export const hostedWorkbench = () => !isGitHubPages();

@@ -1,7 +1,7 @@
-import { appendFiles, encodeFiles, fileTypes, type ModelChoice } from "../lib/uploads";
+import { appendFiles, encodeFiles, fileTypes } from "../lib/uploads";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Article } from "../articles";
-import { apiGet, needsToken, setAdminToken } from "../lib/api";
+import { apiGet, needsToken } from "../lib/api";
 import {
   commandsFor,
   composerMode,
@@ -18,14 +18,10 @@ import {
 } from "../lib/copilot";
 import { CopilotShelf } from "./CopilotShelf";
 import { CopilotResize } from "./CopilotResize";
-import { WorkbenchAccess } from "./WorkbenchAccess";
-import { hostedWorkbench, isGitHubPages } from "../lib/hosting";
+
+import { hostedWorkbench, isGitHubPages, publicWorkbench } from "../lib/hosting";
 import {
   ask,
-  bridgeAnswer,
-  BridgeOffline,
-  connectAgent,
-  disconnectAgent,
   emptyDraft,
   focusDraft,
   toolLabel,
@@ -59,34 +55,14 @@ type Props = {
   navigate: (next: ResearchView) => void;
   articles: readonly Article[];
   demo: boolean;
+  onMcp: () => void;
   current?: Item;
 };
 
 const historyDrawer = "(max-width: 1080px)";
-const prompts = [
-  ["chip", "端侧 AI 推理成本下降，哪些应用最先受益？"],
-  ["compare", "对比模型量化和蒸馏，各自有哪些取舍？"],
-  ["shield", "AI Agent 调用工具时，如何控制权限？"],
-] as const;
-
-const readingPrompts = [
-  ["book", "概括这篇文章的核心观点"],
-  ["search", "哪些说法有数据支持？"],
-  ["compare", "和其他来源的结论有什么不同？"],
-] as const;
-const quotePrompts = [
-  ["quote", "用通俗的话解释这段引文"],
-  ["search", "这段话有哪些值得核实的地方？"],
-  ["compare", "找出支持或质疑这一观点的资料"],
-] as const;
-const snapshotPrompts = [
-  ["source", "查看当前文章的摘要和来源"],
-  ["search", "查找与当前标题相关的资料"],
-] as const;
-
 const unsaved = "浏览器未能保存本次变更，仅在当前标签页保留";
 
-export function ResearchPanel({ current, articles, view, navigate, demo }: Props) {
+export function ResearchPanel({ current, articles, view, navigate, demo, onMcp }: Props) {
   const input = useRef<HTMLTextAreaElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const active = useRef<AbortController | null>(null);
@@ -98,45 +74,17 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const [store] = useState(createThreadStore);
   const [health, setHealth] = useState<Health | null>(isGitHubPages() ? {} : null);
 
-  const [offline, setOffline] = useState(false);
-  const [verifying, setVerifying] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [models, setModels] = useState<ModelChoice[]>([]);
-  const [model, setModel] = useState("");
-  const [effort, setEffort] = useState("");
-  const [protocol, setProtocol] = useState(0);
-  const selected = models.find(m => m.id === model);
-  const [verified, setVerified] = useState("");
-  const options = responders(health ?? undefined);
-  if (hostedWorkbench() && health?.workbench && !health.login_required)
-    options.push("codex", "claude");
+  const [profile, setProfile] = useState("");
   const [chosen, setChosen] = useState<Responder>();
+  const options = responders(health ?? undefined, chosen);
   const responder = chosen && options.includes(chosen) ? chosen : options[0];
-  const available = health === null ? null : responder !== "local";
-  const agent = responder === "codex" || responder === "claude" ? responder : undefined;
-  const bridge = agent && hostedWorkbench() ? agent : undefined;
-  useEffect(() => {
-    if (!bridge || !verified) return;
-    const timer = window.setTimeout(() => setVerified(""), 30 * 60 * 1000);
-    return () => {
-      window.clearTimeout(timer);
-      disconnectAgent(bridge, verified);
-    };
-  }, [bridge, verified]);
-  useEffect(() => {
-    if (!agent || bridge || isGitHubPages()) return;
-    let alive = true;
-    void apiGet<{models:ModelChoice[];default:string;effort:string}>("/api/ai/models/" + agent)
-      .then(info => {
-        if (!alive) return;
-        setModels(info.models);
-        setModel(info.default);
-        setEffort(info.effort);
-      }).catch(() => { if (alive) setModels([]); });
-    return () => { alive = false; };
-  },[agent,bridge]);
-  const canAttach = available && (!bridge || !verified || protocol >= 2);
+  const externalAgent = responder === "codex" || responder === "claude";
+  const workspaceOffline = responder === "workspace" && health?.workbench && !health.login_required &&
+    !(health.harness_enabled && health.llm_enabled);
+  const available = health === null ? null : responder !== "local" && !externalAgent;
+  const profiles = health?.profiles ?? [];
   const scope = historyScope(responder, health);
   const simulated = scope === "simulation";
   const [threads, setThreads] = useState<Thread[]>(() => (isGitHubPages() ? store.load("local") : []));
@@ -153,7 +101,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const docked = view === "copilot";
   const overlay = docked || narrow;
   const showHistory = overlay ? drawer : !collapsed;
-  const turns = threads.find((t) => t.id === id)?.turns ?? [];
+  const turns = externalAgent ? [] : threads.find((t) => t.id === id)?.turns ?? [];
   const [choice, setChoice] = useState<Prompt["mode"]>();
   const [draftMode, setDraftMode] = useState<Prompt["mode"]>();
   const [flow, setFlow] = useState<Workflow>();
@@ -164,11 +112,13 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   // A pristine composer follows the view. A typed draft keeps the mode in which it began.
   const hasDraft = !!(text || quote || mentions.length || files.length);
   const mode = composerMode(view, choice ?? turns.at(-1)?.mode, hasDraft ? draftMode : undefined);
+  const effectiveProfile = profiles.some(p => p.id === profile) ? profile :
+    health?.routes?.[files.length ? "chat" : mode] || health?.default_profile || "";
   if (hasDraft !== !!draftMode) setDraftMode(hasDraft ? mode : undefined);
   // Follow the reader only for a fresh, visible draft. Typing pins the chip to
   // that article. CLI calls only include context explicitly added by the user.
   const implicit =
-    docked && !agent && !detached && !mentions.length && !turns.length && !quote && !text && !busy
+    docked && !detached && !mentions.length && !turns.length && !quote && !text && !busy
       ? current
       : undefined;
   const attached = implicit ? [implicit] : mentions;
@@ -176,7 +126,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
   const [partial, setPartial] = useState("");
   const [steps, setSteps] = useState<Step[]>([]);
   const [notice, setNotice] = useState("");
-  const [token, setToken] = useState<string | null>(null);
+
   const slash = !busy && /^\/[^\s/]*$/.test(text);
   const commands = commandsFor(responder, !!(quote || attached.length)).filter(([key, label]) =>
     (key + label).includes(text.slice(1)),
@@ -189,12 +139,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     function start(info: Health) {
       if (!alive) return;
       setHealth(info);
-      setThreads(store.load(historyScope(responders(info)[0], info)));
+      if (!info.login_required) setThreads(store.load(historyScope(responders(info)[0], info)));
     }
     if (hostedWorkbench()) {
       let initialized = false;
       const refresh = () => {
-        void fetch("/api/health", { cache: "no-store", redirect: "error" })
+        void fetch("/api/workbench/ai/health", { cache: "no-store", redirect: "error" })
           .then((response) => {
             if (response.status === 401 || response.status === 403) return { workbench:true, login_required:true };
             if (!response.ok) throw new Error();
@@ -203,33 +153,25 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           .then((info: Health) => {
             if (!info.workbench) throw new Error();
             if (alive) {
-              setHealth(info);
-              if (!initialized) {
-                const initial = !info.llm_enabled && !info.login_required ? "codex" : responders(info)[0];
-                setChosen(initial);
-                setThreads(store.load(historyScope(initial,info)));
-              }
+              if (initialized) setHealth(info);
+              else start(info);
               initialized = true;
-              if (info.login_required) {
-                setVerified("");
-                setOffline(false);
-              }
             }
           })
           .catch(() => {
             if (alive && !initialized) {
-              setHealth({workbench:true, model_unavailable:true});
-              setChosen("codex");
-              setThreads(store.load("codex"));
+              start({ workbench: true, model_unavailable: true });
               initialized = true;
             }
           });
       };
       refresh();
       window.addEventListener("focus", refresh);
+      window.addEventListener("discovery-model-saved", refresh);
       return () => {
         alive = false;
         window.removeEventListener("focus", refresh);
+        window.removeEventListener("discovery-model-saved", refresh);
         active.current?.abort();
       };
     }
@@ -244,12 +186,12 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   const items = useMemo(() => {
     if (keyword === undefined || busy || available === null) return [];
-    if (!available || isGitHubPages() || hostedWorkbench()) return localMentions(articles, keyword);
+    if (!available || publicWorkbench() || hostedWorkbench()) return localMentions(articles, keyword);
     return matches?.keyword === keyword ? matches.items : [];
   }, [available, keyword, busy, matches, articles]);
 
   useEffect(() => {
-    if (isGitHubPages() || hostedWorkbench() || !available || keyword === undefined || busy) return;
+    if (publicWorkbench() || hostedWorkbench() || !available || keyword === undefined || busy) return;
     let alive = true;
     const timer = setTimeout(() => {
       void apiGet<{ signals: Item[] }>("/api/signals?compact=true&limit=6&q=" + encodeURIComponent(keyword))
@@ -338,12 +280,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     drafts.current.set(scope, { id, text, mentions, choice, draftMode, quote, detached });
     const nextScope = historyScope(next, health);
     const draft = drafts.current.get(nextScope);
-    setOffline(false);
-    setVerified("");
     setFiles([]);
-    setModels([]);
-    setModel("");
-    setEffort("");
     setChosen(next);
     setThreads(store.load(nextScope));
     setId(draft?.id ?? "");
@@ -353,8 +290,11 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     setDraftMode(draft?.draftMode);
     setQuote(draft?.quote ?? "");
     setDetached(!!draft?.detached);
-    setToken(null);
+
     setNotice(store.hasPending(nextScope) ? unsaved : "");
+    if (next === "codex" || next === "claude") {
+      setNotice(`${responderNames[next]} 需要先在 MCP 接入中完成配置。`);
+    }
     setFilter("");
     setCursor(0);
     setMatches(undefined);
@@ -416,46 +356,10 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
     input.current?.focus();
   }
 
-  async function verifyBridge(launch = false) {
-    if (!bridge || active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(true);
-    setVerifying(true);
-    setOffline(false);
-    setNotice("正在连接 " + responderNames[bridge] + "，请在本机确认授权…");
-    try {
-      if (launch) {
-        window.location.href = "discovery-agent://open";
-        await new Promise((resolve) => window.setTimeout(resolve, 1800));
-        if (controller.signal.aborted) return;
-      }
-      const connection = await connectAgent(bridge, controller.signal);
-      if (controller.signal.aborted) disconnectAgent(bridge,connection.token);
-      else {
-        setVerified(connection.token);
-        setModels(connection.models);
-        setModel(connection.selected);
-        setEffort(connection.effort);
-        setProtocol(connection.protocol);
-        setOffline(false);
-        setNotice(connection.protocol < 3 ? "本机助手版本较旧，更新后可联网搜索并续接原生会话" :
-          connection.models.length ? "" : "客户端未返回模型列表，本轮使用客户端默认模型");
-      }
-    } catch (err) {
-      setOffline(!controller.signal.aborted && err instanceof BridgeOffline);
-      setNotice(controller.signal.aborted ? "已停止验证" : err instanceof Error ? err.message : "验证失败");
-    } finally {
-      active.current = null;
-      setBusy(false);
-      setVerifying(false);
-    }
-  }
-
   function attach(incoming: FileList | null) {
-    if (!canAttach || busy || !incoming?.length) return;
+    if (!available || busy || !incoming?.length) return;
     try {
-      setFiles(appendFiles(files, incoming, !bridge || verified ? selected?.images : true));
+      setFiles(appendFiles(files, incoming));
       setNotice("");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "无法读取附件");
@@ -464,11 +368,15 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
 
   async function send() {
     if (available === null || active.current || (!files.length && emptyDraft(text))) return;
+    if (externalAgent) {
+      setNotice(`${responderNames[responder]} 需要先在 MCP 接入中完成配置。`);
+      return;
+    }
     if (health?.login_required) {
       setNotice("请先通过下方的飞书入口登录，登录后再发送。");
       return;
     }
-    if (bridge && !verified) return setNotice("请先验证本机助手");
+    if (workspaceOffline) return;
     if (keyword !== undefined) {
       setNotice("请先选择资料，或删除末尾的 @");
       return;
@@ -477,11 +385,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setNotice("问题不能超过 4000 字");
       return;
     }
-    if (files.length && !canAttach) return setNotice("请连接支持附件的助手");
-    if (files.some(f => /\.(png|jpe?g|webp)$/i.test(f.name)) && selected?.images === false)
-      return setNotice("所选模型不支持图片，请更换模型");
+    if (files.length && !available) return setNotice("请连接支持附件的助手");
     const prompt: Prompt = {
-      mode: agent || files.length ? "chat" : mode,
+      mode: files.length ? "chat" : mode,
       question: text.trim() || "请概括所附资料的主要内容。",
       quote,
       mentions: attached.map((item) => item.signal_id),
@@ -516,19 +422,15 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             { label: toolLabel(event.name), status: event.ok ? "done" : "error" },
           ]);
       };
-      const result = bridge
-        ? await bridgeAnswer(bridge, verified, controller.signal, {
-            prompt, turns, articles, model, effort, files: uploads, protocol, progress,
-          })
-        : available
-        ? await ask(prompt, turns, controller.signal, progress, agent, uploads, model, effort)
+      const result = available
+        ? await ask(prompt, turns, controller.signal, progress, uploads, effectiveProfile)
         : localResearch(articles, prompt, turns);
       if (controller.signal.aborted) return;
       const next = {
         id: id || (crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-")),
         turns: [...turns, { ...prompt, ...result, responder, simulated,
           attachmentNames: files.map(f => f.name),
-          modelLabel: agent ? [selected?.label, effort].filter(Boolean).join(" · ") : undefined }].slice(-30),
+          modelLabel: profiles.find(p => p.id === effectiveProfile)?.label }].slice(-30),
       };
       persist([next, ...threads.filter((t) => t.id !== next.id)].slice(0, 20));
       setId(next.id);
@@ -537,13 +439,9 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       setQuote("");
       setMentions([]);
     } catch (err) {
-      if (bridge && err instanceof Error && /授权|无法连接/.test(err.message)) setVerified("");
-      if (needsToken(err) && hostedWorkbench()) {
+      if (needsToken(err)) {
         setHealth((old) => ({ ...old, login_required: true }));
         setNotice("请重新登录飞书。");
-      } else if (needsToken(err)) {
-        setToken("");
-        setNotice("请输入管理令牌后重新发送");
       } else
         setNotice(
           controller.signal.aborted ? "已停止，本轮未保存" : err instanceof Error ? err.message : "请求失败",
@@ -570,7 +468,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           const selected = window.getSelection()?.toString().trim() || selection;
-          if (selected && !busy && !agent) setQuote(selected.slice(0, 4000));
+          if (selected && !busy) setQuote(selected.slice(0, 4000));
           navigate("copilot");
         }}
       >
@@ -588,25 +486,11 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         ),
       ),
   );
-  const empty = !turns.length && (!busy || verifying);
+  const empty = !turns.length && !busy;
   const choosing = keyword !== undefined && !busy;
   const canAdd =
     !!current && !attached.some((item) => item.signal_id === current.signal_id) && attached.length < 3;
   const reading = attached.length === 1 ? attached[0] : undefined;
-  const suggestions = quote
-    ? available
-      ? quotePrompts
-      : ([["search", "查找包含这段文字的资料"]] as const)
-    : reading
-      ? available
-        ? readingPrompts
-        : snapshotPrompts
-      : agent
-        ? ([
-            ["chat", "给我一个比较两项技术方案的分析框架"],
-            ["book", "如何判断一篇研究报告的证据是否充分？"],
-          ] as const)
-        : prompts;
   const heading = quote
     ? available
       ? "想了解这段话的什么？"
@@ -618,14 +502,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
         : "今天想研究什么？";
 
   function choosePrompt(question: string) {
-    if (reading && !quote && !available && question === snapshotPrompts[1][1]) {
-      setMentions([]);
-      setDetached(true);
-      setText(reading.title.slice(0, 160));
-    } else {
-      if (implicit) setMentions([implicit]);
-      setText(question);
-    }
+    if (implicit) setMentions([implicit]);
+    setText(question);
     setNotice("");
     input.current?.focus();
   }
@@ -663,33 +541,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           {notice}
         </p>
       )}
-      {token !== null && (
-        <div className={s.token}>
-          <input
-            type="password"
-            aria-label="管理令牌"
-            placeholder="管理令牌"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-          />
-          <button
-            disabled={!token.trim()}
-            onClick={() => {
-              try {
-                setAdminToken(token);
-                setToken(null);
-                setNotice("");
-              } catch {
-                setNotice("浏览器未能保存管理令牌");
-              }
-            }}
-          >
-            保存到本机
-          </button>
-        </div>
-      )}
       <div className={s.compose}
-        onDragOver={(e) => { if (canAttach && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+        onDragOver={(e) => { if (available && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
         onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); attach(e.dataTransfer.files); } }}
         onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); } }}>
         {!!files.length && <div className={s.uploads}>
@@ -755,7 +608,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           readOnly={busy}
           rows={empty && !docked ? 3 : 2}
           placeholder={
-            verifying ? "正在连接本机助手…" : busy ? "回答生成中…" : (empty ? "输入问题" : "继续追问") + " · @ 添加资料 · / 快捷指令"
+            busy ? "回答生成中…" : (empty ? "输入问题" : "继续追问") + " · @ 添加资料 · / 快捷指令"
           }
           onChange={(e) => {
             setCursor(0);
@@ -799,8 +652,13 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             }
           }}
         />
+        {available && profiles.length > 0 && <div className={s.profile}>
+          <select aria-label="站内模型" disabled={busy} value={effectiveProfile} onChange={e => setProfile(e.target.value)}>
+            {profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </div>}
         <div className={s.toolbar}>
-          {canAttach && <>
+          {available && <>
             <input ref={picker} type="file" multiple hidden accept={fileTypes}
               onChange={e => { attach(e.target.files); e.target.value = ""; }} />
             <button className={s.upload} type="button" onClick={() => picker.current?.click()} disabled={busy}
@@ -818,25 +676,13 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           >
             <Glyph name="at" size={19} />
           </button>
-          {available === null ? (
-            <span className={s.local}>连接中…</span>
-          ) : agent && (!bridge || verified) && models.length ? (
-            <div className={s.choices}>
-              <select aria-label="本机模型" title={selected?.label} value={model} disabled={busy}
-                onChange={e => { setModel(e.target.value); setEffort(""); }}>
-                {!models.some(m => m.id === "default") && <option value="">客户端默认</option>}
-                {models.map(m => <option key={m.id} value={m.id}>{m.id === "default" ? "默认 · " : ""}{m.label}</option>)}
-              </select>
-              {!!selected?.efforts.length && <select aria-label="推理强度" title="推理强度" value={effort} disabled={busy} onChange={e => setEffort(e.target.value)}>
-                <option value="">自动</option>
-                {selected.efforts.map(level => <option key={level} value={level}>{level}</option>)}
-              </select>}
-            </div>
-          ) : agent ? (
-            <span className={s.direct}>
-              <Glyph name="shield" size={16} />
-              {responderNames[agent]} · 本机助手
+          {externalAgent ? (
+            <span className={s.local}>
+              <Glyph name="link" size={16} />
+              {responderNames[responder]} · MCP 配置
             </span>
+          ) : available === null ? (
+            <span className={s.local}>连接中…</span>
           ) : available ? (
             <div className={s.modes} role="group" aria-label="对话模式">
               <button
@@ -878,7 +724,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               className={s.send}
               aria-label="发送"
               title="发送 (Enter)"
-              disabled={(!!bridge && !verified) || available === null || (!files.length && emptyDraft(text)) || choosing || slash}
+              disabled={externalAgent || workspaceOffline || available === null || (!files.length && emptyDraft(text)) || choosing || slash}
               onClick={() => void send()}
             >
               <Glyph name="send" size={21} />
@@ -915,34 +761,17 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                 ))}
         </div>
       )}
-      {bridge && !health?.login_required && (
-        <div className={s.access}>
-          {verified ? (
-            <>
-              <span className={s.online}>已连接 {responderNames[bridge]}</span>
-              <button disabled={busy} onClick={() => setVerified("")}>断开</button>
-            </>
-          ) : (
-            <>
-              <button className={s.connect} disabled={busy} onClick={() => void verifyBridge()}>
-                {verifying ? "连接中…" : "连接 " + responderNames[bridge]}
-              </button>
-              {offline
-                ? <button disabled={busy} onClick={() => void verifyBridge(true)}>打开本机助手并重试 ↗</button>
-                : <span>本机授权 30 分钟 · 验证会发送一次 OK 测试</span>}
-            </>
-          )}
-        </div>
-      )}
-      {health?.model_unavailable && <small className={s.disclosure}>账号模型暂不可用，仍可连接本机助手</small>}
-      {health && (!bridge || health.login_required) && <WorkbenchAccess health={health} />}
-      {available && !health?.login_required && (
+      {externalAgent && <small className={s.disclosure} role="status">
+        {responderNames[responder]} 通过 MCP 接入。请先完成配置后，在对应客户端中使用 Discovery One。
+        <button type="button" className={s.mcpInline} onClick={onMcp}>去 MCP 配置</button>
+      </small>}
+      {workspaceOffline && <small className={s.disclosure} role="status">
+        {health?.model_unavailable ? "站内模型暂不可用，请稍后重试" : "请在「设置 → 模型与链路」配置站内模型"}，也可先使用本地检索。
+      </small>}
+      {health?.login_required && <a href="/login.html">重新登录飞书</a>}
+      {available && !workspaceOffline && !health?.login_required && (
         <small className={s.disclosure}>
-          {agent ? (
-            bridge && verified && protocol < 3
-              ? "旧版本仅支持资料问答，更新本机助手后可搜索网页并保存会话"
-              : "按需联网搜索 · 对话和附件内容会保存在本机助手中，使用对应账号额度"
-          ) : files.length ? "附件随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : (
+          {files.length ? "附件随本次对话发送给所选模型 · 文档限 6 万字，PDF 限 60 页" : (
             <>
               {simulated ? "模拟模型" : "站内模型"} · {modeHints[mode]}
             </>
@@ -957,7 +786,6 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
       ref={panel}
       className={s.shell}
       onClickCapture={() => window.dispatchEvent(new Event("discovery-one-collapse"))}
-      data-agent={agent}
       data-dock={docked || undefined}
       aria-label={docked ? "Copilot" : "AI 对话"}
     >
@@ -1016,7 +844,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                     aria-label={"删除对话 " + thread.turns[0].question}
                     disabled={busy}
                     onClick={() => {
-                      if (!confirm(agent ? "删除浏览器中的对话？本机助手中的会话记录会保留。" : "删除此浏览器中的这段对话？")) return;
+                      if (!confirm("删除此浏览器中的这段对话？")) return;
                       if (thread.id === id) select("");
                       persist(threads.filter((t) => t.id !== thread.id));
                     }}
@@ -1087,7 +915,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
             </button>
           )}
         </header>
-        {health && (docked || options.length > 1) && (
+        {health && (docked || options.length > 1 || health.workbench) && (
           <div className={s.responders} role="group" aria-label="回答助手">
             {options.map((key) =>
               options.length === 1 ? (
@@ -1099,14 +927,21 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
               ) : (
                 <button
                   key={key}
-                  disabled={busy || (health.login_required && (key === "codex" || key === "claude"))}
+                  disabled={busy}
                   aria-pressed={key === responder}
                   onClick={() => switchTo(key)}
                 >
                   {responderNames[key]}
+                  {(key === "codex" || key === "claude") && <small>MCP</small>}
                   {key === "workspace" && (health.llm_simulated || health.synthetic) && <small>模拟</small>}
                 </button>
               ),
+            )}
+            {health.workbench && !health.login_required && (
+              <button type="button" className={s.mcp} onClick={onMcp}
+                title="在外部客户端中只读查询 Discovery One 资料">
+                MCP 接入 <Glyph name="arrow" size={15} />
+              </button>
             )}
           </div>
         )}
@@ -1114,7 +949,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
           <div className={s.stage}>
             <div className={s.intro}>
               <div className={s.hero}>
-                {!docked && !agent && (
+                {!docked && (
                   <Icon
                     glyph="ai"
                     width={46}
@@ -1124,11 +959,10 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                     aria-hidden
                   />
                 )}
-                {agent && !docked && <span className={s.brand}>{agent === "claude" ? "✳ Claude" : "❯_ Codex"}</span>}
-                <h1>{agent && !quote && !reading ? (agent === "codex" ? "今天想做什么？" : "有什么可以帮你？") : heading}</h1>
+                <h1>{heading}</h1>
               </div>
               {composer}
-              {docked ? (
+              {docked && (
                 <CopilotShelf
                   key={scope}
                   threads={threads}
@@ -1137,24 +971,8 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                   selectedIds={attached.map((m) => m.signal_id)}
                   onSelect={select}
                   onAdd={add}
-                  onPrompt={choosePrompt}
-                  prompts={suggestions.map(([, question]) => question)}
                   local={!available}
                 />
-              ) : (
-                !choosing &&
-                !slash && (
-                  <div className={s.prompts}>
-                    <h3>建议问题</h3>
-                    {suggestions.map(([icon, question]) => (
-                      <button key={question} onClick={() => choosePrompt(question)}>
-                        <Glyph name={icon} size={17} />
-                        <span>{question}</span>
-                        <Glyph name="arrow" size={16} />
-                      </button>
-                    ))}
-                  </div>
-                )
               )}
             </div>
           </div>
@@ -1178,7 +996,7 @@ export function ResearchPanel({ current, articles, view, navigate, demo }: Props
                   onFocusSource={!busy && i === turns.length - 1 ? focusSource : undefined}
                 />
               ))}
-              {busy && !verifying && (
+              {busy && (
                 <article className={s.turn} aria-busy>
                   <h2 className={s.question}>{text}</h2>
                   <div className={s.author} role="status">

@@ -1,3 +1,4 @@
+import { apiPost } from "../lib/api";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   currentEssay, essayBodyLength, findArticle, hasLiveArticle, liveView, needsViewCheck, originalHref, registerView,
@@ -5,7 +6,7 @@ import {
 import { buildView, type View } from "../readerContent";
 import { LANG_LABEL, loadReaderLang, saveReaderLang, type ReaderLang } from "../lib/readerLang";
 import { essayReading } from "../lib/essayReading";
-import { isGitHubPages } from "../lib/hosting";
+
 import { mediaUrl, safeUrl } from "./reader/essayUrl";
 import { EssayView } from "./reader/EssayView";
 import { HnView } from "./reader/HnView";
@@ -44,12 +45,7 @@ export function Reader({ id, back }: { id: string; back?: ReaderBack }) {
     const controller = new AbortController();
     const load = async () => {
       const key = encodeURIComponent(id);
-      const urls: string[] = [];
-      if (import.meta.env.MODE !== "pages" && !isGitHubPages()) {
-        urls.push(`/data/live-view/${key}`);
-        if (isArticle) urls.push(`/api/signals/${key}/view`);
-      }
-      urls.push(`./data/live-views/${key}.json`);
+      const urls = [`/api/workbench/data/live-view/${key}`];
       let candidate: View | undefined;
       for (const url of urls) {
         if (controller.signal.aborted) return;
@@ -254,6 +250,17 @@ function ReaderBody({
   const showToc = tocOpen && v.toc.length > 0;
   const toggleToc = () => setTocOpen((open) => !open);
 
+  const [personal, setPersonal] = useState("");
+  const [pending, setPending] = useState(false);
+  async function readWith(task: string) {
+    setPending(true);
+    setPersonal("正在读取…");
+    try {
+      const response = await apiPost<{text:string}>("/api/reader/" + task, { id: aid });
+      setPersonal(response.text || "未获得内容");
+    } catch (e) { setPersonal(e instanceof Error ? e.message : "读取失败"); }
+    finally { setPending(false); }
+  }
   return (
     <section className={s.reader} aria-label="Article reader" data-back={back ? "true" : undefined}>
       <div className={s.progress} ref={bar} />
@@ -385,6 +392,13 @@ function ReaderBody({
       <div className={s.scroll} ref={scroll}>
         <div className={s.paper}>
 
+          <details className={s.personal}>
+            <summary>个人阅读工具</summary>
+            <div>{[["original","读取原文"],["summary","AI 摘要"],["translate","翻译"]].map(([key, label]) =>
+              <button type="button" key={key} disabled={pending} onClick={() => void readWith(key)}>{label}</button>)}</div>
+            <small>原文由个人 X、YouTube 或 Jina 接口读取。摘要和翻译会发送标题与简介给账号所选模型。</small>
+            {personal && <p role="status">{personal}</p>}
+          </details>
           <article className={s.article} style={{ "--scale": scale } as CSSProperties}>
             {v.kind === "essay" && <EssayView v={v} lang={lang} href={href} commentary={reading?.commentary} />}
             {v.kind === "paper" && <PaperView v={v} lang={lang} />}

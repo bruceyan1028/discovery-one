@@ -1,4 +1,3 @@
-import { isGitHubPages } from "../../lib/hosting";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { findArticle } from "../../library";
 import { clock, cueAt, player, preferences, usePlayer, type Cue, type Episode } from "../../lib/podcast";
@@ -17,13 +16,13 @@ function useAudioUrl(url: string | undefined, href: string | undefined, loading:
   const [attempt, setAttempt] = useState(0);
   const [probe, setProbe] = useState<{ src?: string; complete: boolean }>({ complete: false });
   const direct = attempt === 0 && url;
-  const enabled = !isGitHubPages() && !direct && !loading && href?.startsWith("https://");
+  const enabled = !direct && !loading && href?.startsWith("https://");
   useEffect(() => {
-    if (import.meta.env.MODE === "pages" || !enabled || !href) return;
+    if (!enabled || !href) return;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15000);
     let current = true;
-    fetch("/api/audio?url=" + encodeURIComponent(href), {
+    fetch("/api/workbench/audio?url=" + encodeURIComponent(href), {
       cache: "no-store", signal: controller.signal,
     }).then((res) => res.ok ? res.json() : null)
       .then((body) => { if (current) setProbe({ complete: true, src: safeUrl(body?.audio) }); })
