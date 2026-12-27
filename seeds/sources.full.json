@@ -273,6 +273,19 @@
     }
   },
   {
+    "source_id": "maghrebemergent-news-fr-feed",
+    "name": "Maghreb Émergent",
+    "type": "rss",
+    "url": "https://maghrebemergent.news/fr/feed/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30
+    }
+  },
+  {
     "source_id": "techsauce-co-feed",
     "name": "TechSauce",
     "type": "rss",

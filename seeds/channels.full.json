@@ -320,6 +320,10 @@
         "note": "Азия-Плюс"
       },
       {
+        "source_id": "maghrebemergent-news-fr-feed",
+        "note": "Maghreb Émergent"
+      },
+      {
         "source_id": "techsauce-co-feed",
         "note": "TechSauce"
       },

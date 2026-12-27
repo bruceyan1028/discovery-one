@@ -110,6 +110,7 @@ COUNTRY_EXACT_NAMES = {
     "главные новости казахстана - tengrinews.kz": "tengrinews-kz-news-rss",
     "economic news": "news-az-rss-xml",
     "азия-плюс": "asiaplus-news-feed",
+    "maghreb émergent": "maghrebemergent-news-fr-feed",
 }
 
 SOURCE_NAME_ALIASES = {
@@ -130,6 +131,7 @@ SOURCE_HOST_ALIASES = {
     "tengrinews.kz": "tengrinews-kz-news-rss",
     "news.az": "news-az-rss-xml",
     "asiaplus.news": "asiaplus-news-feed",
+    "maghrebemergent.news": "maghrebemergent-news-fr-feed",
     "techsauce.co": "techsauce-co-feed",
 }
 SOURCE_DISPLAY_NAMES = {
@@ -141,6 +143,7 @@ SOURCE_DISPLAY_NAMES = {
     "tengrinews-kz-news-rss": "Главные новости Казахстана - Tengrinews.kz",
     "news-az-rss-xml": "Economic news",
     "asiaplus-news-feed": "Азия-Плюс",
+    "maghrebemergent-news-fr-feed": "Maghreb Émergent",
     "techsauce-co-feed": "TechSauce",
 }
 SOURCE_TITLE_ALIASES = (
