@@ -72,3 +72,40 @@ def test_check_public_text(leak):
 def test_download_requires_https():
     with pytest.raises(ValueError):
         fetch("http://example.net/", "fixture-key")
+
+
+def test_download_retries_transient_dns_failure(monkeypatch):
+    import http.client
+
+    from scripts import reading_edition
+
+    hosts = []
+
+    class Response:
+        status = 200
+
+        def getheader(self, name, default=""):
+            return "application/gzip"
+
+        def read(self, size):
+            return b"edition"
+
+    class Connection:
+        def __init__(self, host, port, timeout):
+            hosts.append(host)
+
+        def request(self, *args, **kwargs):
+            pass
+
+        def getresponse(self):
+            if len(hosts) < 3:
+                raise OSError("temporary failure in name resolution")
+            return Response()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", Connection)
+    monkeypatch.setattr(reading_edition.time, "sleep", lambda seconds: None)
+    assert fetch("https://feed.example.net/edition", "fixture-key") == b"edition"
+    assert len(hosts) == 3

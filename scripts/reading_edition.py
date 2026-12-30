@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -27,23 +28,29 @@ PRIVATE = re.compile(
 )
 
 
-def fetch(url, key):
+def fetch(url, key, *, attempts=3, delay=10.0):
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname or parts.username or not key:
         raise ValueError("invalid feed configuration")
-    conn = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=120)
-    try:
-        path = parts.path + ("?" + parts.query if parts.query else "")
-        conn.request("GET", path, headers={"Authorization": "Bearer " + key})
-        response = conn.getresponse()
-        if response.status != 200 or response.getheader("Content-Type", "").split(";")[0] != "application/gzip":
-            raise ValueError("unexpected feed response")
-        body = response.read(MAX_COMPRESSED + 1)
-        if len(body) > MAX_COMPRESSED:
-            raise ValueError("oversized feed")
-        return body
-    finally:
-        conn.close()
+    path = parts.path + ("?" + parts.query if parts.query else "")
+    for attempt in range(attempts):
+        conn = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=120)
+        try:
+            conn.request("GET", path, headers={"Authorization": "Bearer " + key})
+            response = conn.getresponse()
+            if response.status != 200 or response.getheader("Content-Type", "").split(";")[0] != "application/gzip":
+                raise ValueError("unexpected feed response")
+            body = response.read(MAX_COMPRESSED + 1)
+            if len(body) > MAX_COMPRESSED:
+                raise ValueError("oversized feed")
+            return body
+        except (OSError, http.client.HTTPException):
+            # A waking runner resolves DNS a moment late; retry before failing the job.
+            if attempt + 1 >= attempts:
+                raise
+            time.sleep(delay * (attempt + 1))
+        finally:
+            conn.close()
 
 
 def inspect(text, host, key):
