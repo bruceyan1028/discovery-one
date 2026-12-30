@@ -9,6 +9,8 @@ def test_country_media_stay_out_of_daily_and_other_channels():
         ("news-az-rss-xml", "Economic news", "news.az"),
         ("asiaplus-news-feed", "Азия-Плюс", "asiaplus.news"),
         ("maghrebemergent-news-fr-feed", "Maghreb Émergent", "maghrebemergent.news"),
+        ("gazeta-uz-en-rss", "Gazeta.uz", "gazeta.uz"),
+        ("kz-kursiv-media-feed", "Kursiv Media Казахстан", "kz.kursiv.media"),
     ):
         for row in ({"sid": sid}, {"source": name}, {"url": f"https://www.{host}/article"}):
             assert livefeed._in_sources(row, set(keys))

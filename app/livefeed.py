@@ -102,6 +102,9 @@ EXTRA_LOGOS = {
     "nairametrics-com-feed": "logos/sources/nairametrics.png",
     "podcast-nvidia-ai": "logos/sources/nvidia-blog.png",
     "stackoverflow-ai": "logos/sources/stackoverflow.png",
+    "unite-ai": "logos/sources/unite.ai.png",
+    "wechat-machineheart": "logos/sources/wechat-machineheart.jpg",
+    "kz-kursiv-media-feed": "logos/sources/kursiv.media.png",
 }
 SOURCE_LOGOS, SOURCE_LOGOS_BY_NAME = _source_logos()
 
@@ -111,6 +114,8 @@ COUNTRY_EXACT_NAMES = {
     "economic news": "news-az-rss-xml",
     "азия-плюс": "asiaplus-news-feed",
     "maghreb émergent": "maghrebemergent-news-fr-feed",
+    "gazeta.uz": "gazeta-uz-en-rss",
+    "kursiv media казахстан": "kz-kursiv-media-feed",
 }
 
 SOURCE_NAME_ALIASES = {
@@ -132,6 +137,8 @@ SOURCE_HOST_ALIASES = {
     "news.az": "news-az-rss-xml",
     "asiaplus.news": "asiaplus-news-feed",
     "maghrebemergent.news": "maghrebemergent-news-fr-feed",
+    "gazeta.uz": "gazeta-uz-en-rss",
+    "kz.kursiv.media": "kz-kursiv-media-feed",
     "techsauce.co": "techsauce-co-feed",
 }
 SOURCE_DISPLAY_NAMES = {
@@ -144,6 +151,8 @@ SOURCE_DISPLAY_NAMES = {
     "news-az-rss-xml": "Economic news",
     "asiaplus-news-feed": "Азия-Плюс",
     "maghrebemergent-news-fr-feed": "Maghreb Émergent",
+    "gazeta-uz-en-rss": "Gazeta.uz",
+    "kz-kursiv-media-feed": "Kursiv Media Казахстан",
     "techsauce-co-feed": "TechSauce",
 }
 SOURCE_TITLE_ALIASES = (

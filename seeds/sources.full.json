@@ -372,6 +372,34 @@
     }
   },
   {
+    "source_id": "kz-kursiv-media-feed",
+    "name": "Kursiv Media Казахстан",
+    "type": "rss",
+    "url": "https://kz.kursiv.media/feed/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/kursiv.media.png"
+    }
+  },
+  {
+    "source_id": "unite-ai",
+    "name": "Unite.AI",
+    "type": "rss",
+    "url": "https://www.unite.ai/feed/",
+    "tier": "media",
+    "license": "terms-review-required",
+    "notes": "生产源 · AI 媒体 · 每日新闻与深度文章。 robots.txt checked 2026-11-25.",
+    "config": {
+      "content_type": "article",
+      "max_items": 30,
+      "logo": "logos/sources/unite.ai.png"
+    }
+  },
+  {
     "source_id": "digitalpolicyalert-org-feed-xml",
     "name": "Digital Policy Alert",
     "type": "rss",
@@ -1870,7 +1898,8 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "platform": "wechat"
+      "platform": "wechat",
+      "logo": "logos/sources/wechat-machineheart.jpg"
     }
   },
   {

@@ -324,6 +324,14 @@
         "note": "Maghreb Émergent"
       },
       {
+        "source_id": "gazeta-uz-en-rss",
+        "note": "Gazeta.uz"
+      },
+      {
+        "source_id": "kz-kursiv-media-feed",
+        "note": "Kursiv Media Казахстан"
+      },
+      {
         "source_id": "techsauce-co-feed",
         "note": "TechSauce"
       },
