@@ -179,6 +179,16 @@ export function PushBoard({ articles, snap, focusMcp, onMcpFocus }: {
   const channels = useMemo(() => defs.map((d) => ({ def: d, state: states[d.id] })), [defs, states]);
   const enabled = channels.filter((c) => c.state.enabled);
   const total = channels.length;
+  // Platform channels are configured on the server. The reading edition has no
+  // API, so it shows every configuration item in full, filled from the
+  // snapshot when that carries the channel state.
+  const platformStates = useMemo(() => {
+    const byId = new Map<string, DeliveryState>();
+    for (const ch of snap?.delivery?.channels ?? []) {
+      byId.set(ch.id, { id: ch.id, enabled: ch.enabled, config: ch.config ?? {}, last: ch.last ?? null });
+    }
+    return byId;
+  }, [snap]);
 
   const flash = (message: string) => {
     setToast(message);
@@ -765,24 +775,62 @@ export function PushBoard({ articles, snap, focusMcp, onMcpFocus }: {
         <section className={s.section}>
           <div className={s.blockHead}>
             <i />
-            平台渠道<span className={s.hint}>由平台统一管理</span>
+            平台渠道<span className={s.hint}>{readingEdition ? "由平台统一管理 · 完整配置项" : "由平台统一管理"}</span>
           </div>
-          <div className={s.managed}>
-            {managedChannels.map((ch) => (
-              <div className={s.card} key={ch.id}>
-                <header className={s.cHead}>
-                  <span className={s.mark + " " + s.markLogo}>
-                    <img className={MARK_IMG[ch.id]} src={ch.logo} alt="" />
-                  </span>
-                  <span className={s.cName}>{ch.name}</span>
-                  <span className={s.last}>{ch.id === "feishu" ? "自建应用" : "未开放"}</span>
-                </header>
-                <p className={s.desc}>{ch.detail}</p>
-              </div>
-            ))}
+          <div className={readingEdition ? s.grid : s.managed}>
+            {managedChannels.map((ch) =>
+              readingEdition ? (
+                <article className={s.card} key={ch.id}>
+                  <header className={s.cHead}>
+                    <span className={s.mark + " " + s.markLogo}>
+                      <img className={MARK_IMG[ch.id]} src={ch.logo} alt="" />
+                    </span>
+                    <span className={s.cName}>
+                      {ch.name}
+                      <i>{ch.kind}</i>
+                    </span>
+                    <span className={s.last}>{ch.status}</span>
+                  </header>
+                  <p className={s.desc}>{ch.desc}</p>
+                  <div className={s.fields}>
+                    {ch.fields.map((f) => {
+                      const stored = platformStates.get(ch.id)?.config?.[f.key] ?? "";
+                      const shown = !f.secret;
+                      return (
+                        <div key={`${ch.id}-${f.key}`} className={s.field}>
+                          <span className={s.fLabel}>{f.label}</span>
+                          <code className={s.fValue} title={shown ? stored || "未配置" : "已隐藏"}>
+                            {!stored ? "未配置" : shown ? stored : maskKey(stored)}
+                          </code>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {platformStates.get(ch.id) && (
+                    <footer className={s.cFoot}>
+                      <span className={s.last}>
+                        {platformStates.get(ch.id)!.enabled ? "已启用" : "未启用"} ·{" "}
+                        {lastLabel(platformStates.get(ch.id)!.last)}
+                      </span>
+                    </footer>
+                  )}
+                </article>
+              ) : (
+                <div className={s.card} key={ch.id}>
+                  <header className={s.cHead}>
+                    <span className={s.mark + " " + s.markLogo}>
+                      <img className={MARK_IMG[ch.id]} src={ch.logo} alt="" />
+                    </span>
+                    <span className={s.cName}>{ch.name}</span>
+                    <span className={s.last}>{ch.status}</span>
+                  </header>
+                  <p className={s.desc}>{ch.detail}</p>
+                </div>
+              ),
+            )}
           </div>
         </section>
-        <p className={s.note}>{readingEdition ? "刷新后清除 Webhook 地址和令牌。MCP、Skill 与平台渠道尚未连接。" : "个人密钥加密保存。外部接口令牌仅在创建时返回，撤销后立即失效。"}</p>
+        <p className={s.note}>{readingEdition ? "刷新后清除 Webhook 地址和令牌。MCP 与 Skill 尚未连接；平台渠道由平台统一管理，以上为完整配置项。" : "个人密钥加密保存。外部接口令牌仅在创建时返回，撤销后立即失效。"}</p>
       </div>
 
       {toast && <div className={s.toast}>{toast}</div>}
