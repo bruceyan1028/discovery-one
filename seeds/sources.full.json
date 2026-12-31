@@ -1996,5 +1996,258 @@
       "website": "https://www.nytimes.com/column/hard-fork",
       "platform": "podcast"
     }
+  },
+  {
+    "source_id": "podcast-lex-fridman",
+    "name": "Lex Fridman Podcast",
+    "type": "rss",
+    "url": "https://lexfridman.com/feed/podcast/",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（507 条，最新 2026-12-20，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://lexfridman.com/podcast/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-lex-fridman.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-mad",
+    "name": "The MAD Podcast with Matt Turck",
+    "type": "rss",
+    "url": "https://anchor.fm/s/f2ee4948/podcast/rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（139 条，最新 2026-12-17，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-mad.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-google-deepmind",
+    "name": "Google DeepMind: The Podcast",
+    "type": "rss",
+    "url": "https://feeds.simplecast.com/JT6pbPkg",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（56 条，最新 2026-12-03，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "website": "https://deepmind.google/discover/the-podcast/",
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-google-deepmind.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-a16z",
+    "name": "The a16z Show",
+    "type": "rss",
+    "url": "https://feeds.simplecast.com/JGE3yC0V",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（1000 条，最新 2026-12-29，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-a16z.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-unsupervised-learning",
+    "name": "Unsupervised Learning with Jacob Effron",
+    "type": "rss",
+    "url": "https://feeds.simplecast.com/dOSE_bdP",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（109 条，最新 2026-12-17，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-unsupervised-learning.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-ai-policy",
+    "name": "The AI Policy Podcast",
+    "type": "rss",
+    "url": "https://feeds.megaphone.fm/CSIS8973369418",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（124 条，最新 2026-12-29，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-ai-policy.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-latetalk",
+    "name": "晚点聊 LateTalk",
+    "type": "rss",
+    "url": "https://feeds.fireside.fm/latetalk/rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（192 条，最新 2026-12-18，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 6,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-latetalk.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-whats-next",
+    "name": "What's Next｜科技早知道",
+    "type": "rss",
+    "url": "https://feeds.fireside.fm/guiguzaozhidao/rss",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（443 条，最新 2026-12-21，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-whats-next.jpg"
+    }
+  },
+  {
+    "source_id": "podcast-twist",
+    "name": "This Week in Startups",
+    "type": "rss",
+    "url": "https://feeds.megaphone.fm/LTANT7633840743",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方节目 RSS · 2026-12-30 实时核验通过（1504 条，最新 2026-12-28，含音频 enclosure）",
+    "config": {
+      "content_type": "podcast",
+      "max_items": 3,
+      "max_bytes": 8388608,
+      "timeout": 30,
+      "platform": "podcast",
+      "logo": "logos/sources/podcast-twist.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-ai-explained",
+    "name": "AI Explained YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCNJ1Ymd5yFuUPtn21xtRbbw",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCNJ1Ymd5yFuUPtn21xtRbbw",
+      "max_items": 8,
+      "logo": "logos/sources/youtube-ai-explained.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-matthew-berman",
+    "name": "Matthew Berman YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCawZsQWqfGSbCI5yjkdVkTA",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCawZsQWqfGSbCI5yjkdVkTA",
+      "max_items": 12,
+      "logo": "logos/sources/youtube-matthew-berman.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-ai-engineer",
+    "name": "AI Engineer YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCLKPca3kwwd-B59HNr-_lvA",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCLKPca3kwwd-B59HNr-_lvA",
+      "max_items": 30,
+      "logo": "logos/sources/youtube-ai-engineer.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-hugging-face",
+    "name": "Hugging Face YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCHlNU7kIZhRgSbhHvFoy72w",
+    "tier": "official",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCHlNU7kIZhRgSbhHvFoy72w",
+      "max_items": 10,
+      "logo": "logos/sources/youtube-hugging-face.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-microsoft-research",
+    "name": "Microsoft Research YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCCb9_Kn8F_Opb3UCGm-lILQ",
+    "tier": "research",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCCb9_Kn8F_Opb3UCGm-lILQ",
+      "max_items": 30,
+      "logo": "logos/sources/youtube-microsoft-research.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-langchain",
+    "name": "LangChain YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCC-lyoTfSrcJzA1ab3APAgw",
+    "tier": "industry",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCC-lyoTfSrcJzA1ab3APAgw",
+      "max_items": 10,
+      "logo": "logos/sources/youtube-langchain.jpg"
+    }
+  },
+  {
+    "source_id": "youtube-wes-roth",
+    "name": "Wes Roth YouTube",
+    "type": "youtube_api",
+    "url": "https://www.youtube.com/channel/UCqcbQf6yw5KzRoDDcZ_wBSw",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "新增默认源 · 官方 YouTube Data API 频道；2026-12-30 实时核验活跃（近两周有更新）。 官方 YouTube Data API；需 YOUTUBE_API_KEY；不抓字幕。 官方 API；robots 不适用。",
+    "config": {
+      "channel_id": "UCqcbQf6yw5KzRoDDcZ_wBSw",
+      "max_items": 8,
+      "logo": "logos/sources/youtube-wes-roth.jpg"
+    }
   }
 ]
