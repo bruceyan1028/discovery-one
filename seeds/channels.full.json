@@ -328,6 +328,10 @@
         "note": "Gazeta.uz"
       },
       {
+        "source_id": "informburo-kz-rss-pubsubhubbub-feed-xml",
+        "note": "Informburo.kz: Cвежие новости Казахстана и мира"
+      },
+      {
         "source_id": "kz-kursiv-media-feed",
         "note": "Kursiv Media Казахстан"
       },

@@ -386,6 +386,19 @@
     }
   },
   {
+    "source_id": "informburo-kz-rss-pubsubhubbub-feed-xml",
+    "name": "Informburo.kz: Cвежие новости Казахстана и мира",
+    "type": "rss",
+    "url": "https://informburo.kz/rss/pubsubhubbub-feed.xml",
+    "tier": "community",
+    "license": "terms-review-required",
+    "notes": "国别研究频道专有",
+    "config": {
+      "content_type": "article",
+      "max_items": 30
+    }
+  },
+  {
     "source_id": "unite-ai",
     "name": "Unite.AI",
     "type": "rss",

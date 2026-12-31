@@ -116,6 +116,7 @@ COUNTRY_EXACT_NAMES = {
     "maghreb émergent": "maghrebemergent-news-fr-feed",
     "gazeta.uz": "gazeta-uz-en-rss",
     "kursiv media казахстан": "kz-kursiv-media-feed",
+    "informburo.kz: cвежие новости казахстана и мира": "informburo-kz-rss-pubsubhubbub-feed-xml",
 }
 
 SOURCE_NAME_ALIASES = {
@@ -139,6 +140,7 @@ SOURCE_HOST_ALIASES = {
     "maghrebemergent.news": "maghrebemergent-news-fr-feed",
     "gazeta.uz": "gazeta-uz-en-rss",
     "kz.kursiv.media": "kz-kursiv-media-feed",
+    "informburo.kz": "informburo-kz-rss-pubsubhubbub-feed-xml",
     "techsauce.co": "techsauce-co-feed",
 }
 SOURCE_DISPLAY_NAMES = {
@@ -153,6 +155,7 @@ SOURCE_DISPLAY_NAMES = {
     "maghrebemergent-news-fr-feed": "Maghreb Émergent",
     "gazeta-uz-en-rss": "Gazeta.uz",
     "kz-kursiv-media-feed": "Kursiv Media Казахстан",
+    "informburo-kz-rss-pubsubhubbub-feed-xml": "Informburo.kz: Cвежие новости Казахстана и мира",
     "techsauce-co-feed": "TechSauce",
 }
 SOURCE_TITLE_ALIASES = (

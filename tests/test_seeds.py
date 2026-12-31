@@ -61,7 +61,7 @@ def test_full_example_profile_is_consistent():
     demo_signals = _read("data.full.json")
 
     source_ids = {source["source_id"] for source in sources}
-    assert len(sources) == 129
+    assert len(sources) == 130
     assert len(source_ids) == len(sources)
 
     referenced = {row["source_id"] for row in demo_signals}
@@ -99,6 +99,7 @@ def test_country_channel_owns_its_agency_and_media_sources():
         "maghrebemergent-news-fr-feed",
         "gazeta-uz-en-rss",
         "kz-kursiv-media-feed",
+        "informburo-kz-rss-pubsubhubbub-feed-xml",
         "techsauce-co-feed",
     } <= mounted
     gate = next(rule for rule in country["rules"] if rule["rule_id"] == "country-dedicated-gate")
