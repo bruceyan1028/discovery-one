@@ -22,7 +22,9 @@ MAX_COMPRESSED = 32 * 1024 * 1024
 PRIVATE = re.compile(
     r"/(?:api/workbench|workbench/ai|api/auth|api/pipeline|api/source-assets)/|"
     r"\bdo1_[\w-]{40,}|\bBearer\s+[\w.=-]{16,}|"
-    r"(?<![\w.])(?:localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(?=[:/])|"
+    # 本机/内网地址只有以 URL 形式（带协议或 //）出现才算泄漏；文章正文里
+    # “打开 localhost:8000”这类操作说明是公开内容，不能拦下整份 edition。
+    r"(?:[a-z][\w+.-]*:)?//(?:localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(?=[:/])|"
     r"[?&](?:[\w-]*signature|token|access_token|api_key|x-amz-credential|x-goog-credential)=",
     re.I,
 )

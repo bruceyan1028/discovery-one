@@ -69,6 +69,10 @@ def test_check_public_text(leak):
         inspect(leak, "feed.example.net", "fixture-key")
 
 
+def test_check_public_text_allows_prose_local_port():
+    inspect("打开 localhost:8000，选择“打开摄像头”", "feed.example.net", "fixture-key")
+
+
 def test_download_requires_https():
     with pytest.raises(ValueError):
         fetch("http://example.net/", "fixture-key")
