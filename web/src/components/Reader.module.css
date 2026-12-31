@@ -402,7 +402,8 @@
   line-height: 0.98;
   letter-spacing: -0.025em;
   color: var(--reader-ink);
-  text-wrap: balance;
+  /* balanced CJK headlines split into two half-width lines and leave half the measure blank */
+  text-wrap: pretty;
 }
 .deck {
   margin-top: 18px;

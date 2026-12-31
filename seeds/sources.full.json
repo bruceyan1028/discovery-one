@@ -11,7 +11,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/tmtpost-com.svg"
+      "logo": "logos/sources/tmtpost-com.png"
     }
   },
   {
@@ -84,7 +84,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/zhidx.png"
+      "logo": "logos/sources/zhidx-wechat.png"
     }
   },
   {
@@ -818,7 +818,7 @@
       "content_type": "article",
       "max_items": 30,
       "platform": "wechat",
-      "logo": "logos/sources/qbitai.ico"
+      "logo": "logos/sources/qbitai.png"
     }
   },
   {
@@ -861,7 +861,7 @@
     "config": {
       "content_type": "article",
       "max_items": 30,
-      "logo": "logos/sources/techweb-com-cn.ico",
+      "logo": "logos/sources/techweb-com-cn.png",
       "item_selector": "a[href*='.shtml']",
       "link_selector": "a",
       "link_path_include": [

@@ -20,9 +20,11 @@ from app.boards import (
 from scripts.reading_edition import save
 
 SOURCE_FILES = {
-    "量子位": "qbitai.ico",
+    "量子位": "qbitai.png",
     "JMLR": "jmlr.ico",
-    "TechWeb": "techweb-com-cn.ico",
+    "TechWeb": "techweb-com-cn.png",
+    "钛媒体": "tmtpost-com.png",
+    "智东西": "zhidx-wechat.png",
     "法治日报": "legaldaily-com-cn.ico",
     "The Astana Times": "astanatimes-com-feed.ico",
     "e27": "e27-co-index-wp-php-feed.ico",
