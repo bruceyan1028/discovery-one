@@ -43,7 +43,10 @@ def test_reader_and_references_use_only_public_ids(tmp_path):
     assert index["sources"]["groups"] == []
 
 
-@pytest.mark.parametrize("bad", ["missing", "extra", "private", "wrong_count", "workspace"])
+@pytest.mark.parametrize("bad", [
+    "missing", "extra", "private", "wrong_count", "workspace",
+    "daily_date", "daily_duplicate", "daily_unresolved",
+])
 def test_fail_closed(tmp_path, bad):
     rows = fixture()
     if bad == "missing":
@@ -56,8 +59,33 @@ def test_fail_closed(tmp_path, bad):
         rows[-1][1] = 2
     if bad == "workspace":
         (tmp_path / "bundle.js").write_text('fetch("/api/account")')
+    if bad == "daily_date":
+        rows.insert(len(rows) - 1, ["daily", {"date": "../2026-01-31", "top": []}])
+    if bad == "daily_duplicate":
+        rows.insert(len(rows) - 1, ["daily", {"date": "2026-01-31", "top": []}])
+        rows.insert(len(rows) - 1, ["daily", {"date": "2026-01-31", "top": []}])
+    if bad == "daily_unresolved":
+        rows.insert(len(rows) - 1, ["daily", {"date": "2026-01-31", "top": [{"id": "gone"}]}])
     with pytest.raises(ValueError):
         write(rows, tmp_path)
+
+
+def test_daily_history_remaps_ids_and_keeps_unresolved_urls(tmp_path):
+    rows = fixture()
+    rows.insert(len(rows) - 1, ["daily", {
+        "date": "2026-01-31", "count": 2, "source": "brief", "title": "t", "intro": "i",
+        "top": [
+            {"id": "original", "title": "A", "url": "https://example.org/post"},
+            {"id": "gone-record", "title": "B", "url": "https://example.org/gone"},
+        ],
+    }])
+    write(rows, tmp_path)
+    index = json.loads((tmp_path / "data" / "discovery-one.json").read_bytes())
+    key = index["articles"][0]["id"]
+    day = json.loads((tmp_path / "data" / "daily" / "2026-01-31.json").read_bytes())
+    assert day["date"] == "2026-01-31" and day["count"] == 2 and day["intro"] == "i"
+    assert day["top"][0]["id"] == key
+    assert day["top"][1]["id"] == "" and day["top"][1]["url"] == "https://example.org/gone"
 
 
 @pytest.mark.parametrize("leak", [

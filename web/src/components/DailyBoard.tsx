@@ -154,6 +154,8 @@ export function DailyBoard({ daily, stocks, onRead }: {
   // the date axis: today on the right, thirty days back on the left
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // a date the reader chose by hand must stay put; only the first landing may jump to the snapshot day
+  const userPicked = useRef(false);
   const axisRef = useRef<HTMLDivElement>(null);
   const [today] = useState(() => {
     const d = new Date();
@@ -174,6 +176,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   const week = ["日", "一", "二", "三", "四", "五", "六"][selDate.getDay()];
 
   const choose = (o: number) => {
+    userPicked.current = true;
     setOffset(o);
     setLens(null);
   };
@@ -212,9 +215,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
   // the collection database behind dev keeps today's items; the board is computed there
   // (/api/board) and replaces the baked snapshot's figures whenever the API answers
   const [board, setBoard] = useState<Board | null>(null);
-  const [apiState, setApiState] = useState<"loading" | "live" | "empty" | "absent">(
-    import.meta.env.MODE === "pages" ? "absent" : "loading",
-  );
+  const [apiState, setApiState] = useState<"loading" | "live" | "empty" | "absent">("loading");
   const [latestDay, setLatestDay] = useState("");
   const snapshotDate = live?.date || "";
   const liveIdx = useMemo(() => {
@@ -248,11 +249,40 @@ export function DailyBoard({ daily, stocks, onRead }: {
   }, []);
   // the selected day's board, straight from the collection database
   useEffect(() => {
-    if (import.meta.env.MODE === "pages") return;
     let alive = true;
+    const key = dayKey(selDate);
+    if (import.meta.env.MODE === "pages") {
+      // the static mirror ships past days as data/daily/<date>.json; the snapshot day keeps its baked board
+      setBoard(null);
+      if (!snapshotDate || key === snapshotDate) {
+        setApiState("absent");
+        return;
+      }
+      // an unpublished "today" before the first build of the day falls back to the snapshot day
+      const staleToday = !userPicked.current && key === dayKey(today);
+      const missing = staleToday ? "absent" : "empty";
+      setApiState("loading");
+      fetch(`./data/daily/${key}.json`, { cache: "no-cache", signal: AbortSignal.timeout(30_000) })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d: Board | null) => {
+          if (!alive) return;
+          if (!d || !Array.isArray(d.top)) {
+            setApiState(missing);
+            return;
+          }
+          setBoard(d);
+          setApiState((d.count ?? d.top.length) > 0 ? "live" : "empty");
+        })
+        .catch(() => {
+          if (alive) setApiState(missing);
+        });
+      return () => {
+        alive = false;
+      };
+    }
     setBoard(null);
     setApiState("loading");
-    apiGet<Board | { live: false }>(`/api/board?date=${dayKey(selDate)}`)
+    apiGet<Board | { live: false }>(`/api/board?date=${key}`)
       .then((d) => {
         if (!alive) return;
         const b = d as Board;
@@ -269,7 +299,7 @@ export function DailyBoard({ daily, stocks, onRead }: {
     return () => {
       alive = false;
     };
-  }, [selDate]);
+  }, [selDate, snapshotDate, today]);
   // a static build (no collection database) keeps the snapshot's own day open
   useEffect(() => {
     if (apiState !== "absent" || liveIdx == null) return;
@@ -301,7 +331,8 @@ export function DailyBoard({ daily, stocks, onRead }: {
   // the featured picks: the collection database's best six when live, the snapshot's otherwise
   const picks = useMemo<Pick[]>(() => {
     if (liveMode && board) {
-      return board.top.slice(0, 6).map((t, i): Pick => {
+      // the static mirror leaves the id empty for a story it does not ship; it stays a score row only
+      return board.top.filter((t) => t.id).slice(0, 6).map((t, i): Pick => {
         const a: Article = {
           id: t.id,
           cat: "article",
@@ -326,10 +357,12 @@ export function DailyBoard({ daily, stocks, onRead }: {
   const topRows = useMemo<ScoreRow[]>(() => {
     if (liveMode && board) {
       return board.top.map((t, i): ScoreRow => ({
-        id: t.id,
+        id: t.id || `external-${i}`,
         title: t.cn || t.title,
         why: t.why,
         score: t.score,
+        // a story the static mirror does not carry opens its source page instead of the reader
+        url: t.id ? undefined : t.url,
         sources: t.source
           ? [{ name: t.source, mark: t.source.slice(0, 1), tone: TONES[i % TONES.length], logo: t.logo }]
           : [],

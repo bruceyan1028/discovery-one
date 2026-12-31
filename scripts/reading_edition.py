@@ -78,6 +78,7 @@ def publish(blob, target, host, key):
         raise ValueError("oversized edition")
     records = {}
     views = {}
+    history = {}
     for line in content.splitlines():
         kind, value = json.loads(line)
         check(value)
@@ -85,6 +86,13 @@ def publish(blob, target, host, key):
             raise ValueError("trailing records")
         if kind == "reader" and value["id"] not in views:
             views[value["id"]] = value["view"]
+        elif kind == "daily":
+            day = value.get("date")
+            if not isinstance(day, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) or day in history:
+                raise ValueError("unexpected daily record")
+            if not isinstance(value.get("top"), list):
+                raise ValueError("unexpected daily record")
+            history[day] = value
         elif kind in {*BOARDS, "snapshot", "done"} and kind not in records:
             records[kind] = value
         else:
@@ -122,6 +130,24 @@ def publish(blob, target, host, key):
     snap["counts"] = dict(signals=len(cards), channels=len(channels), sources=len({a["source"] for a in cards}))
     split_feeds(snap, data / "articles")
     save(data / "discovery-one.json", snap)
+    for day, board in sorted(history.items()):
+        items = []
+        for item in board["top"]:
+            if not isinstance(item, dict):
+                raise ValueError("invalid daily item")
+            old = item.get("id")
+            public = ids.get(old, "") if isinstance(old, str) else ""
+            if not public and not (isinstance(item.get("url"), str) and item["url"]):
+                raise ValueError("unresolved daily story reference")
+            items.append(dict(item, id=public))
+        save(data / "daily" / (day + ".json"), {
+            "date": day,
+            "count": board.get("count") if isinstance(board.get("count"), int) else len(items),
+            "source": board.get("source") if isinstance(board.get("source"), str) else "",
+            "title": board.get("title") if isinstance(board.get("title"), str) else "",
+            "intro": board.get("intro") if isinstance(board.get("intro"), str) else "",
+            "top": items,
+        })
     for kind, name in BOARDS.items():
         board = records[kind]
         if not board.get({"dashboard": "leaderboard", "industry": "benchmarks"}.get(kind, "products")):

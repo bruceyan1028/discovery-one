@@ -62,6 +62,13 @@ def sources(root):
             if not source.get("logo"):
                 source["logo"] = logos.get(source["name"])
     save(path, snap)
+    # past days' boards use the same source marks as the split feeds
+    for path in sorted((data / "daily").glob("*.json")):
+        board = read(path)
+        for item in board.get("top", []):
+            if not item.get("logo"):
+                item["logo"] = logos.get(item.get("source")) or ""
+        save(path, board)
 
 
 def news_images(row):
